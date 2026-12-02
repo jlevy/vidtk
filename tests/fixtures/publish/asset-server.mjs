@@ -7,9 +7,12 @@
 //   nosniff`; that answers 200 with `application/octet-stream` and `content-disposition:
 //   attachment`. These are the headers a real release asset answers with (read with curl
 //   on 2026-12-02; `vidtk guide github` lists them).
-// - `/user-attachments/assets/<name>`, a GitHub attachment URL, answers 200 with the
-//   file's own type (`image/webp` and so on).
-// - `/static/<name>`, any other host serving files by name, answers like an attachment.
+// - `/user-attachments/assets/<id>`, a GitHub attachment URL, answers 302 to
+//   `/attachment-store/<id>`, which answers 200 with the file's own type (`image/webp` and
+//   so on), as GitHub's storage does (read with curl on 2026-12-02). GitHub names each
+//   upload with an opaque id; a test gives a file such a name to stand in for one. A name
+//   with no extension is typed by its first bytes.
+// - `/static/<name>`, any other host serving files by name, answers like attachment storage.
 //
 // Files are read on every request, so a test changes what the host holds by changing the
 // directory. Pages registered with `page()` are served as HTML from the same origin, so a
@@ -35,6 +38,24 @@ const TYPES = {
 };
 
 const RELEASE_ASSET = /^\/[^/]+\/[^/]+\/releases\/download\/[^/]+\/([^/]+)$/;
+const ATTACHMENT = /^\/user-attachments\/assets\/([^/]+)$/;
+
+/** A file's type: by its extension, or for a name with none, by its first bytes. */
+function typeOf(name, bytes) {
+  const known = TYPES[extname(name)];
+  if (known !== undefined || extname(name) !== '') {
+    return known ?? 'application/octet-stream';
+  }
+  const head = bytes.subarray(0, 12).toString('latin1');
+  const sniffed = [
+    ['image/png', head.startsWith('\x89PNG')],
+    ['image/gif', head.startsWith('GIF8')],
+    ['image/webp', head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP'],
+    ['video/mp4', head.slice(4, 8) === 'ftyp'],
+    ['application/json', head.startsWith('{')],
+  ].find(([, matches]) => matches);
+  return sniffed === undefined ? 'application/octet-stream' : sniffed[0];
+}
 
 /** Serve the files in `dir`; see the comment above. */
 export async function startAssetServer(dir) {
@@ -55,7 +76,8 @@ export async function startAssetServer(dir) {
     const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
     const head = req.method === 'HEAD';
     const release = RELEASE_ASSET.exec(path);
-    const typed = path.startsWith('/user-attachments/assets/') || path.startsWith('/static/');
+    const attachment = ATTACHMENT.exec(path);
+    const typed = path.startsWith('/attachment-store/') || path.startsWith('/static/');
     let status = 404;
     if (pages.has(path)) {
       status = 200;
@@ -66,6 +88,12 @@ export async function startAssetServer(dir) {
         location: `/release-assets/${release[1]}`,
         'content-type': 'text/html; charset=utf-8',
         'x-content-type-options': 'nosniff',
+      });
+    } else if (attachment !== null) {
+      status = 302;
+      send(res, head, status, {
+        location: `/attachment-store/${attachment[1]}`,
+        'content-type': 'text/html; charset=utf-8',
       });
     } else if (path.startsWith('/release-assets/') && file(path) !== null) {
       status = 200;
@@ -85,7 +113,7 @@ export async function startAssetServer(dir) {
         res,
         head,
         status,
-        { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' },
+        { 'content-type': typeOf(path, file(path)) },
         file(path),
       );
     } else {

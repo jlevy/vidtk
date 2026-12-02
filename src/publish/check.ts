@@ -10,7 +10,8 @@
  * - With a base URL, or `--remote`, each set is also read from its host (`remote.ts`):
  *   every file, all or none, by size and SHA-256.
  * - With `--manifest`, the named manifests or declarations only, read from the host: the step
- *   between uploading a prepared set and pointing the README at it.
+ *   between uploading a prepared set and pointing the README at it. `--url` gives members
+ *   their own URLs, as a host that names each upload itself (GitHub's attachments) needs.
  *
  * Ported from Metabrowser's `devtools/demo_video.py check` (#1012) and fdu's `demo_check`,
  * without their host lookups: the host is whatever serves the base URL.
@@ -26,10 +27,15 @@ import { trackedFiles } from './git.js';
 import {
   demoName,
   EXTENSIONS,
+  isServed,
   markerName,
+  type MemberUrls,
+  memberUrlsFor,
   parseSetFile,
   type SetFile,
   setMembers,
+  unservedMembers,
+  type UrlPair,
 } from './manifest.js';
 import { markerComments, markersIn, readmeProblems } from './readme.js';
 import { checkRemote, type RemoteResult } from './remote.js';
@@ -41,6 +47,8 @@ export interface CheckRequest {
   sets: string[] | null;
   /** The base URL to read sets from; null is each declaration's own. */
   baseUrl: string | null;
+  /** Members' own URLs, as `--url` gives them, for the named sets only. */
+  urls?: UrlPair[];
   /** Read each set from its host. */
   remote: boolean;
 }
@@ -115,6 +123,29 @@ function readSets(root: string, paths: string[], problems: string[]): [string, S
   return sets;
 }
 
+/**
+ * The URLs `--url` gives each named set's members. A member is named by its file name,
+ * or by its role when only one set is named; a pair that names no member is refused.
+ */
+function givenUrls(sets: [string, SetFile, string][], pairs: UrlPair[]): Map<string, MemberUrls> {
+  const found = new Map<string, MemberUrls>();
+  const used = new Set<number>();
+  for (const [path, parsed] of sets) {
+    const matched = memberUrlsFor(parsed.manifest, pairs, sets.length === 1);
+    found.set(path, matched.urls);
+    matched.used.forEach((index) => used.add(index));
+  }
+  const unused = pairs.filter((_, index) => !used.has(index));
+  if (unused.length > 0) {
+    throw new CliError(
+      `--url ${unused.map((pair) => pair.key).join(', ')} names no member of ` +
+        `${sets.map(([path]) => path).join(', ') || 'the named sets'}: name a member by its ` +
+        'file name, or by its role (webp, gif, still, video) when one set is named',
+    );
+  }
+  return found;
+}
+
 /** Check the sets; see the module comment. The engine prints nothing. */
 export async function checkSets(request: CheckRequest, deps: CheckDeps): Promise<CheckResult> {
   const { root, settings } = request;
@@ -123,11 +154,12 @@ export async function checkSets(request: CheckRequest, deps: CheckDeps): Promise
   const committed = request.sets === null;
   const paths = request.sets ?? findDeclarations(root, settings.declaration);
   const sets = readSets(root, paths, problems);
+  const given = givenUrls(sets, request.urls ?? []);
 
   if (committed) {
     const readme = readText(root, settings.readme);
     for (const [path, parsed, demo] of sets) {
-      if (parsed.baseUrl === null) {
+      if (!isServed(parsed)) {
         problems.push(
           `${path} is a manifest, not a declaration: it has no base_url, so the README cannot ` +
             'embed it. Write the declaration with vidtk embed --write',
@@ -144,6 +176,7 @@ export async function checkSets(request: CheckRequest, deps: CheckDeps): Promise
           {
             manifest: parsed.manifest,
             baseUrl: parsed.baseUrl,
+            urls: parsed.urls,
             marker: markerName(settings.marker, demo),
           },
           settings.readme,
@@ -184,15 +217,23 @@ export async function checkSets(request: CheckRequest, deps: CheckDeps): Promise
   if (request.remote || request.baseUrl !== null || !committed) {
     for (const [path, parsed, demo] of sets) {
       const base = request.baseUrl ?? parsed.baseUrl;
-      if (base === null) {
+      const urls = { ...parsed.urls, ...given.get(path) };
+      const unserved = unservedMembers(parsed.manifest, base, urls);
+      if (unserved.length > 0) {
+        const where =
+          `name where it is served (vidtk check <base-url> --manifest ${path}), or give each ` +
+          'member its own URL with --url <member>=<url>';
         problems.push(
-          `${path} is a manifest with no base URL: name where it is served (vidtk check <base-url> --manifest ${path})`,
+          unserved.length === setMembers(parsed.manifest.assets).length
+            ? `${path} is a manifest with no base URL: ${where}`
+            : `${path} has no URL for ${unserved.map(([, asset]) => asset.name).join(', ')}: ${where}`,
         );
         continue;
       }
       const result = await checkRemote(demo, parsed.manifest, base, {
         download: deps.download,
         timeoutMs: settings.timeout * 1000,
+        urls,
         ...(deps.onProgress === undefined ? {} : { onProgress: deps.onProgress }),
       });
       remote.push({ path, ...result });

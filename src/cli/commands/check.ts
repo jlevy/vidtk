@@ -9,7 +9,7 @@ import { resolveSettings } from '../../core/settings.js';
 import { type CheckResult, checkSets } from '../../publish/check.js';
 import { download } from '../../publish/download.js';
 import { repositoryRoot } from '../../publish/git.js';
-import { isBaseUrl } from '../../publish/manifest.js';
+import { isBaseUrl, parseUrlPairs } from '../../publish/manifest.js';
 import { context } from '../lib/context.js';
 import type { Output } from '../lib/output.js';
 import {
@@ -21,6 +21,7 @@ import {
 
 interface CheckOptions extends SettingsFlags {
   manifest: string[];
+  url: string[];
   remote?: boolean;
 }
 
@@ -37,7 +38,7 @@ function summary(out: Output, result: CheckResult, readme: string, template: str
       ]
     : [out.colors.error('demo checks failed:'), ...result.problems.map((p) => `- ${p}`)];
   for (const remote of result.remote) {
-    lines.push(`${remote.path}: ${remote.verdict} at ${remote.baseUrl}`);
+    lines.push(`${remote.path}: ${remote.verdict} at ${remote.baseUrl ?? 'its member URLs'}`);
     for (const member of remote.members) {
       const got =
         member.status === null
@@ -65,7 +66,13 @@ export function registerCheck(program: Command): void {
       collect,
       [],
     )
-    .option('--remote', 'also read each committed set from its declared base_url');
+    .option(
+      '--url <member>=<url>',
+      'with --manifest: a member’s own URL, over <base-url><name>; the member is webp, gif, still, video, or its file name; repeatable',
+      collect,
+      [],
+    )
+    .option('--remote', 'also read each committed set from its declared URLs');
 
   addSettingsOptions(command, { file: true, dryRun: false }).action(
     async (baseUrl: string | undefined, opts: CheckOptions, cmd: Command) => {
@@ -73,6 +80,12 @@ export function registerCheck(program: Command): void {
       if (baseUrl !== undefined && !isBaseUrl(baseUrl)) {
         throw new CliError(
           `<base-url> is an absolute http(s) URL ending in /, which each file's name is appended to; got ${baseUrl}`,
+        );
+      }
+      const urls = parseUrlPairs(opts.url);
+      if (urls.length > 0 && opts.manifest.length === 0) {
+        throw new CliError(
+          '--url goes with --manifest: the committed declarations hold their own URLs',
         );
       }
       const { settings } = resolveSettings(
@@ -88,6 +101,7 @@ export function registerCheck(program: Command): void {
           settings: settings.publish,
           sets: named ? opts.manifest : null,
           baseUrl: baseUrl ?? null,
+          urls,
           remote: opts.remote ?? false,
         },
         {

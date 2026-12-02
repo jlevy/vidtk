@@ -27,9 +27,17 @@ import {
 } from '../src/publish/download.js';
 import { describeFile } from '../src/publish/files.js';
 import { embedSet } from '../src/publish/embed.js';
-import { type Manifest, manifestText, parseSetFile, setMembers } from '../src/publish/manifest.js';
+import {
+  type Manifest,
+  manifestText,
+  parseSetFile,
+  parseUrlPairs,
+  type Role,
+  setMembers,
+} from '../src/publish/manifest.js';
 import { githubLocation, type PrepareRequest, prepareSet } from '../src/publish/prepare.js';
 import {
+  declaredUrls,
   referencedSets,
   setsInDirectory,
   setsInListing,
@@ -332,6 +340,96 @@ describe('checkRemote', () => {
   });
 });
 
+describe('members served from their own URLs', () => {
+  it('are read, declared, checked, and keep their set referenced', async () => {
+    writeFileSync(join(root, 'README.md'), README);
+    deliver();
+    const manifest = prepared();
+    const files = uploaded(manifest);
+    // Opaque URLs, as GitHub names each attachment: no member's name is in its URL.
+    const attached = new Map(
+      setMembers(manifest.assets).map(([role], i) => [
+        role,
+        `https://github.com/user-attachments/assets/0000000${i}-opaque`,
+      ]),
+    );
+    const byUrl = new Map(
+      setMembers(manifest.assets).map(([role, asset]) => [
+        attached.get(role)!,
+        files.get(asset.name)!,
+      ]),
+    );
+    const requested: string[] = [];
+    const download: Download = (url, maxBytes) => {
+      requested.push(url);
+      const bytes = byUrl.get(url)?.subarray(0, maxBytes);
+      return Promise.resolve<Downloaded>(
+        bytes === undefined
+          ? { status: 404, contentType: 'text/plain', size: 0, sha256: '', redirectedTo: null }
+          : {
+              status: 200,
+              contentType: 'image/webp',
+              size: bytes.length,
+              sha256: createHash('sha256').update(bytes).digest('hex'),
+              redirectedTo: null,
+            },
+      );
+    };
+    const given = (roles: Role[]) =>
+      parseUrlPairs(roles.map((role) => `${role}=${attached.get(role)!}`));
+    const all = given(['webp', 'gif', 'still', 'video']);
+    const path = `out/sets/demo-${manifest.set}.json`;
+    const named = { root, settings: settings(), sets: [path], baseUrl: null, remote: false };
+
+    const checked = await checkSets({ ...named, urls: all }, { download });
+    assert.deepEqual(checked.problems, []);
+    assert.equal(checked.remote[0]!.verdict, 'complete');
+    assert.equal(checked.remote[0]!.baseUrl, null);
+    // With no base URL the manifest has no URL, so only the four members are read.
+    assert.deepEqual(requested.sort(), [...attached.values()].sort());
+    const partly = await checkSets({ ...named, urls: given(['webp', 'gif']) }, { download });
+    assert.match(partly.problems[0]!, /has no URL for demo-\w+\.png, demo-\w+\.mp4: name where/);
+    await assert.rejects(
+      checkSets({ ...named, urls: parseUrlPairs(['other.webp=https://h/x']) }, { download }),
+      /--url other\.webp names no member of out\/sets\/demo-\w+\.json/,
+    );
+
+    const embed = {
+      root,
+      settings: settings(),
+      manifestText: manifestText(manifest),
+      manifestShown: path,
+      baseUrl: null,
+      release: null,
+      title: 'demo: a first look',
+      write: true,
+    };
+    assert.throws(() => embedSet(embed), /have no URL: give the base URL the set is served from/);
+    const embedded = embedSet({ ...embed, urls: all });
+    assert.deepEqual(embedded.declaration, { path: 'docs/demos/demo.json', status: 'written' });
+    const declared = parseSetFile(readFileSync(join(root, 'docs/demos/demo.json'), 'utf8'), 'd');
+    assert.deepEqual(declared, {
+      manifest,
+      baseUrl: null,
+      urls: Object.fromEntries(attached),
+      release: null,
+    });
+    const committed = { ...named, sets: null };
+    assert.deepEqual((await checkSets(committed, { download })).problems, []);
+    const remote = await checkSets({ ...committed, remote: true }, { download });
+    assert.equal(remote.remote[0]!.verdict, 'complete');
+
+    const readme = readFileSync(join(root, 'README.md'), 'utf8');
+    assert.deepEqual(referencedSets(readme, 12), [], 'no member name is in the README');
+    const { urls, warnings } = declaredUrls(root, settings().declaration);
+    assert.deepEqual(warnings, []);
+    assert.deepEqual(
+      referencedSets(readme, 12, urls).map((ref) => [ref.key, ref.files.length]),
+      [[`demo-${manifest.set}`, 4]],
+    );
+  });
+});
+
 describe('embed and the committed check', () => {
   it('writes the README block and the declaration, and check then passes offline', async () => {
     deliver();
@@ -350,7 +448,7 @@ describe('embed and the committed check', () => {
     assert.deepEqual(embedded.readme, { path: 'README.md', status: 'updated' });
     assert.deepEqual(embedded.declaration, { path: 'docs/demos/demo.json', status: 'written' });
     const declared = parseSetFile(readFileSync(join(root, 'docs/demos/demo.json'), 'utf8'), 'd');
-    assert.deepEqual(declared, { manifest, baseUrl: BASE, release: 'demos' });
+    assert.deepEqual(declared, { manifest, baseUrl: BASE, urls: {}, release: 'demos' });
     const deps = { download: host(uploaded(manifest)) };
     const request = { root, settings: settings(), sets: null, baseUrl: null, remote: false };
     const offline = await checkSets(request, deps);

@@ -315,3 +315,95 @@ demo-443c1d0d726e.png
 demo-443c1d0d726e.webp
 ? 0
 ```
+
+# Test: attachments: each file has its own URL, which --url gives
+
+GitHub names each attachment with an opaque id, so no file’s name is in its URL. The
+stand-in serves `host/<id>` at `/user-attachments/assets/<id>`, behind a redirect and
+typed by the file’s bytes, as GitHub’s storage is. Only the four members are uploaded:
+with no base URL, the manifest has no URL, and `check` reads the members alone.
+
+```console
+$ fake-deliveries out demo --take take-3 && vidtk prepare demo.yaml --quiet --json > /dev/null && for m in webp:0a1b2c3d gif:1b2c3d4e png:2c3d4e5f mp4:3d4e5f6a; do cp out/sets/demo-954a36194f92.${m%%:*} host/${m#*:}; done && with-assets host 'A=$ASSETS/user-attachments/assets; U="--url webp=$A/0a1b2c3d --url gif=$A/1b2c3d4e --url still=$A/2c3d4e5f --url video=$A/3d4e5f6a"; vidtk check --quiet --manifest out/sets/demo-954a36194f92.json $U && vidtk embed --manifest out/sets/demo-954a36194f92.json $U --write --settings demo.yaml --release issue-12 && git add README.md docs && git commit -qm "Show demo set demo-954a36194f92" && vidtk check --quiet --remote'
+demo checks passed: out/sets/demo-954a36194f92.json
+out/sets/demo-954a36194f92.json: complete at its member URLs
+  ✓ demo-954a36194f92.webp  HTTP 200 image/webp after a redirect
+  ✓ demo-954a36194f92.gif  HTTP 200 image/gif after a redirect
+  ✓ demo-954a36194f92.png  HTTP 200 image/png after a redirect
+  ✓ demo-954a36194f92.mp4  HTTP 200 video/mp4 after a redirect
+embedded set 954a36194f92 of demo in README.md
+wrote docs/demos/demo.json
+demo checks passed: docs/demos/demo.json
+docs/demos/demo.json: complete at its member URLs
+  ✓ demo-954a36194f92.webp  HTTP 200 image/webp after a redirect
+  ✓ demo-954a36194f92.gif  HTTP 200 image/gif after a redirect
+  ✓ demo-954a36194f92.png  HTTP 200 image/png after a redirect
+  ✓ demo-954a36194f92.mp4  HTTP 200 video/mp4 after a redirect
+? 0
+```
+
+```console
+$ sed -n 5,9p README.md && cat docs/demos/demo.json
+<!-- vidtk:demo -->
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="http://127.0.0.1:[PORT]/user-attachments/assets/2c3d4e5f"><source srcset="http://127.0.0.1:[PORT]/user-attachments/assets/0a1b2c3d" type="image/webp"><img src="http://127.0.0.1:[PORT]/user-attachments/assets/1b2c3d4e" alt="demo: a first look"></picture>
+
+[Watch the demo as an MP4 video](http://127.0.0.1:[PORT]/user-attachments/assets/3d4e5f6a)
+
+{
+  "assets": {
+    "gif": {
+      "name": "demo-954a36194f92.gif",
+      "sha256": "74dceaaa62f1168b35e7c5d72b2460b077780d27c8a4d609a45440bebf71b98e",
+      "size": 92,
+      "url": "http://127.0.0.1:[PORT]/user-attachments/assets/1b2c3d4e"
+    },
+    "still": {
+      "name": "demo-954a36194f92.png",
+      "sha256": "c0a0a5ff93bd353e5b9429a09a1cd449b1266bce1dfc9763afb5d001f130bf37",
+      "size": 54,
+      "url": "http://127.0.0.1:[PORT]/user-attachments/assets/2c3d4e5f"
+    },
+    "video": {
+      "name": "demo-954a36194f92.mp4",
+      "sha256": "d4cb8cbba6c0c1ec935262d618892926b8acddcd0465cced19e8182bdc4d4a50",
+      "size": 138,
+      "url": "http://127.0.0.1:[PORT]/user-attachments/assets/3d4e5f6a"
+    },
+    "webp": {
+      "name": "demo-954a36194f92.webp",
+      "sha256": "ae8c153a2e7209383be6907f101b0b702deb34dae8724a2de6d276b369cf1e6d",
+      "size": 82,
+      "url": "http://127.0.0.1:[PORT]/user-attachments/assets/0a1b2c3d"
+    }
+  },
+  "release": "issue-12",
+  "set": "954a36194f92"
+}
+? 0
+```
+
+# Test: referenced keeps a set its declared URLs name
+
+No file name of the set is in the README, so `referenced` reads the committed declaration
+for the members’ URLs:
+
+```console
+$ vidtk referenced README.md && vidtk referenced README.md --unreferenced out/sets | sed 's/[.].*//' | sort -u
+demo-954a36194f92
+demo-443c1d0d726e
+demo-ab591ffb823d
+? 0
+```
+
+# Test: a member with no URL is refused, and so is a --url that names no member
+
+```console
+$ vidtk embed --manifest out/sets/demo-954a36194f92.json --url webp=https://h.example/a --settings demo.yaml; echo "exit $?"; vidtk check --manifest out/sets/demo-954a36194f92.json --url poster=https://h.example/a; echo "exit $?"; vidtk check --url webp=https://h.example/a; echo "exit $?"
+✗ error: demo-954a36194f92.gif (gif), demo-954a36194f92.png (still), demo-954a36194f92.mp4 (video) have no URL: give the base URL the set is served from, or each member its own with --url <member>=<url>
+exit 2
+✗ error: --url poster names no member of out/sets/demo-954a36194f92.json: name a member by its file name, or by its role (webp, gif, still, video) when one set is named
+exit 2
+✗ error: --url goes with --manifest: the committed declarations hold their own URLs
+exit 2
+? 0
+```

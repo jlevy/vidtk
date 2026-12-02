@@ -14,12 +14,15 @@ import {
   manifestText,
   memberName,
   memberUrl,
+  memberUrlsFor,
   parseSetFile,
+  parseUrlPairs,
   type Role,
   ROLES,
   setId,
 } from '../src/publish/manifest.js';
 import {
+  containsUrl,
   embedBlock,
   type EmbeddedSet,
   readmeProblems,
@@ -58,7 +61,7 @@ const OPTIONS = {
 };
 const EMBED = embedBlock(SET, OPTIONS);
 const url = (role: Role, set: EmbeddedSet = SET): string =>
-  memberUrl(set.baseUrl, set.manifest.assets[role]!.name);
+  memberUrl(set.baseUrl!, set.manifest.assets[role]!.name);
 const problems = (readme: string, set: EmbeddedSet = SET): string[] =>
   readmeProblems(readme, set, 'README.md', WHERE);
 
@@ -86,6 +89,7 @@ describe('manifest and declaration', () => {
     assert.deepEqual(parseSetFile(manifestText(MANIFEST), 'm'), {
       manifest: MANIFEST,
       baseUrl: null,
+      urls: {},
       release: null,
     });
     const declared = declare(MANIFEST, BASE, 'demos');
@@ -93,6 +97,7 @@ describe('manifest and declaration', () => {
     assert.deepEqual(parseSetFile(text, WHERE), {
       manifest: MANIFEST,
       baseUrl: BASE,
+      urls: {},
       release: 'demos',
     });
     const keys = Object.keys(JSON.parse(text) as object);
@@ -157,6 +162,100 @@ describe('manifest and declaration', () => {
       /merge conflict/,
     );
     assert.throws(() => parseSetFile('[]', WHERE), /vidtk prepare/);
+  });
+});
+
+/** Opaque URLs, as GitHub gives each attachment, for every member of MANIFEST. */
+const ATTACHED = Object.fromEntries(
+  ROLES.map((role, i) => [role, `https://github.com/user-attachments/assets/0000000${i}-${role}`]),
+) as Record<Role, string>;
+
+describe('members served from their own URLs', () => {
+  it('round-trip through a declaration with no base URL', () => {
+    const text = declarationText(declare(MANIFEST, null, null, ATTACHED));
+    const raw = JSON.parse(text) as { base_url?: string; assets: Record<string, { url: string }> };
+    assert.equal(raw.base_url, undefined);
+    assert.equal(raw.assets.webp!.url, ATTACHED.webp);
+    assert.deepEqual(parseSetFile(text, WHERE), {
+      manifest: MANIFEST,
+      baseUrl: null,
+      urls: ATTACHED,
+      release: null,
+    });
+    // A member's own URL overrides the base URL; the others stay under it.
+    const mixed = declarationText(declare(MANIFEST, BASE, 'demos', { video: ATTACHED.video }));
+    assert.deepEqual(parseSetFile(mixed, WHERE).urls, { video: ATTACHED.video });
+  });
+
+  it('refuses a member with no URL when there is no base URL, and a URL that cannot be embedded', () => {
+    const { gif: _gif, ...rest } = ATTACHED;
+    assert.throws(
+      () => parseSetFile(declarationText(declare(MANIFEST, null, null, rest)), WHERE),
+      /assets\.gif\.url: is needed when the declaration has no base_url/,
+    );
+    for (const url of ['demos/x.webp', 'https://x/a b', 'https://x/"a"', 'https://x/(a)']) {
+      const raw = JSON.parse(declarationText(declare(MANIFEST, BASE, null))) as {
+        assets: Record<string, { url?: string }>;
+      };
+      raw.assets.webp!.url = url;
+      assert.throws(() => parseSetFile(JSON.stringify(raw), WHERE), /assets\.webp\.url/, url);
+    }
+  });
+
+  it('embeds each member by its own URL, and checks the README by them', () => {
+    const set: EmbeddedSet = {
+      manifest: MANIFEST,
+      baseUrl: null,
+      urls: ATTACHED,
+      marker: 'vidtk:demo',
+    };
+    const block = embedBlock(set, OPTIONS);
+    for (const role of ['still', 'webp', 'gif', 'video'] as const) {
+      assert.ok(block.includes(ATTACHED[role]), role);
+    }
+    assert.ok(!block.includes(MANIFEST.set), 'no member name appears in the block');
+    assert.deepEqual(problems(`# Demo\n\n${block}\n`, set), []);
+    // The URL holds no demo name, so it is found as a URL outside the block.
+    assert.deepEqual(problems(`# Demo\n\n${block}\n\n![still](${ATTACHED.still})\n`, set), [
+      `README.md names ${ATTACHED.still} outside its <!-- vidtk:demo --> block; name the demo only there, where vidtk embed --write keeps it current`,
+    ]);
+    // With no URL for a member, nothing is embedded.
+    assert.throws(
+      () => embedBlock({ ...set, urls: { webp: ATTACHED.webp } }, OPTIONS),
+      /\.gif \(gif\) has no URL: give a base URL, or the member's own with --url gif=<url>/,
+    );
+  });
+
+  it('finds a URL whole, never as the start of a longer one', () => {
+    assert.ok(containsUrl('see https://x/a now', 'https://x/a'));
+    assert.ok(containsUrl('src="https://x/a"', 'https://x/a'));
+    assert.ok(containsUrl('(https://x/a)', 'https://x/a'));
+    assert.ok(!containsUrl('https://x/ab', 'https://x/a'));
+    assert.ok(containsUrl('https://x/ab https://x/a', 'https://x/a'));
+  });
+
+  it('takes --url by role or by file name, once each, refusing what it cannot use', () => {
+    const pairs = parseUrlPairs([
+      `webp=${ATTACHED.webp}`,
+      `${MANIFEST.assets.gif!.name}=${ATTACHED.gif}`,
+      'x=https://h/x',
+    ]);
+    const byRole = memberUrlsFor(MANIFEST, pairs, true);
+    assert.deepEqual(byRole.urls, { webp: ATTACHED.webp, gif: ATTACHED.gif });
+    assert.deepEqual([...byRole.used], [0, 1]);
+    assert.deepEqual(memberUrlsFor(MANIFEST, pairs, false).urls, { gif: ATTACHED.gif });
+    assert.throws(() => parseUrlPairs(['webp']), /--url takes <member>=<url>/);
+    assert.throws(() => parseUrlPairs(['=https://h/x']), /--url takes <member>=<url>/);
+    assert.throws(() => parseUrlPairs(['webp=/x.webp']), /must be absolute http\(s\)/);
+    assert.throws(
+      () =>
+        memberUrlsFor(
+          MANIFEST,
+          parseUrlPairs(['webp=https://h/a', `${MANIFEST.assets.webp.name}=https://h/b`]),
+          true,
+        ),
+      /two URLs/,
+    );
   });
 });
 

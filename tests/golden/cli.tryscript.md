@@ -49,7 +49,7 @@ Publishing:
   prepare [options] <scenario>      copy a demo’s deliveries to a
                                     content-addressed set with its manifest, and
                                     print the steps that publish it
-  embed [options] <base-url>        print the README embed of a prepared set;
+  embed [options] [base-url]        print the README embed of a prepared set;
                                     --write puts it in the README’s demo block
                                     and writes the declaration
   check [options] [base-url]        check the README embeds the declared demo

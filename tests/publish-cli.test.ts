@@ -203,6 +203,51 @@ describe('check, embed, and referenced', () => {
     assert.match(none.stderr, /missing\.txt does not exist: name a file, or - for standard input/);
   });
 
+  it('reads members from their own URLs, as attachments have, through the whole loop', async () => {
+    const { manifest, files } = await prepare();
+    // Each member under an opaque id, as GitHub names an attachment; the manifest stays home.
+    const flags = files
+      .filter((file) => !file.endsWith('.json'))
+      .flatMap((file, i) => {
+        const id = `0c1d2e3f-000${i}`;
+        copyFileSync(file, join(hostDir, id));
+        return ['--url', `${file.split('/').at(-1)!}=${server.base}/user-attachments/assets/${id}`];
+      });
+    const usage = await vidtk('check', '--url', 'webp=https://h/x');
+    assert.equal(usage.code, 2);
+    assert.match(usage.stderr, /--url goes with --manifest/);
+    const unserved = await vidtk('embed', '--manifest', manifest, '--settings', 'demo.yaml');
+    assert.equal(unserved.code, 2);
+    assert.match(unserved.stderr, /have no URL: give the base URL/);
+
+    const json = await vidtk('--json', 'check', '--manifest', manifest, ...flags);
+    assert.equal(json.code, 0, json.stdout);
+    const result = JSON.parse(json.stdout) as {
+      remote: { verdict: string; baseUrl: string | null; members: unknown[] }[];
+      notes: string[];
+    };
+    assert.deepEqual(
+      [result.remote[0]!.verdict, result.remote[0]!.baseUrl, result.remote[0]!.members.length],
+      ['complete', null, 4],
+    );
+    assert.deepEqual(result.notes, [], 'attachments are typed image/*, which PyPI shows');
+    const written = await vidtk(
+      'embed',
+      '--manifest',
+      manifest,
+      ...flags,
+      '--settings',
+      'demo.yaml',
+      '--write',
+    );
+    assert.equal(written.code, 0, written.stderr);
+    const remote = await vidtk('check', '--remote');
+    assert.equal(remote.code, 0, remote.stdout);
+    assert.match(remote.stdout, /complete at its member URLs/);
+    const referenced = await vidtk('referenced', 'README.md');
+    assert.match(referenced.stdout, /^demo-[0-9a-f]{12}\n$/);
+  });
+
   it('refuses what it cannot use, with a usage error', async () => {
     const { manifest } = await prepare();
     const cases: [string[], RegExp][] = [

@@ -2,7 +2,9 @@
  * Whether a host serves a whole delivery set: every member, the manifest included, read
  * from the base URL over plain HTTP as a reader would read it, following redirects, with
  * the size and SHA-256 the manifest records. All or none: a host holding only some of a
- * set is a failed check, since a README pointed at it would show a broken embed.
+ * set is a failed check, since a README pointed at it would show a broken embed. A member
+ * with its own URL is read from there; with no base URL, the manifest has no URL and only
+ * the members are read.
  *
  * Any content type is accepted and reported, since hosts differ. An image served as
  * anything but `image/*` gets a note: pypi-camo, which shows every image on a PyPI page,
@@ -15,8 +17,9 @@ import {
   type Manifest,
   manifestName,
   manifestText,
-  memberUrl,
+  type MemberUrls,
   type Role,
+  servedUrl,
   setMembers,
 } from './manifest.js';
 
@@ -35,7 +38,8 @@ export interface MemberReport {
 }
 
 export interface RemoteResult {
-  baseUrl: string;
+  /** Null when every member is read from its own URL. */
+  baseUrl: string | null;
   /** `complete` holds every member as declared; anything else is a failed check. */
   verdict: 'complete' | 'absent' | 'partial' | 'mismatch';
   members: MemberReport[];
@@ -50,32 +54,47 @@ interface Expected {
   sha256: string;
 }
 
-/** The members a host must serve: the manifest's, then the manifest itself. */
-function expectedMembers(demo: string, manifest: Manifest): Expected[] {
+/** The members a host must serve: the manifest's, then the manifest itself when it has a URL. */
+function expectedMembers(demo: string, manifest: Manifest, withManifest: boolean): Expected[] {
   const text = Buffer.from(manifestText(manifest));
   return [
     ...setMembers(manifest.assets).map(([role, asset]) => ({ role, ...asset })),
-    {
-      role: 'manifest' as const,
-      name: manifestName(demo, manifest.set),
-      size: text.length,
-      sha256: createHash('sha256').update(text).digest('hex'),
-    },
+    ...(withManifest
+      ? [
+          {
+            role: 'manifest' as const,
+            name: manifestName(demo, manifest.set),
+            size: text.length,
+            sha256: createHash('sha256').update(text).digest('hex'),
+          },
+        ]
+      : []),
   ];
 }
 
-/** Read each member from `baseUrl` and judge the set; see the module comment. */
+/**
+ * Read each member from its URL, its own or under `baseUrl`, and judge the set; see the
+ * module comment. The caller has checked that every member has a URL.
+ */
 export async function checkRemote(
   demo: string,
   manifest: Manifest,
-  baseUrl: string,
-  options: { download: Download; timeoutMs: number; onProgress?: (message: string) => void },
+  baseUrl: string | null,
+  options: {
+    download: Download;
+    timeoutMs: number;
+    urls?: MemberUrls;
+    onProgress?: (message: string) => void;
+  },
 ): Promise<RemoteResult> {
   const members: MemberReport[] = [];
   /** Images served with a type pypi-camo refuses, by that type. */
   const untyped = new Map<string, string[]>();
-  for (const expected of expectedMembers(demo, manifest)) {
-    const url = memberUrl(baseUrl, expected.name);
+  for (const expected of expectedMembers(demo, manifest, baseUrl !== null)) {
+    const url = servedUrl(baseUrl, options.urls ?? {}, expected.role, expected.name);
+    if (url === null) {
+      throw new Error(`${expected.name} has no URL; check unservedMembers first`);
+    }
     options.onProgress?.(`reading ${url}`);
     const report: MemberReport = {
       role: expected.role,
@@ -142,7 +161,8 @@ export async function checkRemote(
   } else if (missing === members.length) {
     verdict = 'absent';
     problems.push(
-      `none of the set's ${members.length} files is at ${baseUrl}: upload them, then check again`,
+      `none of the set's ${members.length} files is at ${baseUrl ?? 'its member URLs'}: upload ` +
+        'them, then check again',
     );
   } else if (members.some((m) => m.state === 'mismatch' || m.state === 'unreachable')) {
     verdict = 'mismatch';
@@ -150,7 +170,8 @@ export async function checkRemote(
   } else {
     verdict = 'partial';
     problems.push(
-      `${baseUrl} holds ${ok} of the set's ${members.length} files, and a README pointed ` +
+      `${baseUrl === null ? 'its member URLs hold' : `${baseUrl} holds`} ${ok} of the set's ` +
+        `${members.length} files, and a README pointed ` +
         `at it would show a broken embed; missing: ${members
           .filter((m) => m.state === 'missing')
           .map((m) => m.name)

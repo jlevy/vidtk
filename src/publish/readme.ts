@@ -23,9 +23,9 @@ import { CliError } from '../core/errors.js';
 import {
   EXTENSIONS,
   type Manifest,
-  memberUrl,
+  type MemberUrls,
   type Role,
-  type SetAsset,
+  servedUrl,
   setMembers,
 } from './manifest.js';
 
@@ -122,10 +122,14 @@ const attribute = (value: string): string =>
   value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 const linkText = (value: string): string => value.replace(/[[\]\\]/g, '\\$&');
 
-/** A set as a README embeds it: its manifest, where it is served, and its marker. */
+/**
+ * A set as a README embeds it: its manifest, where it is served (a base URL, members' own
+ * URLs, or both), and its marker. Every member must have a URL.
+ */
 export interface EmbeddedSet {
   manifest: Manifest;
-  baseUrl: string;
+  baseUrl: string | null;
+  urls?: MemberUrls;
   marker: string;
 }
 
@@ -133,25 +137,33 @@ export interface EmbeddedSet {
 export const fallbackRole = (manifest: Manifest): Role =>
   manifest.assets.gif === undefined ? 'still' : 'gif';
 
-const urlOf = (set: EmbeddedSet, asset: SetAsset): string => memberUrl(set.baseUrl, asset.name);
+/** Where the set serves its `role` member, which it holds. */
+function urlOf(set: EmbeddedSet, role: Role): string {
+  const asset = set.manifest.assets[role]!;
+  const url = servedUrl(set.baseUrl, set.urls ?? {}, role, asset.name);
+  if (url === null) {
+    throw new CliError(
+      `${asset.name} (${role}) has no URL: give a base URL, or the member's own with --url ${role}=<url>`,
+    );
+  }
+  return url;
+}
 
 /** The demo block, markers included, for the set served from its base URL. */
 export function embedBlock(set: EmbeddedSet, options: EmbedOptions): string {
   const { begin, end } = markerComments(set.marker);
-  const { still, webp, video } = set.manifest.assets;
-  const fallback = set.manifest.assets[fallbackRole(set.manifest)]!;
   const img = [
-    `src="${urlOf(set, fallback)}"`,
+    `src="${urlOf(set, fallbackRole(set.manifest))}"`,
     ...(options.width === null ? [] : [`width="${options.width}"`]),
     `alt="${attribute(options.alt)}"`,
   ];
   return [
     begin,
-    `<picture><source media="(prefers-reduced-motion: reduce)" srcset="${urlOf(set, still)}">` +
-      `<source srcset="${urlOf(set, webp)}" type="image/webp">` +
+    `<picture><source media="(prefers-reduced-motion: reduce)" srcset="${urlOf(set, 'still')}">` +
+      `<source srcset="${urlOf(set, 'webp')}" type="image/webp">` +
       `<img ${img.join(' ')}></picture>`,
     '',
-    `[${linkText(options.linkText)}](${urlOf(set, video)})`,
+    `[${linkText(options.linkText)}](${urlOf(set, 'video')})`,
     '',
     end,
   ].join('\n');
@@ -227,11 +239,10 @@ function pictureProblems(shown: string, set: EmbeddedSet, readme: string): strin
   const tags = [...picture[1]!.matchAll(/<(source|img)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)].map(
     (m) => ({ kind: m[1]!.toLowerCase(), attrs: attributes(m[2]!) }),
   );
-  const { still, webp } = set.manifest.assets;
-  const fallback = urlOf(set, set.manifest.assets[fallbackRole(set.manifest)]!);
+  const fallback = urlOf(set, fallbackRole(set.manifest));
   const expected =
-    `a <source media="(prefers-reduced-motion: reduce)" srcset="${urlOf(set, still)}">, then a ` +
-    `<source srcset="${urlOf(set, webp)}" type="image/webp">, then an <img src="${fallback}"> ` +
+    `a <source media="(prefers-reduced-motion: reduce)" srcset="${urlOf(set, 'still')}">, then a ` +
+    `<source srcset="${urlOf(set, 'webp')}" type="image/webp">, then an <img src="${fallback}"> ` +
     'with alt text';
   const [reduced, animated, img] = tags;
   const media = reduced?.attrs.get('media')?.replace(/\s+/g, ' ').trim();
@@ -239,10 +250,10 @@ function pictureProblems(shown: string, set: EmbeddedSet, readme: string): strin
     tags.length === 3 &&
     reduced?.kind === 'source' &&
     media === '(prefers-reduced-motion: reduce)' &&
-    reduced.attrs.get('srcset') === urlOf(set, still) &&
+    reduced.attrs.get('srcset') === urlOf(set, 'still') &&
     animated?.kind === 'source' &&
     animated.attrs.get('type') === 'image/webp' &&
-    animated.attrs.get('srcset') === urlOf(set, webp) &&
+    animated.attrs.get('srcset') === urlOf(set, 'webp') &&
     img?.kind === 'img' &&
     img.attrs.get('src') === fallback &&
     (img.attrs.get('alt')?.trim() ?? '') !== '';
@@ -250,6 +261,17 @@ function pictureProblems(shown: string, set: EmbeddedSet, readme: string): strin
     problems.push(`${readme}'s demo <picture> must hold, in order, ${expected}`);
   }
   return problems;
+}
+
+/** Whether `text` holds `url` whole: not as the start of a longer URL. */
+export function containsUrl(text: string, url: string): boolean {
+  for (let at = text.indexOf(url); at >= 0; at = text.indexOf(url, at + 1)) {
+    const next = text[at + url.length];
+    if (next === undefined || /[\s"'<>()[\]`]/.test(next)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** How many times the text links `url`, as a Markdown link or an `href`. */
@@ -284,7 +306,7 @@ export function readmeProblems(
   const shown = visibleText(text.slice(found.begin.end, found.end.start));
   const outside = visibleText(text.slice(0, found.begin.start) + '\n' + text.slice(found.end.end));
   const problems = pictureProblems(shown, set, readme);
-  const video = urlOf(set, set.manifest.assets.video);
+  const video = urlOf(set, 'video');
   const linked = linksTo(shown, video);
   if (linked !== 1) {
     problems.push(
@@ -292,13 +314,15 @@ export function readmeProblems(
     );
   }
   const demo = set.manifest.assets.video.name.slice(0, -`-${set.manifest.set}.mp4`.length);
-  const declared = new Set(setMembers(set.manifest.assets).map(([, asset]) => urlOf(set, asset)));
+  const declared = new Set(setMembers(set.manifest.assets).map(([role]) => urlOf(set, role)));
   for (const ref of new Set(demoReferences(shown, demo))) {
     if (!declared.has(ref)) {
       problems.push(`${readme} names ${ref}, which ${declaration} does not declare`);
     }
   }
-  for (const ref of new Set(demoReferences(outside, demo))) {
+  // A member's own URL need not hold its name, so look for those URLs as well.
+  const own = Object.values(set.urls ?? {}).filter((url) => containsUrl(outside, url));
+  for (const ref of new Set([...demoReferences(outside, demo), ...own])) {
     problems.push(
       `${readme} names ${ref} outside its ${begin} block; name the demo only there, where ` +
         'vidtk embed --write keeps it current',

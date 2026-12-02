@@ -19,16 +19,22 @@ function git(dir: string, args: string[]): { status: number | null; stdout: stri
   return { status: result.status, stdout: result.stdout };
 }
 
+/** The root of the Git repository holding `dir`, or null when no repository holds it. */
+export function findRepositoryRoot(dir: string): string | null {
+  const result = git(dir, ['rev-parse', '--show-toplevel']);
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
 /** The root of the Git repository holding `dir`; declarations and READMEs are relative to it. */
 export function repositoryRoot(dir: string): string {
-  const result = git(dir, ['rev-parse', '--show-toplevel']);
-  if (result.status !== 0) {
+  const root = findRepositoryRoot(dir);
+  if (root === null) {
     throw new CliError(
       `${dir} is not inside a Git repository: run vidtk embed --write and check in the repository ` +
         'whose README shows the demo',
     );
   }
-  return result.stdout.trim();
+  return root;
 }
 
 /** Every path Git tracks under `root`, with `/` separators. */

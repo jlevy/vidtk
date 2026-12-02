@@ -5,15 +5,17 @@
  * URLs, one per line, such as `gh release view --json assets` prints.
  *
  * Only what a reader sees counts: a name inside an HTML comment or a fenced code block
- * does not keep its set.
+ * does not keep its set. A member served from its own URL (`manifest.ts`) need not have
+ * its name in that URL, so the committed declarations' URLs count as their members' names.
  */
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CliError, EXIT_USAGE } from '../core/errors.js';
 import { isNotFound } from '../core/fsutil.js';
+import { findDeclarations } from './check.js';
 import { demoName, EXTENSIONS, manifestName, parseSetFile, setMembers } from './manifest.js';
-import { visibleText } from './readme.js';
+import { containsUrl, visibleText } from './readme.js';
 
 export interface SetRef {
   /** `<demo>-<set id>`. */
@@ -48,13 +50,67 @@ function collect(names: Iterable<[string, string, string]>): SetRef[] {
     .sort((a, b) => a.key.localeCompare(b.key));
 }
 
-/** The sets whose file names a reader sees in `text`. */
-export function referencedSets(text: string, idLength: number): SetRef[] {
-  return collect(
-    [...visibleText(text).matchAll(setNames(idLength))].map(
+/** A member served from its own URL, as a committed declaration names it. */
+export interface DeclaredUrl {
+  url: string;
+  /** The member's file name. */
+  name: string;
+  demo: string;
+  set: string;
+}
+
+/**
+ * The sets whose file names a reader sees in `text`, or whose members' declared URLs
+ * the reader sees.
+ */
+export function referencedSets(
+  text: string,
+  idLength: number,
+  declared: readonly DeclaredUrl[] = [],
+): SetRef[] {
+  const visible = visibleText(text);
+  return collect([
+    ...[...visible.matchAll(setNames(idLength))].map(
       (m) => [`${m[1]!}-${m[2]!}.${m[3]!}`, m[1]!, m[2]!] as [string, string, string],
     ),
-  );
+    ...declared
+      .filter((member) => containsUrl(visible, member.url))
+      .map((member) => [member.name, member.demo, member.set] as [string, string, string]),
+  ]);
+}
+
+/**
+ * The members' own URLs the committed declarations under `root` give
+ * (`publish.declaration`), and a warning for each declaration that cannot be read.
+ */
+export function declaredUrls(
+  root: string,
+  template: string,
+): { urls: DeclaredUrl[]; warnings: string[] } {
+  const urls: DeclaredUrl[] = [];
+  const warnings: string[] = [];
+  for (const path of findDeclarations(root, template)) {
+    let parsed;
+    try {
+      parsed = parseSetFile(readFileSync(join(root, path), 'utf8'), path);
+    } catch (error) {
+      if (!(error instanceof CliError)) {
+        throw error;
+      }
+      warnings.push(
+        `${path} is not a declaration vidtk can read, so its URLs keep no set: run vidtk check`,
+      );
+      continue;
+    }
+    const demo = demoName(parsed.manifest)!;
+    for (const [role, asset] of setMembers(parsed.manifest.assets)) {
+      const url = parsed.urls[role];
+      if (url !== undefined) {
+        urls.push({ url, name: asset.name, demo, set: parsed.manifest.set });
+      }
+    }
+  }
+  return { urls, warnings };
 }
 
 /** The sets in a directory of manifests: every member, and the manifest itself. */

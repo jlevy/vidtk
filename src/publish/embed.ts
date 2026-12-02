@@ -1,8 +1,9 @@
 /**
- * `vidtk embed`: the `<picture>` embed of a prepared set served from a base URL, and,
- * with `write`, the README's demo block replaced by it and the declaration written. It
- * reads no host: run `vidtk check <base-url> --manifest <manifest>` first, and chain the two
- * with `&&` so the README changes only once the host holds the whole set.
+ * `vidtk embed`: the `<picture>` embed of a prepared set served from a base URL, its
+ * members' own URLs, or both, and, with `write`, the README's demo block replaced by it
+ * and the declaration written. It reads no host: run `vidtk check` with the same base URL
+ * and `--url` values first, and chain the two with `&&` so the README changes only once
+ * the host holds the whole set.
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -16,7 +17,11 @@ import {
   declare,
   demoName,
   markerName,
+  type MemberUrls,
+  memberUrlsFor,
   parseSetFile,
+  unservedMembers,
+  type UrlPair,
 } from './manifest.js';
 import { embedBlock, markerComments, type ReadmeUpdate, replaceBlock } from './readme.js';
 
@@ -26,8 +31,10 @@ export interface EmbedRequest {
   /** The manifest or declaration, read as is, and how messages name it. */
   manifestText: string;
   manifestShown: string;
-  /** Where the set is served: each member's name is appended to it. */
-  baseUrl: string;
+  /** Where the set is served: each member's name is appended to it; null keeps a declaration's. */
+  baseUrl: string | null;
+  /** Members' own URLs, as `--url` gives them, over a declaration's. */
+  urls?: UrlPair[];
   /** An opaque label for the declaration, such as a release tag; null keeps the one given or held. */
   release: string | null;
   /** The scenario's title, the default alt text; empty when there is none. */
@@ -38,7 +45,8 @@ export interface EmbedRequest {
 export interface EmbedResult {
   name: string;
   set: string;
-  baseUrl: string;
+  baseUrl: string | null;
+  urls: MemberUrls;
   marker: string;
   embed: string;
   /** Set only with `write`. */
@@ -62,7 +70,25 @@ function heldRelease(text: string, path: string): string | null {
 export function embedSet(request: EmbedRequest): EmbedResult {
   const s = request.settings;
   const parsed = parseSetFile(request.manifestText, request.manifestShown);
-  const { baseUrl } = request;
+  const baseUrl = request.baseUrl ?? parsed.baseUrl;
+  const pairs = request.urls ?? [];
+  const given = memberUrlsFor(parsed.manifest, pairs, true);
+  const stray = pairs.filter((_, index) => !given.used.has(index));
+  if (stray.length > 0) {
+    throw new CliError(
+      `--url ${stray.map((pair) => pair.key).join(', ')} names no member of ` +
+        `${request.manifestShown}: name a member by its role (webp, gif, still, video) or file name`,
+    );
+  }
+  const urls: MemberUrls = { ...parsed.urls, ...given.urls };
+  const unserved = unservedMembers(parsed.manifest, baseUrl, urls);
+  if (unserved.length > 0) {
+    throw new CliError(
+      `${unserved.map(([role, asset]) => `${asset.name} (${role})`).join(', ')} ` +
+        `${unserved.length === 1 ? 'has' : 'have'} no URL: give the base URL the set is served ` +
+        'from, or each member its own with --url <member>=<url>',
+    );
+  }
   const name = demoName(parsed.manifest)!;
   const marker = markerName(s.marker, name);
   const alt = s.alt ?? request.title.trim();
@@ -72,13 +98,14 @@ export function embedSet(request: EmbedRequest): EmbedResult {
     );
   }
   const embed = embedBlock(
-    { manifest: parsed.manifest, baseUrl, marker },
+    { manifest: parsed.manifest, baseUrl, urls, marker },
     { alt, width: s.width, linkText: s.link_text },
   );
   const result: EmbedResult = {
     name,
     set: parsed.manifest.set,
     baseUrl,
+    urls,
     marker,
     embed,
     readme: null,
@@ -117,6 +144,7 @@ export function embedSet(request: EmbedRequest): EmbedResult {
       parsed.manifest,
       baseUrl,
       request.release ?? parsed.release ?? (before === null ? null : heldRelease(before, path)),
+      urls,
     ),
   );
   if (before !== text) {

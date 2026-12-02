@@ -5,7 +5,9 @@ import type { Command } from 'commander';
 import { CliError, EXIT_USAGE } from '../../core/errors.js';
 import { isNotFound } from '../../core/fsutil.js';
 import { resolveSettings } from '../../core/settings.js';
+import { findRepositoryRoot } from '../../publish/git.js';
 import {
+  declaredUrls,
   referencedSets,
   type SetRef,
   setsInDirectory,
@@ -71,19 +73,31 @@ export function registerReferenced(program: Command): void {
         opts.settings,
       );
       const idLength = settings.publish.set_id_length;
-      const referenced = referencedSets(files.map(readInput).join('\n'), idLength);
+      // Members served from their own URLs are known by the committed declarations.
+      const root = findRepositoryRoot(process.cwd());
+      const declared =
+        root === null
+          ? { urls: [], warnings: [] }
+          : declaredUrls(root, settings.publish.declaration);
+      const referenced = referencedSets(files.map(readInput).join('\n'), idLength, declared.urls);
       if (opts.unreferenced === undefined) {
+        for (const warning of declared.warnings) {
+          out.warn(warning);
+        }
         out.resultLines(
-          { referenced },
+          { referenced, warnings: declared.warnings },
           referenced.map((ref) => ref.key),
         );
         return;
       }
       const known = knownSets(opts.unreferenced, idLength);
-      const warnings = known.unconfirmed.map(
-        (ref) =>
-          `${ref.files.join(', ')} ${ref.files.length === 1 ? 'looks' : 'look'} like set ${ref.key}, but its manifest is not listed, so ` +
-          `${ref.files.length === 1 ? 'it is' : 'they are'} not offered for pruning`,
+      const warnings = [...declared.warnings];
+      warnings.push(
+        ...known.unconfirmed.map(
+          (ref) =>
+            `${ref.files.join(', ')} ${ref.files.length === 1 ? 'looks' : 'look'} like set ${ref.key}, but its manifest is not listed, so ` +
+            `${ref.files.length === 1 ? 'it is' : 'they are'} not offered for pruning`,
+        ),
       );
       if (referenced.length === 0 && known.sets.length > 0) {
         warnings.push(

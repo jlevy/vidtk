@@ -7,7 +7,7 @@ import { isNotFound } from '../../core/fsutil.js';
 import { resolveSettings } from '../../core/settings.js';
 import { type EmbedResult, embedSet } from '../../publish/embed.js';
 import { repositoryRoot } from '../../publish/git.js';
-import { isBaseUrl } from '../../publish/manifest.js';
+import { isBaseUrl, parseUrlPairs } from '../../publish/manifest.js';
 import { context } from '../lib/context.js';
 import type { Output } from '../lib/output.js';
 import {
@@ -19,9 +19,12 @@ import {
 
 interface EmbedOptions extends SettingsFlags {
   manifest: string;
+  url: string[];
   write?: boolean;
   release?: string;
 }
+
+const collect = (value: string, previous: string[]): string[] => [...previous, value];
 
 /** A scenario's `title`, the default alt text, or empty. */
 export function scenarioTitle(raw: unknown): string {
@@ -51,18 +54,28 @@ export function registerEmbed(program: Command): void {
     .description(
       'print the README embed of a prepared set; --write puts it in the README’s demo block and writes the declaration',
     )
-    .argument('<base-url>', 'where the set is served: each file’s name is appended to it')
+    .argument(
+      '[base-url]',
+      'where the set is served: each file’s name is appended to it; a declaration’s own by default',
+    )
     .requiredOption('--manifest <file>', 'the set’s manifest from prepare, or a declaration')
+    .option(
+      '--url <member>=<url>',
+      'a member’s own URL, over <base-url><name>, for a host that names each upload itself; the member is webp, gif, still, video, or its file name; repeatable',
+      collect,
+      [],
+    )
     .option(
       '--write',
       'replace the README’s demo block and write the declaration; run `vidtk check <base-url> --manifest <file> &&` first',
     )
     .option('--release <label>', 'a label the declaration keeps, such as a release tag');
   addSettingsOptions(command, { file: true, dryRun: false }).action(
-    (baseUrl: string, opts: EmbedOptions, cmd: Command) => {
+    (baseUrl: string | undefined, opts: EmbedOptions, cmd: Command) => {
       const manifestFile = opts.manifest;
       const { out } = context(cmd);
-      if (!isBaseUrl(baseUrl)) {
+      const urls = parseUrlPairs(opts.url);
+      if (baseUrl !== undefined && !isBaseUrl(baseUrl)) {
         throw new CliError(
           `<base-url> is an absolute http(s) URL ending in /, which each file's name is appended to; got ${baseUrl}`,
         );
@@ -87,7 +100,8 @@ export function registerEmbed(program: Command): void {
         settings: settings.publish,
         manifestText: text,
         manifestShown: manifestFile,
-        baseUrl,
+        baseUrl: baseUrl ?? null,
+        urls,
         release: opts.release ?? null,
         title: scenarioTitle(raw),
         write: opts.write ?? false,

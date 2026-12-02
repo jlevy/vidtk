@@ -16,6 +16,11 @@
  * `base_url`, and an optional opaque `release` label. This follows Metabrowser's
  * `images/metabrowser-demo.json` (#1012), `{release, assets: {...}}`, with the release tag
  * generalised to the base URL every name is joined to. `check` reads either form.
+ *
+ * A member may also carry its own absolute `url`, which overrides `<base_url><name>`: a
+ * host such as GitHub's issue attachments gives each uploaded file an opaque URL rather
+ * than one under a base. A declaration with no `base_url` gives every member a `url`;
+ * its manifest is then not served, and `check` reads only the members.
  */
 
 import { createHash } from 'node:crypto';
@@ -47,6 +52,11 @@ const SHA256 = /^[0-9a-f]{64}$/;
 const SET_ID = /^[0-9a-f]{8,64}$/;
 /** An absolute http(s) URL ending in `/`, which a member's name is appended to. */
 const BASE_URL = /^https?:\/\/[^\s?#]+\/$/;
+/**
+ * A member's own absolute http(s) URL. It goes in an HTML attribute and a Markdown link,
+ * so it holds no whitespace, quotes, angle brackets, parentheses, or backslashes.
+ */
+const MEMBER_URL = /^https?:\/\/[^\s"'<>()\\]+$/;
 
 /** The set id of members with these digests, in `ROLES` order; see the module comment. */
 export function setId(digests: readonly string[], length: number): string {
@@ -67,6 +77,25 @@ export const manifestName = (demo: string, set: string): string => `${demo}-${se
 /** Where a member is served: the base URL and its name. */
 export const memberUrl = (baseUrl: string, name: string): string => `${baseUrl}${name}`;
 
+/** Members' own URLs, which override `<base URL><name>`; see the module comment. */
+export type MemberUrls = Partial<Record<Role, string>>;
+
+/**
+ * Where a member is served: its own URL, or the base URL and its name; null when it has
+ * neither. The manifest has no URL of its own.
+ */
+export function servedUrl(
+  baseUrl: string | null,
+  urls: MemberUrls,
+  role: Role | 'manifest',
+  name: string,
+): string | null {
+  const own = role === 'manifest' ? undefined : urls[role];
+  return own ?? (baseUrl === null ? null : memberUrl(baseUrl, name));
+}
+
+export const isMemberUrl = (text: string): boolean => MEMBER_URL.test(text);
+
 const Asset = z.strictObject({
   name: z.string().regex(NAME_PATTERN, 'a file name of letters, digits, `.`, `_`, and `-`'),
   size: z.number().int().positive(),
@@ -86,11 +115,14 @@ const shape = {
   assets: Assets,
 };
 
+/** A set's assets by role, as a manifest or a declaration holds them. */
+type AssetsOf<A> = Record<Exclude<Role, 'gif'>, A> & { gif?: A | undefined };
+
 /** The members, in `ROLES` order, that the set holds. */
-export function setMembers(assets: z.infer<typeof Assets>): [Role, SetAsset][] {
+export function setMembers<A extends SetAsset>(assets: AssetsOf<A>): [Role, A][] {
   return ROLES.flatMap((role) => {
     const asset = assets[role];
-    return asset === undefined ? [] : [[role, asset] as [Role, SetAsset]];
+    return asset === undefined ? [] : [[role, asset] as [Role, A]];
   });
 }
 
@@ -131,22 +163,54 @@ function refineSet(
 const ManifestSchema = z.strictObject(shape).superRefine(refineSet);
 export type Manifest = z.infer<typeof ManifestSchema>;
 
+const DeclaredAsset = Asset.extend({
+  url: z
+    .string()
+    .regex(MEMBER_URL, 'an absolute http(s) URL with no spaces, quotes, or brackets')
+    .optional(),
+});
+
 const DeclarationSchema = z
   .strictObject({
-    ...shape,
-    base_url: z.string().regex(BASE_URL, 'an absolute http(s) URL ending in /'),
+    set: shape.set,
+    assets: z.strictObject({
+      webp: DeclaredAsset,
+      gif: DeclaredAsset.optional(),
+      still: DeclaredAsset,
+      video: DeclaredAsset,
+    }),
+    base_url: z.string().regex(BASE_URL, 'an absolute http(s) URL ending in /').optional(),
     release: z.string().trim().min(1).optional(),
   })
-  .superRefine(refineSet);
+  .superRefine((value, ctx) => {
+    refineSet(value, ctx);
+    if (value.base_url === undefined) {
+      for (const [role, asset] of setMembers(value.assets)) {
+        if (asset.url === undefined) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['assets', role, 'url'],
+            message: 'is needed when the declaration has no base_url',
+          });
+        }
+      }
+    }
+  });
 export type Declaration = z.infer<typeof DeclarationSchema>;
 
 /** A manifest or declaration as `check` reads it. */
 export interface SetFile {
   manifest: Manifest;
-  /** Set in a declaration; null in a bare manifest. */
+  /** Set in a declaration served from a base URL; null otherwise. */
   baseUrl: string | null;
+  /** The members' own URLs, from a declaration; empty in a bare manifest. */
+  urls: MemberUrls;
   release: string | null;
 }
+
+/** Whether the set file says where its members are served: a declaration, not a bare manifest. */
+export const isServed = (file: SetFile): boolean =>
+  file.baseUrl !== null || Object.keys(file.urls).length > 0;
 
 export const isBaseUrl = (text: string): boolean => BASE_URL.test(text);
 
@@ -197,26 +261,142 @@ export function parseSetFile(text: string, where: string): SetFile {
   } catch (error) {
     return refuse([`it is not valid JSON: ${(error as Error).message}`], error);
   }
-  const isDeclaration =
-    value !== null && typeof value === 'object' && ('base_url' in value || 'release' in value);
-  if (isDeclaration) {
+  if (isDeclarationShaped(value)) {
     const parsed = DeclarationSchema.safeParse(value);
     if (!parsed.success) {
       return refuse(issueList(parsed.error));
     }
-    const { base_url: baseUrl, release, ...manifest } = parsed.data;
-    return { manifest, baseUrl, release: release ?? null };
+    const { base_url: baseUrl, release, set, assets } = parsed.data;
+    const urls: MemberUrls = {};
+    const plain: Partial<Record<Role, SetAsset>> = {};
+    for (const [role, { url, ...asset }] of setMembers(assets)) {
+      plain[role] = asset;
+      if (url !== undefined) {
+        urls[role] = url;
+      }
+    }
+    return {
+      manifest: { set, assets: plain as Manifest['assets'] },
+      baseUrl: baseUrl ?? null,
+      urls,
+      release: release ?? null,
+    };
   }
   const parsed = ManifestSchema.safeParse(value);
   if (!parsed.success) {
     return refuse(issueList(parsed.error));
   }
-  return { manifest: parsed.data, baseUrl: null, release: null };
+  return { manifest: parsed.data, baseUrl: null, urls: {}, release: null };
 }
 
-/** The declaration for a manifest served from `baseUrl`. */
-export function declare(manifest: Manifest, baseUrl: string, release: string | null): Declaration {
-  return { ...manifest, base_url: baseUrl, ...(release === null ? {} : { release }) };
+/** Whether parsed JSON reads as a declaration: it says where the set is served, or has a label. */
+function isDeclarationShaped(value: unknown): boolean {
+  if (value === null || typeof value !== 'object') {
+    return false;
+  }
+  if ('base_url' in value || 'release' in value) {
+    return true;
+  }
+  const assets = 'assets' in value ? value.assets : null;
+  return (
+    assets !== null &&
+    typeof assets === 'object' &&
+    Object.values(assets).some(
+      (asset) => asset !== null && typeof asset === 'object' && 'url' in asset,
+    )
+  );
+}
+
+/**
+ * The declaration for a manifest served from `baseUrl`, with each member's own URL from
+ * `urls`. The caller has checked that every member is served (`unservedMembers`).
+ */
+export function declare(
+  manifest: Manifest,
+  baseUrl: string | null,
+  release: string | null,
+  urls: MemberUrls = {},
+): Declaration {
+  const assets = Object.fromEntries(
+    setMembers(manifest.assets).map(([role, asset]) => [
+      role,
+      urls[role] === undefined ? asset : { ...asset, url: urls[role] },
+    ]),
+  ) as Declaration['assets'];
+  return {
+    set: manifest.set,
+    assets,
+    ...(baseUrl === null ? {} : { base_url: baseUrl }),
+    ...(release === null ? {} : { release }),
+  };
+}
+
+/** The members with no URL: no base URL, and no URL of their own. */
+export function unservedMembers(
+  manifest: Manifest,
+  baseUrl: string | null,
+  urls: MemberUrls,
+): [Role, SetAsset][] {
+  return setMembers(manifest.assets).filter(
+    ([role, asset]) => servedUrl(baseUrl, urls, role, asset.name) === null,
+  );
+}
+
+/** One `--url <member>=<url>`, as given. */
+export interface UrlPair {
+  key: string;
+  url: string;
+}
+
+/**
+ * Parse `--url` values, `<member>=<url>`, refusing a malformed one. The member is a role
+ * (webp, gif, still, video) or a member's file name; `memberUrlsFor` matches it to a set.
+ */
+export function parseUrlPairs(values: readonly string[]): UrlPair[] {
+  return values.map((value) => {
+    const at = value.indexOf('=');
+    const key = value.slice(0, at);
+    const url = value.slice(at + 1);
+    if (at <= 0) {
+      throw new CliError(
+        `--url takes <member>=<url>, the member a role (${ROLES.join(', ')}) or a file name; got ${value}`,
+      );
+    }
+    if (!isMemberUrl(url)) {
+      throw new CliError(
+        `--url ${key}=${url}: the URL must be absolute http(s), with no spaces, quotes, or brackets`,
+      );
+    }
+    return { key, url };
+  });
+}
+
+/**
+ * The URLs `pairs` give the manifest's members, matched by file name, and by role when
+ * `byRole`; and the indexes of the pairs it used. A member given twice is refused.
+ */
+export function memberUrlsFor(
+  manifest: Manifest,
+  pairs: readonly UrlPair[],
+  byRole: boolean,
+): { urls: MemberUrls; used: Set<number> } {
+  const urls: MemberUrls = {};
+  const used = new Set<number>();
+  pairs.forEach(({ key, url }, index) => {
+    const member = setMembers(manifest.assets).find(
+      ([role, asset]) => asset.name === key || (byRole && role === key),
+    );
+    if (member === undefined) {
+      return;
+    }
+    const [role, asset] = member;
+    if (urls[role] !== undefined) {
+      throw new CliError(`--url gives ${asset.name} (${role}) two URLs: give it one`);
+    }
+    urls[role] = url;
+    used.add(index);
+  });
+  return { urls, used };
 }
 
 /** The declaration's path for a demo: `publish.declaration` with `{name}` filled in. */
