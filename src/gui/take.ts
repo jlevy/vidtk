@@ -2,7 +2,7 @@
  * A GUI take: drive the real page with trusted input in real time, film it without a
  * cursor, and keep an event track on the page's clock. The take is never time-scaled.
  *
- * Ported from gui-demo's `take.mjs`, for any registered backend (src/backends/index.ts):
+ * Ported from gui-demo's `take.mjs`, for any registered backend (src/backends/registry.ts):
  * the backend opens the engine and names the camera, and everything else (the driver, the
  * track, the text scans, the receipt) is shared. A take writes `track.jsonl`, `frames/`,
  * and `receipt.json` into its directory (src/core/track.ts), and fails if a target was

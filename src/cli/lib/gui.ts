@@ -1,7 +1,7 @@
 /** What the commands share for a GUI scenario: its plan, its backend, and its checks' report. */
 
 import type { GuiBackend, GuiBackendName } from '../../backends/camera.js';
-import { guiBackend } from '../../backends/index.js';
+import { guiBackend } from '../../backends/registry.js';
 import { checkScenario, summarize } from '../../core/check.js';
 import { CliError, EXIT_CHECK_FAILED } from '../../core/errors.js';
 import { type GuiScenario, resolveCamera } from '../../scenario/gui.js';
