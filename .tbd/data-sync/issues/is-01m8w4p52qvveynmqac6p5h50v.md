@@ -5,9 +5,53 @@ title: "Repository setup: audit vidtk against the tbd guidelines and close every
 kind: epic
 status: open
 priority: 2
-version: 1
+version: 44
 labels: []
 dependencies: []
+child_order_hints:
+  - is-01m8w5bw3mbjz4gbny9g9jdnxz
+  - is-01m8w5c9qz20g9vhv1bw76cfbx
+  - is-01m8w5can720che24snjxd65tc
+  - is-01m8w5cba213ea8szby738y8kh
+  - is-01m8w5cbz2tjk2xmf3bgrw7y2z
+  - is-01m8w5ccp5vwczvxytw19ez3kq
+  - is-01m8w5cv24yq6zdjkdcj77bfd8
+  - is-01m8w5cvnd7eem9h7a0s0fqjpg
+  - is-01m8w5cw184k8ae5v8m17s68rg
+  - is-01m8w5cwd9yexn3j47yk8a91n6
+  - is-01m8w5cws9avwx29rvmgzp790p
+  - is-01m8w5cx7g3jc8b6e0t0810fs8
+  - is-01m8w5dafmms3yp6r591fgkv7f
+  - is-01m8w5datw7tpmv1dm950v9t7g
+  - is-01m8w5db6nyn2pymfe1p84m5mb
+  - is-01m8w5dbhftpk160dz9fj74p3q
+  - is-01m8w5dbwf3kj3y4dqecdz1gza
+  - is-01m8w5dsyhm1tkcy6d8rh20xy1
+  - is-01m8w5dtbqxtwfvmzs7rshmxng
+  - is-01m8w5dtrb6d2gjv2d4rm38qpg
+  - is-01m8w5dv3tkfsn922hqsf0s3xv
+  - is-01m8w5dvghrp5fydnm7kgr44z3
+  - is-01m8w5dvw01p776ahrk44cvt36
+  - is-01m8w5e6c2vp55pwrgbdcmtskq
+  - is-01m8w5e6qbqac6xepny1fqajqd
+  - is-01m8w5e71stvybcpjt7q0cbhbb
+  - is-01m8w5e7cmj0kwrrhj64frp5w5
+  - is-01m8w5e7qsz0qkmk5vdk75h2t4
+  - is-01m8w5ess5faxrka9gh2eav9m9
+  - is-01m8w5etet5dq27ftjn8s2m1mb
+  - is-01m8w5ev0crn98qrzr8bexs2vd
+  - is-01m8w5evv0jz90fafmtseqer03
+  - is-01m8w5ewn5ejs7c8p9rg7vkaeh
+  - is-01m8w5ex5qakgqnqdywtym4tjn
+  - is-01m8w5exj68k8hgycq8fd5vhdj
+  - is-01m8w5exy5wg480nsrgwdr6p13
+  - is-01m8w5eyccfm0tes4qadnxgvb8
+  - is-01m8w5f8j4qz4xmk3pb8dgjz1d
+  - is-01m8w5f8wzzrnd5hdf2tphwywa
+  - is-01m8w5f9c53x1edmtvjjt0aeqn
+  - is-01m8w5f9s2fmvn4gfn1h1jf95s
+  - is-01m8w5fa7c820py3z35j89d4ae
+  - is-01m8w5fn1wkvhff7hjwvcea2vt
 created_at: 2026-12-02T19:46:14.229Z
-updated_at: 2026-12-02T19:46:14.229Z
+updated_at: 2026-12-02T20:00:09.787Z
 ---
