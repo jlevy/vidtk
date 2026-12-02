@@ -164,9 +164,9 @@ jobs:
           retention-days: 7
 
   macos-host:
-    name: macOS host (build, input, cameras)
+    name: macOS host (build, input, cameras, make)
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -174,6 +174,9 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
+      # The make step renders in the runner image's Google Chrome and encodes with ffmpeg.
+      - name: Install ffmpeg
+        run: brew install ffmpeg
       - run: npm ci
       - name: Toolchain and display
         run: |
@@ -181,6 +184,8 @@ jobs:
           swift --version
           system_profiler SPDisplaysDataType | grep -E 'Resolution|Retina|Display Type' || true
       # Builds the host from a read-only copy of its sources into an empty cache, drives a
-      # static page through the shared driver's transport, and films it with both cameras.
-      - name: Build the host and drive a page
+      # static page through the shared driver's transport, and films it with both cameras;
+      # then makes the Chrome example on the macos backend in a framed window, where every
+      # check must pass and the privacy check must find no request of the take's.
+      - name: Build the host, drive a page, and make the example
         run: npm run e2e:macos

@@ -20,7 +20,7 @@ any dependency.
 | `npm run test:golden` | The tryscript golden sessions in `tests/golden/` |
 | `npm run e2e` | Take, render, and verify through real asciinema, Chrome, and ffmpeg; render the README embed in Chrome and, on macOS, WebKit |
 | `npm run e2e:gui` | `make` the Chrome example in real Chrome and ffmpeg; every GUI check must pass |
-| `npm run e2e:macos` | Build the macOS host and drive and film a page in it (macOS with Swift only) |
+| `npm run e2e:macos` | Build the macOS host, drive and film a page in it, and make the Chrome example on the `macos` backend (macOS with Swift, Chrome, and ffmpeg) |
 | `npm run check:package-age` | Every locked package is past the 14-day cool-off |
 | `npm run format` / `npm run lint` | Rewrite formatting and apply lint fixes |
 

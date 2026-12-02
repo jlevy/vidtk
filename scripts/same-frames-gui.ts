@@ -3,8 +3,10 @@
  * vidtk's GUI stage was ported from, and by vidtk's own, through the same capture loop in
  * the same Chrome. `scripts/compare-frames.ts` then requires the two masters to match.
  *
- *   node dist/scripts/same-frames-gui.js <work-dir>
+ *   node dist/scripts/same-frames-gui.js <work-dir> [take-dir]
  *
+ * The take is tests/fixtures/same-frames-gui/take unless another is named, such as a framed
+ * macOS take, whose title-bar stills the fixture (a Chrome take) does not exercise.
  * The baseline is tests/fixtures/same-frames-gui/gui-demo: gui-demo's stage page and the
  * composition it draws from, copied unchanged from an export of Metabrowser's
  * `explorations/gui-demo`, with the digest of each file in baseline.json. Each side composes
@@ -102,9 +104,10 @@ interface OldCore {
 async function main(): Promise<void> {
   const work = process.argv[2];
   if (work === undefined) {
-    process.stderr.write('usage: same-frames-gui <work-dir>\n');
+    process.stderr.write('usage: same-frames-gui <work-dir> [take-dir]\n');
     process.exit(2);
   }
+  const source = process.argv[3] === undefined ? join(FIXTURE, 'take') : resolve(process.argv[3]);
   checkBaseline();
   mkdirSync(work, { recursive: true });
   // Each side composes its own copy of the take, so neither reads what the other wrote.
@@ -112,7 +115,7 @@ async function main(): Promise<void> {
   const newTake = join(work, 'new.take');
   const againTake = join(work, 'again.take');
   for (const copy of [oldTake, newTake, againTake]) {
-    cpSync(join(FIXTURE, 'take'), copy, { recursive: true });
+    cpSync(source, copy, { recursive: true });
   }
 
   const { composeStage } = (await import(
