@@ -10,6 +10,7 @@ import { spawnSync } from '../core/commands.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { parseCast } from '../backends/terminal/cast.js';
 import { CliError } from '../core/errors.js';
+import { expectedChangeFrames, parseChangedFrames } from '../core/frames.js';
 import { findProgram } from '../core/tools.js';
 
 export interface VerifyResult {
@@ -18,45 +19,6 @@ export interface VerifyResult {
   observed_change_frames: number;
   missing: number[];
   unexpected: number[];
-}
-
-/**
- * The frame an event appears in: the first i with event <= i / fps. This repeats the
- * renderer's own float comparison; a tolerance would disagree with it for events that sum,
- * through float noise, to just past a frame boundary.
- */
-export function firstFrameAtOrAfter(event: number, fps: number): number {
-  let i = Math.ceil(event * fps);
-  while (i > 0 && event <= (i - 1) / fps) {
-    i--;
-  }
-  while (event > i / fps) {
-    i++;
-  }
-  return i;
-}
-
-export function expectedChangeFrames(eventTimes: number[], fps: number): Set<number> {
-  const frames = new Set(eventTimes.map((t) => firstFrameAtOrAfter(t, fps)));
-  frames.delete(0);
-  return frames;
-}
-
-/** Parse ffmpeg's per-frame YMAX of consecutive-frame differences; tblend frame k compares k and k+1. */
-export function parseChangedFrames(metadata: string): Set<number> {
-  const changed = new Set<number>();
-  let frame: number | undefined;
-  for (const line of metadata.split('\n')) {
-    const header = /^frame:(\d+)/.exec(line);
-    if (header) {
-      frame = Number(header[1]);
-    }
-    const ymax = /YMAX=([\d.]+)/.exec(line);
-    if (ymax && frame !== undefined && Number(ymax[1]) > 0) {
-      changed.add(frame + 1);
-    }
-  }
-  return changed;
 }
 
 export function verify(castPath: string, videoPath: string, fps = 60): VerifyResult {

@@ -1,37 +1,40 @@
 /**
- * Every YAML vidtk reads, parsed in one place (`tbd guidelines
- * typescript-yaml-handling-rules`). A file a person edits is refused by line when it holds
- * an unresolved Git merge conflict, before the parser would report the markers as a
- * puzzling syntax error, and a value that is not YAML is input to fix (exit 2), never an
- * unexpected error. vidtk writes no YAML, so there are no stringify options to share.
- * ESLint refuses the `yaml` package's parsers everywhere else in src/.
+ * Every YAML document vidtk reads is parsed here, with one set of options, so a scenario,
+ * a target map, a settings file, and a `--set` value follow the same rules, and a file left
+ * mid-merge is named as such rather than as a puzzling syntax error.
  */
 
 import { parse } from 'yaml';
-import { CliError, EXIT_USAGE } from './errors.js';
+import { CliError } from './errors.js';
 
-/** A conflict marker Git writes: seven of one character at the start of a line. */
+/**
+ * YAML 1.2, a duplicate key refused (a later key silently winning hides a mistake), and
+ * aliases bounded, so a small file cannot expand without limit.
+ */
+const OPTIONS = { version: '1.2', uniqueKeys: true, maxAliasCount: 100 } as const;
+
+/** A line Git writes into a file whose merge it could not finish. */
 const CONFLICT_MARKER = /^(<{7}|={7}|>{7})(?: |$)/m;
 
-/** The YAML in a file the user wrote (`file` names it in errors). */
-export function parseYamlFile(text: string, file: string): unknown {
+/**
+ * Parse one YAML document; `where` names it in the error, which is a `CliError` that
+ * keeps the parser's error as its cause.
+ */
+export function parseYaml(text: string, where: string): unknown {
   const marker = CONFLICT_MARKER.exec(text);
-  if (marker !== null) {
+  if (marker) {
     const line = text.slice(0, marker.index).split('\n').length;
     throw new CliError(
-      `${file}:${String(line)}: an unresolved merge conflict (${marker[1]!}); resolve it and run again`,
+      `${where}: line ${line} is a merge conflict marker (${marker[1] ?? ''}); finish the merge`,
     );
   }
-  return parseYamlValue(text, file);
-}
-
-/** One YAML value, such as `--set`'s; `what` names it in the error. */
-export function parseYamlValue(text: string, what: string): unknown {
   try {
-    return parse(text) as unknown;
+    return parse(text, OPTIONS) as unknown;
   } catch (error) {
-    throw new CliError(`${what}: not valid YAML: ${(error as Error).message}`, EXIT_USAGE, {
-      cause: error,
-    });
+    throw new CliError(
+      `${where}: not valid YAML: ${error instanceof Error ? error.message : String(error)}`,
+      undefined,
+      { cause: error },
+    );
   }
 }

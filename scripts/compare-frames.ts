@@ -10,7 +10,8 @@
  * such as glyph rasterization or a colour, differs by far more than 1.
  *
  * Prints a JSON summary and exits 1 when the frame counts differ or any frame differs by
- * more than TOLERANCE, 2 on a usage or decoding error.
+ * more than TOLERANCE, 2 on a usage or decoding error. Each frame beyond it says how many
+ * pixels are, and the box that holds them, so a log tells a stage's own region from noise.
  */
 
 import { spawn } from 'node:child_process';
@@ -22,7 +23,16 @@ interface Summary {
   frames: [number, number];
   identical: number;
   within_tolerance: number[];
-  beyond_tolerance: { frame: number; max_difference: number }[];
+  beyond_tolerance: Beyond[];
+}
+
+/** A frame beyond TOLERANCE: its largest difference, and the pixels beyond it with their box. */
+interface Beyond {
+  frame: number;
+  max_difference: number;
+  pixels: number;
+  /** [left, top, right, bottom], inclusive, in the video's pixels. */
+  box: [number, number, number, number];
 }
 
 function probeSize(video: string): Promise<[number, number]> {
@@ -82,6 +92,34 @@ function maxDifference(a: Buffer, b: Buffer): number {
   return max;
 }
 
+/** The pixels of two RGB frames `width` wide that differ by more than TOLERANCE. */
+function beyondPixels(
+  a: Buffer,
+  b: Buffer,
+  width: number,
+): Omit<Beyond, 'frame' | 'max_difference'> {
+  let pixels = 0;
+  const box: Beyond['box'] = [width, Number.MAX_SAFE_INTEGER, -1, -1];
+  for (let i = 0; i < a.length; i += 3) {
+    const d = Math.max(
+      Math.abs(a[i]! - b[i]!),
+      Math.abs(a[i + 1]! - b[i + 1]!),
+      Math.abs(a[i + 2]! - b[i + 2]!),
+    );
+    if (d > TOLERANCE) {
+      const pixel = i / 3;
+      const x = pixel % width;
+      const y = Math.floor(pixel / width);
+      pixels += 1;
+      box[0] = Math.min(box[0], x);
+      box[1] = Math.min(box[1], y);
+      box[2] = Math.max(box[2], x);
+      box[3] = Math.max(box[3], y);
+    }
+  }
+  return { pixels, box };
+}
+
 export async function compare(a: string, b: string): Promise<Summary> {
   const [sizeA, sizeB] = await Promise.all([probeSize(a), probeSize(b)]);
   if (sizeA[0] !== sizeB[0] || sizeA[1] !== sizeB[1]) {
@@ -124,7 +162,11 @@ export async function compare(a: string, b: string): Promise<Summary> {
     if (difference <= TOLERANCE) {
       summary.within_tolerance.push(frame);
     } else {
-      summary.beyond_tolerance.push({ frame, max_difference: difference });
+      summary.beyond_tolerance.push({
+        frame,
+        max_difference: difference,
+        ...beyondPixels(x.value, y.value, sizeA[0]),
+      });
     }
   }
   summary.ok = summary.frames[0] === summary.frames[1] && summary.beyond_tolerance.length === 0;

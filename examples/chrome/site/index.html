@@ -1,0 +1,290 @@
+<!doctype html>
+<!--
+  The example GUI scenario's site (examples/chrome/tour.yaml): a small notebook with
+  links whose tooltips explain them, a long list to scroll, and a search that filters as
+  you type and opens a note on Enter. It loads nothing after its first paint and shows no
+  spinner, so every state a take films is a finished one.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Field Notes</title>
+    <style>
+      :root {
+        --ink: #1d2433;
+        --muted: #5b6475;
+        --line: #dde2ea;
+        --paper: #ffffff;
+        --wash: #f4f6f9;
+        --accent: #2f6fde;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--wash);
+        color: var(--ink);
+        font:
+          16px/1.45 system-ui,
+          -apple-system,
+          'Segoe UI',
+          sans-serif;
+      }
+      #app {
+        display: grid;
+        grid-template-rows: auto 1fr;
+        height: 100%;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 28px;
+        padding: 14px 28px;
+        background: var(--paper);
+        border-bottom: 1px solid var(--line);
+      }
+      header strong {
+        font-size: 18px;
+      }
+      nav {
+        position: relative;
+        display: flex;
+        gap: 6px;
+      }
+      nav a {
+        padding: 6px 12px;
+        border-radius: 6px;
+        color: var(--muted);
+        text-decoration: none;
+      }
+      nav a:hover {
+        background: var(--wash);
+        color: var(--ink);
+      }
+      nav a.current {
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .tooltip {
+        position: absolute;
+        top: calc(100% + 8px);
+        left: 0;
+        width: max-content;
+        max-width: 260px;
+        padding: 6px 10px;
+        border-radius: 6px;
+        background: var(--ink);
+        color: #fff;
+        font-size: 13px;
+        font-weight: 400;
+        z-index: 2;
+      }
+      #search {
+        margin-left: auto;
+        width: 280px;
+        padding: 7px 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        font: inherit;
+      }
+      #search:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      main {
+        overflow: hidden;
+        padding: 28px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 26px;
+      }
+      .lede {
+        margin: 0 0 18px;
+        color: var(--muted);
+      }
+      #notes {
+        height: 360px;
+        overflow-y: auto;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+      }
+      #notes li,
+      #results li {
+        padding: 12px 18px;
+        border-bottom: 1px solid var(--line);
+      }
+      #notes li span,
+      #results li span {
+        display: block;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      #results {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+      }
+      #detail {
+        max-width: 620px;
+        margin-top: 18px;
+        padding: 20px 24px;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-left: 4px solid var(--accent);
+        border-radius: 10px;
+      }
+      #detail h2 {
+        margin: 0 0 8px;
+        font-size: 20px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <header>
+        <strong>Field Notes</strong>
+        <nav>
+          <a href="#home" data-tip="Home: what this notebook is for">Home</a>
+          <a href="#notes" data-tip="Notes: every entry, newest first">Notes</a>
+          <a href="#about" data-tip="About: how the notes are kept">About</a>
+        </nav>
+        <input id="search" type="search" placeholder="Search notes" autocomplete="off" />
+      </header>
+      <main>
+        <section data-page="home">
+          <h1>Home</h1>
+          <p class="lede">A notebook of small observations. Search above, or open Notes.</p>
+          <ul id="results" hidden></ul>
+          <article id="detail" hidden></article>
+        </section>
+        <section data-page="notes" hidden>
+          <h1>Notes</h1>
+          <p class="lede">Every entry, newest first.</p>
+          <ul id="notes"></ul>
+        </section>
+        <section data-page="about" hidden>
+          <h1>About</h1>
+          <p class="lede">Each note is one observation, written down the day it was made.</p>
+        </section>
+      </main>
+    </div>
+    <script>
+      const NOTES = [
+        ['Pointer paths bow', 'A hand moving a mouse rarely travels in a straight line.'],
+        ['Typing has rhythm', 'Keys come in bursts, with longer pauses between words.'],
+        ['Tooltips wait', 'A tooltip that appeared at once would flicker under every pass.'],
+        ['Lists scroll in steps', 'A wheel turns in notches, and each notch moves a line or so.'],
+        ['Captions need time', 'Two and a half seconds is enough to read one short line.'],
+        ['Zoom draws the eye', 'Magnifying one box says where to look without a word.'],
+        ['Frames repeat', 'Most frames of a demo are the frame before, held.'],
+        ['Text stays sharp', 'Two device pixels per CSS pixel keep small type crisp.'],
+        ['Colour has tags', 'A video that names its colour space plays the same everywhere.'],
+        ['Short is kind', 'A demo shorter than a minute gets watched to the end.'],
+        ['Holds let a viewer read', 'A step that ends and moves on at once is easy to miss.'],
+        ['Chapters orient', 'A word at the top says which part of the tour this is.'],
+        ['Loops should rest', 'Hold the last frame so a looping player does not jump.'],
+        ['Keys show as badges', 'A pressed key drawn on screen says what the hands did.'],
+        ['Ripples mark clicks', 'A ring where the pointer pressed shows the click landed.'],
+        ['Scripts are the source', 'A script remade into a video stays true as the app changes.'],
+      ];
+      const notes = document.getElementById('notes');
+      for (const [title, text] of NOTES) {
+        const item = document.createElement('li');
+        item.innerHTML = `<b></b><span></span>`;
+        item.querySelector('b').textContent = title;
+        item.querySelector('span').textContent = text;
+        notes.append(item);
+      }
+
+      const show = () => {
+        const page = location.hash.slice(1) || 'home';
+        for (const section of document.querySelectorAll('[data-page]')) {
+          section.hidden = section.dataset.page !== page;
+        }
+        for (const link of document.querySelectorAll('nav a')) {
+          link.classList.toggle('current', link.getAttribute('href') === `#${page}`);
+        }
+      };
+      addEventListener('hashchange', show);
+      show();
+
+      // A tooltip shows after the pointer rests on a link, as a desktop's does. It is the
+      // nav's child, not the link's, so the link's own text stays its name.
+      const nav = document.querySelector('nav');
+      let pending = null;
+      const hideTip = () => {
+        clearTimeout(pending);
+        nav.querySelector('.tooltip')?.remove();
+      };
+      for (const link of document.querySelectorAll('nav a')) {
+        link.addEventListener('mouseenter', () => {
+          hideTip();
+          pending = setTimeout(() => {
+            const tip = document.createElement('div');
+            tip.className = 'tooltip';
+            tip.textContent = link.dataset.tip;
+            tip.style.left = `${link.offsetLeft}px`;
+            nav.append(tip);
+          }, 350);
+        });
+        link.addEventListener('mouseleave', hideTip);
+        link.addEventListener('click', hideTip);
+      }
+
+      const search = document.getElementById('search');
+      const results = document.getElementById('results');
+      const detail = document.getElementById('detail');
+      const matches = () => {
+        const words = search.value.trim().toLowerCase();
+        return words === ''
+          ? []
+          : NOTES.filter(([title, text]) => `${title} ${text}`.toLowerCase().includes(words));
+      };
+      search.addEventListener('focus', () => {
+        if (location.hash !== '' && location.hash !== '#home') {
+          location.hash = '#home';
+        }
+      });
+      search.addEventListener('input', () => {
+        detail.hidden = true;
+        const found = matches();
+        results.replaceChildren(
+          ...found.map(([title, text]) => {
+            const item = document.createElement('li');
+            item.innerHTML = `<b></b><span></span>`;
+            item.querySelector('b').textContent = title;
+            item.querySelector('span').textContent = text;
+            return item;
+          }),
+        );
+        results.hidden = found.length === 0;
+      });
+      search.addEventListener('keydown', (event) => {
+        const [first] = matches();
+        if (event.key !== 'Enter' || first === undefined) {
+          return;
+        }
+        detail.innerHTML = `<h2></h2><p></p>`;
+        detail.querySelector('h2').textContent = first[0];
+        detail.querySelector('p').textContent = first[1];
+        results.hidden = true;
+        detail.hidden = false;
+      });
+      document.getElementById('app').dataset.ready = '';
+    </script>
+  </body>
+</html>

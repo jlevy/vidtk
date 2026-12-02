@@ -10,6 +10,7 @@
 import * as childProcess from 'node:child_process';
 import { channel } from 'node:diagnostics_channel';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 /** A program about to start: its path or name, its arguments, and its directory if set. */
 export interface CommandStart {
@@ -80,6 +81,34 @@ export const spawnSync = ((program: string, ...rest: unknown[]) => {
   });
   return result;
 }) as typeof childProcess.spawnSync;
+
+const execFileAsync = promisify(childProcess.execFile);
+
+/**
+ * `promisify(child_process.execFile)` with text output, announced: what the program
+ * printed, or a rejection that carries it, as Node gives them.
+ */
+export async function execFileText(
+  program: string,
+  args: readonly string[],
+  options: childProcess.ExecFileOptionsWithStringEncoding,
+): Promise<{ stdout: string; stderr: string }> {
+  announceStart(program, [args, options]);
+  try {
+    const result = await execFileAsync(program, args, options);
+    announceEnd({ program, status: 0, signal: null });
+    return result;
+  } catch (error) {
+    const failed = error as { code?: unknown; signal?: NodeJS.Signals | null; message?: string };
+    announceEnd({
+      program,
+      status: typeof failed.code === 'number' ? failed.code : null,
+      signal: failed.signal ?? null,
+      ...(typeof failed.code === 'string' ? { error: failed.message ?? failed.code } : {}),
+    });
+    throw error;
+  }
+}
 
 /** Quote one argument for a POSIX shell. */
 export function shellQuote(arg: string): string {

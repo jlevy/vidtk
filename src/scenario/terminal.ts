@@ -1,24 +1,26 @@
 /**
- * Scenario files: YAML describing a terminal take, validated on load.
+ * Terminal scenarios: a terminal take's commands, validated on load. The envelope
+ * (src/scenario/envelope.ts) reads the file, YAML or Markdown front matter.
  *
  * Paths in `path` resolve against the scenario file's directory; `cwd` and `path` expand
  * `$VAR` and `${VAR}` from the environment, and an unset variable is an error rather than
  * an empty string.
  */
 
-import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { z } from 'zod';
 import { CliError } from '../core/errors.js';
-import { parseYamlFile } from '../core/yaml.js';
 import {
   issueLines,
   type Override,
   type ResolvedSetting,
   SETTINGS_SHAPE,
   settingSources,
+  videoSettings,
   withOverrides,
 } from '../core/settings.js';
+import { documentBackend, parseDocument, readDocument } from './envelope.js';
+import { expandVars } from './vars.js';
 
 const Step = z
   .strictObject({
@@ -37,8 +39,9 @@ const Step = z
   });
 
 /** A scenario is the settings (src/core/settings.ts) plus what the take runs. */
-const ScenarioSchema = z.strictObject({
+export const ScenarioSchema = z.strictObject({
   ...SETTINGS_SHAPE,
+  video: videoSettings(z.literal('terminal').default('terminal')).prefault({}),
   title: z.string().default(''),
   shell: z.string().default('/bin/bash'),
   cwd: z.string().default('.'),
@@ -61,28 +64,27 @@ export type Scenario = z.infer<typeof ScenarioSchema> & {
   sources: ResolvedSetting[];
 };
 
-/** Expand `$VAR` and `${VAR}`; an unset variable is an error, not an empty string. */
-export function expandVars(value: string, env: NodeJS.ProcessEnv = process.env): string {
-  return value.replace(
-    /\$(?:\{(\w+)\}|(\w+))/g,
-    (_, braced: string | undefined, bare: string | undefined) => {
-      const name = (braced ?? bare)!;
-      const found = env[name];
-      if (found === undefined) {
-        throw new CliError(`environment variable ${name} is not set (used in "${value}")`);
-      }
-      return found;
-    },
-  );
-}
-
+/** Validate a terminal scenario's text: YAML, or Markdown by its extension. */
 export function parseScenario(
   text: string,
   file: string,
   env: NodeJS.ProcessEnv = process.env,
   overrides: readonly Override[] = [],
 ): Scenario {
-  const data = parseYamlFile(text, file);
+  return terminalScenario(parseDocument(text, file), file, env, overrides);
+}
+
+/** Validate a terminal scenario's document, already read from YAML or front matter. */
+export function terminalScenario(
+  data: unknown,
+  file: string,
+  env: NodeJS.ProcessEnv = process.env,
+  overrides: readonly Override[] = [],
+): Scenario {
+  const backend = documentBackend(data, file, overrides);
+  if (backend !== 'terminal') {
+    throw new CliError(`${file}: a ${backend} scenario; this command takes terminal scenarios`);
+  }
   const result = ScenarioSchema.safeParse(withOverrides(data, overrides));
   if (!result.success) {
     throw new CliError(`${file}: invalid scenario\n${issueLines(result.error)}`);
@@ -106,13 +108,7 @@ export function loadScenario(
   env: NodeJS.ProcessEnv = process.env,
   overrides: readonly Override[] = [],
 ): Scenario {
-  let text: string;
-  try {
-    text = readFileSync(file, 'utf8');
-  } catch {
-    throw new CliError(`cannot read scenario ${file}`);
-  }
-  return parseScenario(text, file, env, overrides);
+  return terminalScenario(readDocument(file), file, env, overrides);
 }
 
 /** A step's hold: its own, or the scenario's. */

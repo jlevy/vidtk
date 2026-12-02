@@ -41,6 +41,16 @@ adds the checks that need asciinema, Chrome, and ffmpeg:
   (`tests/fixtures/same-frames/`) with this checkout and with the toolkit before its
   capture changed (main at `248bbea`, driven through playwright-core), in the same
   Chrome, and compares the frames with `scripts/compare-frames.ts`.
+- `npm run e2e:gui` makes the Chrome example (`examples/chrome/`) in real Chrome and
+  ffmpeg; every GUI check must pass.
+- `npm run ci:zero-install -- --gui` does the zero-install check with a GUI `make` of
+  `examples/chrome/` at scale 1, which proves the package ships the GUI stage.
+- `npm run ci:same-frames-gui -- <dir>` renders the GUI fixture take
+  (`tests/fixtures/same-frames-gui/take/`) with gui-demo’s stage and composition, kept
+  unchanged with their digests in `tests/fixtures/same-frames-gui/gui-demo/`, and with
+  vidtk’s, through the same capture loop in the same Chrome, and compares the frames.
+  CI runs it on macOS only, where two draws of one take repeat; the workflow says why.
+  Remake the take with the command in `tests/fixtures/same-frames-gui/take.yaml`.
 - `npm run ci:install-tools -- <bin-dir>` installs the pinned asciinema and ffmpeg.
 
 Every gate decision is a TypeScript program in `scripts/` with tests beside it
@@ -78,18 +88,38 @@ After an intended change:
 `npm run check:docs` refuses a golden holding a path from the machine that recorded it,
 such as a home directory.
 
+The GUI core is ported from Metabrowser’s gui-demo, and `tests/gui-demo-pins.test.ts`
+holds it to gui-demo’s own outputs (`tests/fixtures/gui-demo/pins.json`). A change that
+should alter what the GUI stage draws must say so and regenerate the pins from a
+gui-demo export with `node dist/scripts/pin-gui-demo.js <gui-demo dir>`; one that should
+not must leave them passing.
+
+Regenerate the JSON Schemas after a scenario or settings change with
+`node dist/src/cli/main.js schema > schemas/scenario.schema.json` (and `--targets` for
+`schemas/targets.schema.json`); `tests/schema.test.ts` fails until they are current.
+
 ## Layout
 
 ```text
-src/core/               typing model, profiles, receipts' provenance, env allowlist, cache, skill install, guides
-src/scenario/           the scenario schema (zod) for each backend
+src/core/               typing model, profiles, receipts' provenance, env allowlist, cache, skill install, guides;
+                        the GUI core: pointer model, keys, track, page helper, composition, overlays, checks
+src/scenario/           the scenario envelope (YAML or Markdown front matter), each backend's schema
+                        (zod), and the JSON Schema generated from them
+src/backends/           the GUI seams every GUI backend implements (transport.ts, camera.ts), and
+                        the registry of the backends this build films (registry.ts)
+src/backends/chrome/    the Chrome backend: session, driver, screencast and stepped cameras
+src/gui/                the GUI take: setup, server, lifecycle, the step loop, its receipt
+src/stage/              the GUI stage's page script, built into dist/ and served beside stage/gui.html
 src/backends/terminal/  asciinema take, the in-PTY driver, asciicast handling
 src/render/             DevTools session, stage server, fonts, capture and delivery
-src/verify/             the frame check
+src/verify/             the frame check, the GUI checks, and the GUI loading audit
 src/publish/            delivery sets: prepare, the host read-back, the README embed and check, pruning
 src/cli/                commands (one module each) and output helpers
 stage/terminal.html     the replay page, in play and capture modes
+stage/gui.html          the GUI stage, in play and capture modes
+examples/               a terminal scenario, and a Chrome scenario with its static site
 skills/vidtk/           the agent skill
+schemas/                the scenario and target map JSON Schemas (`vidtk schema`), checked current by a test
 docs/guide/             the guides `vidtk guide` prints, one topic per file, shipped in the package
 changelog.d/            one fragment per user-visible change, assembled at release
 scripts/                the gate and release programs

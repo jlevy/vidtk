@@ -44,12 +44,12 @@ const announcedSpawns = ['node:child_process', 'child_process'].map((name) => ({
   importNames: ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork'],
   message: 'Start programs with spawn or spawnSync from src/core/commands.ts.',
 }));
-// Every YAML vidtk reads is parsed by src/core/yaml.ts, which refuses merge conflicts.
+// Every YAML vidtk reads is parsed by src/core/yaml.ts, with one set of options.
 const sharedYaml = [
   {
     name: 'yaml',
     importNames: ['parse', 'parseDocument', 'parseAllDocuments', 'default'],
-    message: 'Parse YAML with parseYamlFile or parseYamlValue from src/core/yaml.ts.',
+    message: 'Parse YAML with parseYaml from src/core/yaml.ts.',
   },
 ];
 const atomicCall = {
@@ -73,6 +73,8 @@ export default [
       '.tbd/**',
       // The probe breaks the floor on purpose; check-eslint-contract lints it explicitly.
       'scripts/lint-probe/**',
+      // A verbatim baseline: gui-demo's stage, which the GUI same-frames check compares.
+      'tests/fixtures/same-frames-gui/**',
     ],
   },
   { files: [...TS, ...JS], ...js.configs.recommended },

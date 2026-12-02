@@ -1,0 +1,143 @@
+/**
+ * The GUI commands that need no browser, in process: a dry run of `make` and `take` on a
+ * GUI scenario, the refusals before anything starts, `settings` on a GUI scenario, and
+ * `schema`, and `audit` on a finished take. `tests/golden/gui.tryscript.md` pins their
+ * text; this file holds the exit codes and the JSON a caller reads.
+ */
+
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { describe, it, vi } from 'vitest';
+import { runCli } from '../src/cli/program.js';
+import type { AuditReport } from '../src/verify/audit.js';
+
+const GOLDEN = join(import.meta.dirname, 'golden', 'gui');
+const DEMO = join(GOLDEN, 'demo.md');
+const BROKEN = join(GOLDEN, 'broken.md');
+
+interface Run {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+/** Run `vidtk <args>` in process, capturing its streams and exit code. */
+async function vidtk(...args: string[]): Promise<Run> {
+  let stdout = '';
+  let stderr = '';
+  const out = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+    stdout += String(chunk);
+    return true;
+  });
+  const err = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+    stderr += String(chunk);
+    return true;
+  });
+  process.exitCode = undefined;
+  try {
+    await runCli(['node', 'vidtk', '--color=never', ...args]);
+  } finally {
+    out.mockRestore();
+    err.mockRestore();
+  }
+  const code = exitCode();
+  process.exitCode = undefined;
+  return { code, stdout, stderr };
+}
+
+/** The exit code the run set, read outside the narrowing `process.exitCode = undefined` gives. */
+function exitCode(): number {
+  return Number(process.exitCode ?? 0);
+}
+
+describe('a dry run of a GUI scenario', () => {
+  it('plans make: its deliveries, camera, and summary, with no problems', async () => {
+    const run = await vidtk('--json', 'make', DEMO, '--gif', '--dry-run', '--out', 'made');
+    assert.equal(run.code, 0, run.stderr);
+    const plan = JSON.parse(run.stdout) as {
+      deliveries: string[];
+      backend: string;
+      camera: string;
+      summary: { steps: number; chapters: string[] };
+      problems: string[];
+    };
+    assert.deepEqual(plan.deliveries, [join('made', 'demo.mp4'), join('made', 'demo.gif')]);
+    assert.equal(plan.backend, 'chrome');
+    assert.deepEqual(plan.summary.chapters, ['Pages', 'Search']);
+    assert.deepEqual(plan.problems, []);
+  });
+
+  it('follows the backend a flag sets, and the camera follows it', async () => {
+    const run = await vidtk('make', DEMO, '--set', 'video.backend=macos', '--dry-run');
+    assert.equal(run.code, 0, run.stderr);
+    assert.match(run.stdout, /macos take, window camera: 6 steps/);
+  });
+
+  it('fails take with exit 1 when the file shows problems, listing each', async () => {
+    const run = await vidtk('take', BROKEN, '--dry-run');
+    assert.equal(run.code, 1);
+    assert.equal((run.stdout.match(/^problem: /gm) ?? []).length, 4);
+  });
+
+  it('refuses a camera of the other backend, saying which to use', async () => {
+    const run = await vidtk('make', DEMO, '--set', 'video.camera.name=snapshot', '--dry-run');
+    assert.equal(run.code, 2);
+    assert.match(run.stderr, /set video\.camera\.name to one of/);
+  });
+});
+
+describe('a GUI scenario this build cannot film', () => {
+  it('is refused before anything starts', async () => {
+    const run = await vidtk('take', DEMO, '--set', 'video.backend=macos');
+    assert.equal(run.code, 2);
+    assert.match(run.stderr, /cannot film the macos backend/);
+  });
+});
+
+describe('settings and schema', () => {
+  it('show a GUI scenario’s settings with their sources', async () => {
+    const run = await vidtk('--json', 'settings', DEMO);
+    assert.equal(run.code, 0, run.stderr);
+    const { settings } = JSON.parse(run.stdout) as {
+      settings: { key: string; value: unknown; source: string }[];
+    };
+    const width = settings.find((s) => s.key === 'window.width');
+    assert.deepEqual(width, { key: 'window.width', value: 1000, source: 'file' });
+  });
+
+  it('print the scenario schema and the target map schema as JSON', async () => {
+    const scenario = await vidtk('schema');
+    const targets = await vidtk('schema', '--targets');
+    assert.equal(scenario.code, 0);
+    assert.equal(targets.code, 0);
+    const parsed = JSON.parse(scenario.stdout) as { anyOf: unknown[] };
+    assert.equal(parsed.anyOf.length, 2);
+    assert.equal(
+      typeof (JSON.parse(targets.stdout) as { properties: object }).properties,
+      'object',
+    );
+  });
+});
+
+describe('audit', () => {
+  const TAKE = join(GOLDEN, 'loading.take');
+
+  it('reports each step’s busy states and reads, with the take’s ignore list or a flag’s', async () => {
+    const kept = await vidtk('--json', 'audit', TAKE);
+    const all = await vidtk('--json', 'audit', TAKE, '--set', 'audit.ignore=[]');
+    assert.equal(kept.code, 0, kept.stderr);
+    const ignoring = JSON.parse(kept.stdout) as AuditReport;
+    const counting = JSON.parse(all.stdout) as AuditReport;
+    assert.equal(ignoring.kind, 'vidtk.gui-audit');
+    assert.deepEqual(ignoring.totals, { busy_steps: 2, reads: 4, again: 2 });
+    assert.deepEqual(counting.totals, { busy_steps: 2, reads: 5, again: 2 });
+    const text = await vidtk('audit', TAKE);
+    assert.match(text.stdout, /^repeated over the take:$/m);
+  });
+
+  it('refuses a scenario, which is not a take', async () => {
+    const run = await vidtk('audit', DEMO);
+    assert.equal(run.code, 2);
+    assert.match(run.stderr, /demo\.md is not a GUI take directory/);
+  });
+});

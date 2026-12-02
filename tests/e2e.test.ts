@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { beforeAll, describe, it } from 'vitest';
 import { parseCast } from '../src/backends/terminal/cast.js';
 import { take } from '../src/backends/terminal/take.js';
-import { deliver, masterInfo, render, writeRenderReceipt } from '../src/render/capture.js';
+import { deliver, masterInfo, probe, render, writeRenderReceipt } from '../src/render/capture.js';
 import { resolveSettings } from '../src/core/settings.js';
 import { findProgram, hasEncoder } from '../src/core/tools.js';
 import { fetchFonts } from '../src/render/fonts.js';
@@ -60,12 +60,17 @@ describe.skipIf(!enabled)('take, render, verify (VIDTK_E2E=1)', () => {
       assert.ok(events.some((e) => e.code === 'm' && e.data === 'hello'));
       const world = events.findIndex((e) => e.code === 'o' && e.data.includes('world'));
       assert.ok(world >= 0);
-      // The next prompt follows the command's exit at once; the hold comes after it.
+      // The next prompt follows the command's exit at once; the hold comes after it. A
+      // loaded machine's asciinema can read the last line and the prompt as one event, so
+      // the prompt may follow `world` in that same event.
       const prompt = events.findIndex(
-        (e, i) => i > world && e.code === 'o' && e.data.includes('❯'),
+        (e, i) =>
+          i >= world &&
+          e.code === 'o' &&
+          (i === world ? e.data.slice(e.data.indexOf('world')) : e.data).includes('❯'),
       );
       const end = events.findIndex((e) => e.code === 'm' && e.data === 'end');
-      assert.ok(prompt > world && prompt < end, 'a prompt is printed before the end marker');
+      assert.ok(prompt >= world && prompt < end, 'a prompt is printed before the end marker');
       assert.ok(
         events[prompt]!.time - events[world]!.time < 0.1,
         'the prompt appears when the command exits',
@@ -86,6 +91,11 @@ describe.skipIf(!enabled)('take, render, verify (VIDTK_E2E=1)', () => {
       assert.ok(result.ok, JSON.stringify(result));
       assert.equal(receipt2.stream.pix_fmt, 'yuv420p');
       assert.equal(receipt2.stream.color_space, 'bt709');
+      assert.equal(receipt2.stream.color_primaries, 'bt709');
+      assert.equal(receipt2.stream.color_transfer, 'bt709');
+      const tags = probe(master);
+      assert.equal(tags.color_primaries, 'bt709', 'the master is tagged sRGB');
+      assert.equal(tags.color_transfer, 'iec61966-2-1', 'the master is tagged sRGB');
       assert.ok(receipt2.stream.level !== undefined && Number(receipt2.stream.level) <= 5.2);
       assert.equal(receipt2.settings['video.fps']?.source, 'file');
       assert.equal(receipt2.size.max_bytes, 1e6);

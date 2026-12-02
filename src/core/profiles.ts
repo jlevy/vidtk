@@ -14,6 +14,13 @@
  *   and x264 tags levels many hardware decoders refuse.
  * - `gif` is for READMEs: a palette per take, at a rate GIF delays can express.
  * - `webp` is animated WebP: smaller than a GIF at the same rate, with millisecond delays.
+ *
+ * The master and `web` each end their filters with `setparams`, which tags every frame
+ * with the primaries and transfer the profile names. With ffmpeg 7.1.1 the
+ * `-color_primaries` and `-color_trc` output options alone leave both unknown in the
+ * stream: the encoder takes them from the frames it is handed, and neither piped PNGs nor
+ * `scale` set them. Metabrowser's gui-demo found this and fixed it with the same filter;
+ * the filter changes no pixel (framemd5 of a tagged and an untagged master agree).
  */
 
 import type { VideoSettings } from './settings.js';
@@ -45,6 +52,8 @@ export interface Profile {
 /** Arguments that encode piped PNG frames into the lossless RGB master. */
 export function masterArgs(fps: number): string[] {
   return [
+    '-vf',
+    'setparams=color_primaries=bt709:color_trc=iec61966-2-1',
     '-c:v',
     'libx264rgb',
     '-preset',
@@ -117,6 +126,7 @@ export const PROFILES: Record<ProfileName, Profile> = {
         `scale=${web.scale === null ? '' : `${String(width)}:${String(height)}:flags=lanczos:`}` +
           `out_color_matrix=bt709:out_range=${web.range}`,
         'format=yuv420p',
+        'setparams=color_primaries=bt709:color_trc=bt709',
       ];
       return [
         '-vf',

@@ -120,8 +120,8 @@ jobs:
     name: Validate the packed tarball (${{ matrix.os }})
     needs: [plan, package]
     runs-on: ${{ matrix.os }}
-    # As CI's e2e job.
-    timeout-minutes: 35
+    # As CI's e2e and gui-e2e jobs together: slowest healthy legs 10.9 and 8.6 minutes.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -146,8 +146,10 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - run: node dist/scripts/release.js verify-artifact "$RUNNER_TEMP/release"
       - run: npm run e2e
+      - run: npm run e2e:gui
       - run: npm run check:package -- --tarball "$RUNNER_TEMP/release/vidtk-${{ needs.plan.outputs.version }}.tgz"
       - run: npm run ci:zero-install -- --tarball "$RUNNER_TEMP/release/vidtk-${{ needs.plan.outputs.version }}.tgz"
+      - run: npm run ci:zero-install -- --tarball "$RUNNER_TEMP/release/vidtk-${{ needs.plan.outputs.version }}.tgz" --gui
 
   publish-npm:
     name: Publish to npm and verify

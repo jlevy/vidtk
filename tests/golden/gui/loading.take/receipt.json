@@ -1,0 +1,11 @@
+{
+  "kind": "vidtk.gui-take",
+  "ok": true,
+  "failures": [],
+  "title": "loading",
+  "backend": "chrome",
+  "duration_seconds": 3,
+  "settings": {
+    "audit.ignore": { "value": ["^data:", "^/static/"], "source": "file" }
+  }
+}

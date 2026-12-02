@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * vidtk: record real terminal sessions, replay them in a browser, render them to
- * video, and check the video frame by frame against the recording.
+ * vidtk: record real terminal sessions and web GUI takes, replay them in a browser, render
+ * them to video, and check the video frame by frame against the recording.
  *
  * Each command lives in `commands/`; shared CLI helpers in `lib/`. The engine modules in
  * `src/` never write to the terminal themselves. `bin.cts` is the installed entry; it

@@ -1,0 +1,119 @@
+/**
+ * End to end for a GUI scenario, through the real programs: `vidtk make` films
+ * examples/chrome/tour.yaml in headless Chrome, renders its master, delivers the web MP4, a
+ * GIF, and a still, and every check must pass; `vidtk verify` then passes on the same take
+ * on its own, and `vidtk audit` reads it. Opt-in, since it needs Chrome and ffmpeg:
+ * `npm run e2e:gui` sets VIDTK_E2E=1.
+ */
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, it } from 'vitest';
+import { pictureHashes } from '../src/core/frames.js';
+import { findProgram } from '../src/core/tools.js';
+import type { AuditReport } from '../src/verify/audit.js';
+import type { GuiVerifyResult } from '../src/verify/gui.js';
+
+const enabled = process.env.VIDTK_E2E === '1';
+const CLI = join(import.meta.dirname, '..', 'dist', 'src', 'cli', 'main.js');
+const TOUR = join(import.meta.dirname, '..', 'examples', 'chrome', 'tour.yaml');
+
+const vidtk = (args: string[]): { status: number | null; stdout: string; stderr: string } =>
+  spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 ** 2 });
+
+describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vidtk-gui-e2e-'));
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('hashes one picture for each PNG frame, equal pictures equal', async () => {
+    // A stepping take's PNG frames once hashed to 3 lines of 424 (src/core/frames.ts).
+    const frames = join(dir, 'pictures');
+    const colours = ['red', 'red', 'blue', 'red', 'green'];
+    mkdirSync(frames, { recursive: true });
+    colours.forEach((colour, index) => {
+      spawnSync(findProgram('ffmpeg'), [
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        `color=c=${colour}:s=32x32`,
+        '-frames:v',
+        '1',
+        '-y',
+        join(frames, `${String(index)}.png`),
+      ]);
+    });
+    const hashes = await pictureHashes(
+      frames,
+      colours.map((_, index) => `${String(index)}.png`),
+    );
+    assert.equal(hashes.length, colours.length);
+    assert.equal(hashes[0], hashes[1]);
+    assert.equal(hashes[0], hashes[3]);
+    assert.notEqual(hashes[0], hashes[2]);
+    assert.notEqual(hashes[2], hashes[4]);
+  });
+
+  it('makes the example tour, and every check passes', { timeout: 900_000 }, () => {
+    const out = join(dir, 'out');
+    const made = vidtk(['make', TOUR, '--out', out, '--gif', '--still', '--json']);
+    assert.equal(made.status, 0, `${made.stderr}\n${made.stdout.slice(0, 4000)}`);
+    const result = JSON.parse(made.stdout) as { verify: GuiVerifyResult };
+    const failed = result.verify.checks.filter((check) => !check.ok);
+    assert.deepEqual(failed, [], JSON.stringify(failed, null, 2));
+    assert.deepEqual(
+      result.verify.checks.map((check) => check.name),
+      [
+        'waits',
+        'input',
+        'holds',
+        'loading',
+        'frames',
+        'cursor',
+        'captions',
+        'hygiene',
+        'delivery',
+        'still',
+      ],
+    );
+    for (const file of [
+      'tour.take/track.jsonl',
+      'tour.take/receipt.json',
+      'tour.master.mp4',
+      'tour.composite.jsonl',
+      'tour.mp4',
+      'tour.mp4.json',
+      'tour.gif',
+      'tour.gif.json',
+      'tour.png',
+      'tour.png.json',
+    ]) {
+      assert.ok(existsSync(join(out, file)), `${file} is missing`);
+    }
+
+    // The same take and master verify on their own, as a person would run it.
+    const verified = vidtk([
+      'verify',
+      join(out, 'tour.take'),
+      join(out, 'tour.master.mp4'),
+      '--still',
+      join(out, 'tour.png'),
+      '--json',
+    ]);
+    assert.equal(verified.status, 0, verified.stdout.slice(0, 4000));
+    assert.equal((JSON.parse(verified.stdout) as GuiVerifyResult).ok, true);
+
+    // The example shows no busy state: the audit has a window for the opening and each step.
+    const audited = vidtk(['--json', 'audit', join(out, 'tour.take')]);
+    assert.equal(audited.status, 0, audited.stderr);
+    const report = JSON.parse(audited.stdout) as AuditReport;
+    assert.equal(report.steps.length, 1 + 7);
+    assert.equal(report.totals.busy_steps, 0);
+  });
+});

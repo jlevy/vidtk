@@ -21,63 +21,67 @@ Make verified demo and documentation videos of software in the formats each
 channel needs: run them for real, render, check every frame, and deliver
 
 Options:
-  -V, --version                     output the version number
-  --json                            print results as JSON on stdout
-  --quiet                           print only results and errors
-  --verbose                         print more detail, and each program run
-  --debug                           as --verbose, and how each program ended
-  --color <when>                    colorize output (choices: "auto", "always",
-                                    "never", default: "auto")
-  -h, --help                        display help for command
+  -V, --version                      output the version number
+  --json                             print results as JSON on stdout
+  --quiet                            print only results and errors
+  --verbose                          print more detail, and each program run
+  --debug                            as --verbose, and how each program ended
+  --color <when>                     colorize output (choices: "auto", "always",
+                                     "never", default: "auto")
+  -h, --help                         display help for command
 
 Pipeline:
-  make [options] <scenario>         take, render, verify, and deliver in one
-                                    step
-  take [options] <scenario>         run a scenario for real and write its cast
-                                    and receipt
-  render [options] <cast>           capture a cast through the stage page and
-                                    deliver one profile
-  verify [options] <cast> <master>  check a lossless master frame-exactly
-                                    against its cast
-  deliver [options] <master>        derive another delivery (web MP4, GIF, WebP,
-                                    WebM, still) from a kept master
+  make [options] <scenario>          take, render, verify, and deliver in one
+                                     step
+  take [options] <scenario>          run a scenario for real and write what it
+                                     recorded, with its receipt
+  render [options] <input>           capture a cast or a GUI take through its
+                                     stage page and deliver one profile
+  verify [options] <input> <master>  check a master frame-exactly against its
+                                     cast, or a GUI take with every check
+  deliver [options] <master>         derive another delivery (web MP4, GIF,
+                                     WebP, WebM, still) from a kept master
 
 Channels:
-  channels [channel]                list the channel profiles, or show one
-                                    profile’s values and why
-  guide [topic]                     list the guides; `guide <topic>` prints one,
-                                    such as a channel (`vidtk channels`),
-                                    github, or encoding
+  channels [channel]                 list the channel profiles, or show one
+                                     profile’s values and why
+  guide [topic]                      list the guides; `guide <topic>` prints
+                                     one, such as a channel (`vidtk channels`),
+                                     github, or encoding
 
 Viewing:
-  serve [options] <cast>            serve the replay page for a cast on
-                                    localhost
+  serve [options] <input>            serve the replay page for a cast, or the
+                                     stage for a GUI take, on localhost
+  audit [options] <take>             list what a GUI take waited on: busy states
+                                     and repeated requests, by step
 
 Publishing:
-  prepare [options] <scenario>      copy a demo’s deliveries to a
-                                    content-addressed set with its manifest, and
-                                    print the steps that publish it
-  embed [options] [base-url]        print the README embed of a prepared set;
-                                    --write puts it in the README’s demo block
-                                    and writes the declaration
-  check [options] [base-url]        check the README embeds the declared demo
-                                    sets and Git tracks no demo media; with a
-                                    base URL or --remote, read each set from its
-                                    host, all or none
-  referenced [options] <file...>    list the demo sets the files name where a
-                                    reader sees them; --unreferenced lists the
-                                    files of known sets none of them names, to
-                                    prune
+  prepare [options] <scenario>       copy a demo’s deliveries to a
+                                     content-addressed set with its manifest,
+                                     and print the steps that publish it
+  embed [options] [base-url]         print the README embed of a prepared set;
+                                     --write puts it in the README’s demo block
+                                     and writes the declaration
+  check [options] [base-url]         check the README embeds the declared demo
+                                     sets and Git tracks no demo media; with a
+                                     base URL or --remote, read each set from
+                                     its host, all or none
+  referenced [options] <file...>     list the demo sets the files name where a
+                                     reader sees them; --unreferenced lists the
+                                     files of known sets none of them names, to
+                                     prune
 
 Setup:
-  settings [options] [file]         list every setting with its value and source
-                                    (flag, file, channel, or default)
-  doctor                            report the external programs and assets the
-                                    pipeline needs
-  fonts                             fetch the pinned terminal font and verify it
-                                    by SHA-256
-  skill                             print the agent skill (SKILL.md); `skill
-                                    install` installs it for agents
+  settings [options] [file]          list every setting with its value and
+                                     source (flag, file, channel, or default)
+  schema [options]                   print the scenario JSON Schema
+                                     (schemas/scenario.schema.json)
+  doctor                             report the external programs and assets the
+                                     pipeline needs
+  fonts                              fetch the pinned terminal font and verify
+                                     it by SHA-256
+  skill                              print the agent skill (SKILL.md); `skill
+                                     install` installs it for agents
 
 Pipeline: take → render a lossless master → verify → deliver; `make` runs it all.
 Channels: `vidtk channels` lists them; `make --channel <name>` makes what one needs,
@@ -140,6 +144,7 @@ $ vidtk guide
   encoding       Encoding Guide
   github-readme  GitHub README
   github         Publishing a Demo to a GitHub README
+  gui            Filming a Web GUI
   landing-page   Product or Landing Page
   linkedin       LinkedIn
   npm            npm Package Page
@@ -180,6 +185,10 @@ $ vidtk guide --json
   {
     "topic": "github",
     "title": "Publishing a Demo to a GitHub README"
+  },
+  {
+    "topic": "gui",
+    "title": "Filming a Web GUI"
   },
   {
     "topic": "landing-page",
@@ -226,7 +235,7 @@ $ vidtk guide github | head -3; vidtk guide nope; echo "exit $?"
 # Publishing a Demo to a GitHub README
 
 A README image is seen in three places: on github.com, on npm, and on PyPI. This guide
-✗ error: no guide named nope; the guides are bluesky, discord, docs-site, encoding, github-readme, github, landing-page, linkedin, npm, pypi, release-notes, slack, slides, x, youtube
+✗ error: no guide named nope; the guides are bluesky, discord, docs-site, encoding, github-readme, github, gui, landing-page, linkedin, npm, pypi, release-notes, slack, slides, x, youtube
 exit 2
 ? 0
 ```

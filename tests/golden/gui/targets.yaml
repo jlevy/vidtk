@@ -1,0 +1,12 @@
+# The target map of the golden GUI scenarios: names to selectors and readiness waits.
+opened: [ready]
+targets:
+  nav: { selector: 'nav a', text: '$1' }
+  search: '#search'
+  result: { selector: '.result', nth: '$1' }
+waits:
+  ready: { present: ['#app'], absent: ['.spinner'] }
+  page: { text: [['h1', '$1']] }
+  results: { present: ['.result'] }
+regions: { main: 'main' }
+busy: ['.spinner']

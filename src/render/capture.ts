@@ -431,9 +431,9 @@ export function masterInfo(masterPath: string, scale: number): Capture {
   };
 }
 
-/** Derive a delivery from the master with ffmpeg. */
+/** Derive a delivery from a master, terminal or GUI, with ffmpeg. */
 export async function deliver(
-  captured: Capture,
+  captured: Pick<Capture, 'master' | 'width' | 'height' | 'fps' | 'scale' | 'frames'>,
   videoPath: string,
   profileName: DeliveryName,
   video: VideoSettings,

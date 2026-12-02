@@ -1,19 +1,22 @@
 /**
- * The zero-install check: `node dist/scripts/zero-install.js [--tarball <path>]` from a
- * built checkout.
+ * The zero-install check: `node dist/scripts/zero-install.js [--tarball <path>] [--gui]`
+ * from a built checkout.
  *
- * It packs the checkout (or takes the release's tarball) and runs the tarball the way a user runs a release,
- * `npx vidtk@<version>`, with an empty HOME and the installed package made read-only,
- * which proves vidtk writes nothing into its own install directory. It runs `--version`,
- * `doctor`, and a terminal `make` of examples/terminal/hello.yaml, and checks that the
- * outputs and the cached fonts exist and that the installed package is byte for byte
- * what npx installed.
+ * It packs the checkout (or takes the release's tarball) and runs the tarball the way a
+ * user runs a release, `npx vidtk@<version>`, with an empty HOME and the installed
+ * package made read-only, which proves vidtk writes nothing into its own install
+ * directory. It runs `--version`, then `doctor` and a terminal `make` of
+ * examples/terminal/hello.yaml, checking the outputs and the cached fonts; or, with
+ * `--gui`, a GUI `make` of examples/chrome/ at scale 1, which proves the package ships
+ * the GUI stage (tests/gui-e2e.test.ts films the same example at the default scale). Last,
+ * it checks that the installed package is byte for byte what npx installed.
  */
 
 import { createHash } from 'node:crypto';
 import {
   chmodSync,
   copyFileSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -83,6 +86,7 @@ function requireFiles(dir: string, names: string[]): void {
 
 function main(args: string[]): void {
   const given = args.includes('--tarball') ? args[args.indexOf('--tarball') + 1] : undefined;
+  const gui = args.includes('--gui');
   const work = mkdtempSync(join(tmpdir(), 'vidtk-zero-install-'));
   try {
     const tarball =
@@ -119,30 +123,46 @@ function main(args: string[]): void {
     setWritable(pkg, false);
     const before = listing(pkg);
 
-    run(vidtk, ['doctor'], options);
-    copyFileSync(join(PACKAGE_ROOT, 'examples', 'terminal', 'hello.yaml'), join(work, 'demo.yaml'));
-    run(vidtk, ['make', 'demo.yaml', '--out', 'out', '--gif', '--fps', '30'], options);
-    requireFiles(join(work, 'out'), [
-      'demo.cast',
-      'demo.receipt.json',
-      'demo.master.mp4',
-      'demo.mp4',
-      'demo.mp4.json',
-      'demo.gif',
-      'demo.gif.json',
-    ]);
     const cache =
       process.platform === 'darwin'
         ? join(home, 'Library', 'Caches', 'vidtk')
         : join(home, '.cache', 'vidtk');
-    if (!walk(join(cache, 'fonts')).some((path) => path.endsWith('.woff2'))) {
-      throw new Error(`no fonts in ${cache}`);
+    if (gui) {
+      cpSync(join(PACKAGE_ROOT, 'examples', 'chrome'), join(work, 'example'), { recursive: true });
+      run(vidtk, ['make', 'example/tour.yaml', '--out', 'out', '--set', 'video.scale=1'], options);
+      requireFiles(join(work, 'out'), [
+        'tour.take/track.jsonl',
+        'tour.take/receipt.json',
+        'tour.master.mp4',
+        'tour.composite.jsonl',
+        'tour.mp4',
+        'tour.mp4.json',
+      ]);
+    } else {
+      run(vidtk, ['doctor'], options);
+      copyFileSync(
+        join(PACKAGE_ROOT, 'examples', 'terminal', 'hello.yaml'),
+        join(work, 'demo.yaml'),
+      );
+      run(vidtk, ['make', 'demo.yaml', '--out', 'out', '--gif', '--fps', '30'], options);
+      requireFiles(join(work, 'out'), [
+        'demo.cast',
+        'demo.receipt.json',
+        'demo.master.mp4',
+        'demo.mp4',
+        'demo.mp4.json',
+        'demo.gif',
+        'demo.gif.json',
+      ]);
+      if (!walk(join(cache, 'fonts')).some((path) => path.endsWith('.woff2'))) {
+        throw new Error(`no fonts in ${cache}`);
+      }
     }
     if (listing(pkg) !== before) {
       throw new Error('the installed package changed');
     }
     process.stdout.write(
-      `zero-install: ok (${basename(tarball)}, package read-only, cache in ${cache})\n`,
+      `zero-install${gui ? ' --gui' : ''}: ok (${basename(tarball)}, package read-only, cache in ${cache})\n`,
     );
   } finally {
     setWritable(work, true);

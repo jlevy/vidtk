@@ -1,11 +1,9 @@
 /** The settings flags the commands share, and how they print resolved settings. */
 
-import { readFileSync } from 'node:fs';
 import { type Command, Option } from 'commander';
 import { CHANNEL_NAMES } from '../../core/channels.js';
-import { CliError } from '../../core/errors.js';
-import { parseYamlFile } from '../../core/yaml.js';
 import { type Override, parseOverride, type ResolvedSetting } from '../../core/settings.js';
+import { readDocument } from '../../scenario/envelope.js';
 import { integer, nonNegativeInteger, positive } from './context.js';
 import type { Output } from './output.js';
 
@@ -103,28 +101,26 @@ export function flagOverrides(flags: SettingsFlags): Override[] {
   return [...named, ...flags.set.map(parseOverride)];
 }
 
-/** A settings file's contents, parsed but not yet validated; empty without a file. */
+/**
+ * A settings file's contents, parsed but not yet validated; empty without a file. YAML,
+ * or a Markdown scenario's front matter.
+ */
 export function readSettingsFile(file: string | undefined): unknown {
-  if (file === undefined) {
-    return {};
-  }
-  let text: string;
-  try {
-    text = readFileSync(file, 'utf8');
-  } catch {
-    throw new CliError(`cannot read settings ${file}`);
-  }
-  return parseYamlFile(text, file);
+  return file === undefined ? {} : readDocument(file, 'settings');
 }
 
 const show = (value: unknown): string =>
   typeof value === 'string' ? value : JSON.stringify(value);
 
-/** Print resolved settings: one line each, with the value and its source. */
+/**
+ * Print resolved settings: one line each, with the value and its source, then any
+ * `after` lines (the JSON result carries `extra` instead).
+ */
 export function printSettings(
   out: Output,
   sources: readonly ResolvedSetting[],
   extra: Record<string, unknown> = {},
+  after: readonly string[] = [],
 ): void {
   const width = Math.max(...sources.map((s) => s.key.length));
   out.result(
@@ -135,6 +131,7 @@ export function printSettings(
           `${s.key.padEnd(width)}  ${show(s.value)}` +
           (s.source === 'default' ? '' : `  ${out.colors.dim(`(${s.source})`)}`),
       )
+      .concat(after)
       .join('\n'),
   );
 }

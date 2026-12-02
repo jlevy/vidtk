@@ -68,29 +68,30 @@ npm cool-off and lockfile, OIDC with provenance and promoting the same bytes, ES
 
 ## Status of the Fixes
 
-As of pull request #8 (`repo-setup`); a bead closes when that pull request is green.
+As of pull request #8 (`repo-setup`), the top of the stack on #6; a bead closes when
+that pull request is green.
 
 - **Done in #8:** vt-fs14, vt-2d31, vt-t25d, vt-spbt, vt-coe2, vt-1pb8, vt-2wqe,
   vt-bcni, vt-1znz, vt-4d23, vt-zzd6, vt-been, vt-s28s, vt-5x8v, vt-1310, vt-t9yp,
   vt-vhs8, vt-fcb8, vt-202k, vt-77xo, vt-mi5t, vt-1nut, vt-b1c3, vt-8232, vt-dqt9,
-  vt-l45u, vt-4sfj, vt-51bv, and vt-wqyf.
-- **Partly done, open:**
-  - vt-ogve: coverage is 65.8/62.3/68.9/65.5 (statements, branches, functions, lines),
-    and the ratchet is raised to 65/62/68/65; the starting floor 70/65/70/70 is not yet
-    reached.
+  vt-l45u, vt-4sfj, vt-51bv, vt-wqyf, and vt-o2ju (every YAML read goes through
+  `src/core/yaml.ts`, which #6 added, and ESLint refuses any other).
+- **Done in #6:** vt-g205 (`src/backends/registry.ts`) and vt-atk4 (screencast frames
+  written whole).
+- **Follow-ups, open:**
+  - vt-ogve: on the whole stack coverage is 61.3/58.6/64.9/61.1 (statements, branches,
+    functions, lines), and the ratchet is 61/58/64/61; the starting floor 70/65/70/70 is
+    not yet reached.
   - vt-ijsd: three advisories in development tools are reported, not failed, until the
     maintainer accepts each or vt-s8r0 updates the tools.
-  - vt-o2ju: every YAML read in this branch goes through `src/core/yaml.ts`; the GUI
-    line’s scenario envelope is routed when it merges in.
-  - vt-hm1j: the cast reader and the YAML reader keep causes; the rest of the call sites
-    belong to the GUI and publish agents.
+  - vt-hm1j: the cast reader and the YAML reader keep causes; the remaining call sites
+    are the GUI and publish agents’.
   - vt-nesm: only `prepare` reads a receipt digest, the delivered video’s
     (`src/publish/files.ts`). The take receipt’s scenario and cast digests, and the
     render receipt’s cast and master digests, have no reader.
     Dropping them changes the receipt format, so the receipt’s owners decide.
-- **Deferred:** vt-sqxi (BaseCommand) touches every command module, so it waits for the
-  GUI line to merge in.
-- **Other agents:** vt-g205 and vt-atk4 (GUI).
+- **Deferred:** vt-sqxi (BaseCommand) touches every command module, so it follows the
+  stack.
 - **The maintainer:** vt-1k9t, vt-tx6t, vt-5ffz, vt-1tp8, vt-j129, and vt-u6qx.
 
 ## Deliberate Improvements (recorded in docs/development.md, vt-fcb8)

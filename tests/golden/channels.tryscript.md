@@ -101,14 +101,14 @@ $ printf 'channel: x\nvideo:\n  web: {fps: 25}\nsteps:\n  - run: ls\n' > demo.ya
 
 ```console
 $ vidtk settings demo.yaml --set video.web.scale=2 | grep -E '\((flag|file|channel:x)\)|^video\.web\.crf'
-channel                       x  (file)
-deliveries                    ["web"]  (channel:x)
-limits.max_seconds            140  (channel:x)
-limits.aspect                 [0.419,2.39]  (channel:x)
-video.web.fps                 25  (file)
-video.web.scale               2  (flag)
-video.web.crf                 16
-video.web.max_bytes           512000000  (channel:x)
+channel                              x  (file)
+deliveries                           ["web"]  (channel:x)
+limits.max_seconds                   140  (channel:x)
+limits.aspect                        [0.419,2.39]  (channel:x)
+video.web.fps                        25  (file)
+video.web.scale                      2  (flag)
+video.web.crf                        16
+video.web.max_bytes                  512000000  (channel:x)
 ? 0
 ```
 
@@ -160,6 +160,7 @@ $ vidtk guide
   encoding       Encoding Guide
   github-readme  GitHub README
   github         Publishing a Demo to a GitHub README
+  gui            Filming a Web GUI
   landing-page   Product or Landing Page
   linkedin       LinkedIn
   npm            npm Package Page

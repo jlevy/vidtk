@@ -7,6 +7,7 @@
 import { Command, CommanderError, Option } from 'commander';
 import { CliError, describeError, EXIT_USAGE, exitCodeFor } from '../core/errors.js';
 import { VERSION } from '../core/package.js';
+import { registerAudit } from './commands/audit.js';
 import { registerChannels } from './commands/channels.js';
 import { registerCheck } from './commands/check.js';
 import { registerDeliver } from './commands/deliver.js';
@@ -20,6 +21,7 @@ import { LOOP_HELP, registerPrepare } from './commands/prepare.js';
 import { registerReferenced } from './commands/referenced.js';
 import { registerTake } from './commands/take.js';
 import { registerRender } from './commands/render.js';
+import { registerSchema } from './commands/schema.js';
 import { registerServe } from './commands/serve.js';
 import { registerSettings } from './commands/settings.js';
 import { registerSkill } from './commands/skill.js';
@@ -67,6 +69,7 @@ export function program(): Command {
   registerGuide(cli);
   cli.commandsGroup('Viewing:');
   registerServe(cli);
+  registerAudit(cli);
   cli.commandsGroup('Publishing:');
   registerPrepare(cli);
   registerEmbed(cli);
@@ -74,6 +77,7 @@ export function program(): Command {
   registerReferenced(cli);
   cli.commandsGroup('Setup:');
   registerSettings(cli);
+  registerSchema(cli);
   registerDoctor(cli);
   registerFonts(cli);
   registerSkill(cli);
