@@ -26,19 +26,25 @@ const version = VERSION;
 
 export function program(): Command {
   const cli = new Command('vidtk')
-    .description('Record real terminal sessions, replay them in a browser, and render them to video')
+    .description(
+      'Make verified demo videos of terminal sessions: run them for real, render, and check every frame',
+    )
     .version(version)
     .option('--json', 'print results as JSON on stdout')
     .option('--quiet', 'print only results and errors')
     .option('--verbose', 'print more detail')
-    .addOption(new Option('--color <when>', 'colorize output').choices(['auto', 'always', 'never']).default('auto'))
+    .addOption(
+      new Option('--color <when>', 'colorize output')
+        .choices(['auto', 'always', 'never'])
+        .default('auto'),
+    )
     .exitOverride()
     .helpCommand(false)
     .showHelpAfterError('(add --help for usage)')
     .addHelpText(
       'after',
-      '\nPipeline: fonts → record → capture a lossless master → verify → deliver; `make` runs it all.\n' +
-        'Agents: `vidtk skill` prints the workflow.',
+      '\nPipeline: take → render a lossless master → verify → deliver; `make` runs it all.\n' +
+        'Agents: `vidtk skill` prints the workflow; `vidtk skill install` installs it.',
     );
 
   cli.commandsGroup('Pipeline:');

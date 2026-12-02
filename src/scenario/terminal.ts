@@ -25,7 +25,7 @@ const Step = z
     during: z.array(z.strictObject({ at: z.number().nonnegative(), run: z.string() })).default([]),
   })
   .refine((step) => (step.run === undefined) !== (step.comment === undefined), {
-    message: 'a step needs exactly one of `run` or `comment`',
+    error: 'a step needs exactly one of `run` or `comment`',
   });
 
 const ScenarioSchema = z.strictObject({
@@ -67,15 +67,24 @@ export type Scenario = z.infer<typeof ScenarioSchema> & {
 
 /** Expand `$VAR` and `${VAR}`; an unset variable is an error, not an empty string. */
 export function expandVars(value: string, env: NodeJS.ProcessEnv = process.env): string {
-  return value.replace(/\$(?:\{(\w+)\}|(\w+))/g, (_, braced: string | undefined, bare: string | undefined) => {
-    const name = (braced ?? bare)!;
-    const found = env[name];
-    if (found === undefined) throw new CliError(`environment variable ${name} is not set (used in "${value}")`);
-    return found;
-  });
+  return value.replace(
+    /\$(?:\{(\w+)\}|(\w+))/g,
+    (_, braced: string | undefined, bare: string | undefined) => {
+      const name = (braced ?? bare)!;
+      const found = env[name];
+      if (found === undefined) {
+        throw new CliError(`environment variable ${name} is not set (used in "${value}")`);
+      }
+      return found;
+    },
+  );
 }
 
-export function parseScenario(text: string, file: string, env: NodeJS.ProcessEnv = process.env): Scenario {
+export function parseScenario(
+  text: string,
+  file: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Scenario {
   let data: unknown;
   try {
     data = parseYaml(text);
@@ -84,7 +93,9 @@ export function parseScenario(text: string, file: string, env: NodeJS.ProcessEnv
   }
   const result = ScenarioSchema.safeParse(data);
   if (!result.success) {
-    const problems = result.error.issues.map((issue) => `  ${issue.path.join('.') || '(top level)'}: ${issue.message}`);
+    const problems = result.error.issues.map(
+      (issue) => `  ${issue.path.join('.') || '(top level)'}: ${issue.message}`,
+    );
     throw new CliError(`${file}: invalid scenario\n${problems.join('\n')}`);
   }
   const dir = dirname(resolve(file));

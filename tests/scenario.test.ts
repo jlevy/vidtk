@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import { CliError } from '../src/core/errors.js';
 import { expandVars, parseScenario, stepLabel } from '../src/scenario/terminal.js';
 import { DEFAULT_PROFILE } from '../src/core/typing.js';
@@ -27,7 +27,8 @@ describe('scenario', () => {
   it('names the field of each problem', () => {
     assert.throws(
       () => parseScenario('terminal: {cols: 5}\nsteps:\n  - run: ls\n    comment: hi\n', file, {}),
-      (error: Error) => /terminal\.cols/.test(error.message) && /steps\.0/.test(error.message),
+      (error: Error) =>
+        error.message.includes('terminal.cols') && error.message.includes('steps.0'),
     );
   });
 
@@ -42,7 +43,7 @@ describe('scenario', () => {
   });
 
   it('loads the shipped examples', () => {
-    const dir = join(import.meta.dirname, '../../examples/terminal');
+    const dir = join(import.meta.dirname, '../examples/terminal');
     for (const name of readdirSync(dir).filter((n) => n.endsWith('.yaml'))) {
       parseScenario(readFileSync(join(dir, name), 'utf8'), join(dir, name), { HOME: '/h' });
     }

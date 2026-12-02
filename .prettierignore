@@ -1,0 +1,11 @@
+dist/
+coverage/
+node_modules/
+package-lock.json
+.tbd/
+.claude/
+.agents/
+.codex/
+tests/fixtures/
+*.md
+stage/

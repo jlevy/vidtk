@@ -22,7 +22,9 @@ export function writeFileAtomic(path: string, data: string | Uint8Array): void {
   const descriptor = openSync(temporary, 'wx', 0o644);
   try {
     let offset = 0;
-    while (offset < bytes.length) offset += writeSync(descriptor, bytes, offset);
+    while (offset < bytes.length) {
+      offset += writeSync(descriptor, bytes, offset);
+    }
     fsyncSync(descriptor);
   } catch (error) {
     closeSync(descriptor);

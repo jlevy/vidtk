@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import { extractMarkers, formatCast, markerSequence, markerTimes, parseCast } from '../src/backends/terminal/cast.js';
+import { describe, it } from 'vitest';
+import {
+  extractMarkers,
+  formatCast,
+  markerSequence,
+  markerTimes,
+  parseCast,
+} from '../src/backends/terminal/cast.js';
 
 const header = { version: 3 as const, term: { cols: 80, rows: 24 } };
 
@@ -8,7 +14,10 @@ describe('asciicast', () => {
   it('reads v3 intervals as absolute times and writes them back', () => {
     const text = '{"version":3,"term":{"cols":80,"rows":24}}\n[0.5,"o","a"]\n[0.25,"o","b"]\n';
     const cast = parseCast(text);
-    assert.deepEqual(cast.events.map((e) => e.time), [0.5, 0.75]);
+    assert.deepEqual(
+      cast.events.map((e) => e.time),
+      [0.5, 0.75],
+    );
     assert.equal(formatCast(cast), text);
   });
 
@@ -31,11 +40,16 @@ describe('asciicast', () => {
   });
 
   it('keeps marker labels free of control characters', () => {
-    assert.ok(!/[\u0000-\u0006\u0008-\u001a\u001c-\u001f]/.test(markerSequence('a\u0007b\nc').slice(1, -1)));
+    assert.ok(
+      !/[\u0000-\u0006\u0008-\u001a\u001c-\u001f]/.test(markerSequence('a\u0007b\nc').slice(1, -1)),
+    );
   });
 
   it('round-trips a cast with markers', () => {
-    const cast = { header, events: extractMarkers([{ time: 1, code: 'o' as const, data: `x${markerSequence('m')}y` }]) };
+    const cast = {
+      header,
+      events: extractMarkers([{ time: 1, code: 'o' as const, data: `x${markerSequence('m')}y` }]),
+    };
     assert.deepEqual(parseCast(formatCast(cast)).events, cast.events);
   });
 });

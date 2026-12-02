@@ -1,14 +1,14 @@
 # A small terminal demo: the shortest scenario that shows typing, real output with
 # colour, a narrating comment, and a command's real duration.
-title: "vidtk: hello"
+title: 'vidtk: hello'
 terminal: { cols: 72, rows: 12 }
 typing: { seed: 7 }
 steps:
-  - comment: "# Every command really runs; only the typing is simulated."
+  - comment: '# Every command really runs; only the typing is simulated.'
     hold: 0.6
   - label: list
     run: "printf '\\e[1;34msrc\\e[0m  \\e[1;34mtests\\e[0m  README.md  package.json\\n'"
     hold: 0.8
   - label: wait
-    run: "sleep 0.4 && echo done"
+    run: 'sleep 0.4 && echo done'
     hold: 1.2

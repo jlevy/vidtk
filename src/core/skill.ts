@@ -17,7 +17,16 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { CliError } from './errors.js';
@@ -42,20 +51,28 @@ export function bundleFiles(dir: string = SKILL_DIR): Map<string, string> {
   const walk = (sub: string): void => {
     for (const entry of readdirSync(join(dir, sub), { withFileTypes: true })) {
       const path = sub ? `${sub}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) walk(path);
-      else if (entry.isFile()) files.set(path, readFileSync(join(dir, path), 'utf8'));
-      else throw new CliError(`skill bundle: ${path} is neither a file nor a directory`);
+      if (entry.isDirectory()) {
+        walk(path);
+      } else if (entry.isFile()) {
+        files.set(path, readFileSync(join(dir, path), 'utf8'));
+      } else {
+        throw new CliError(`skill bundle: ${path} is neither a file nor a directory`);
+      }
     }
   };
   walk('');
-  if (!files.has('SKILL.md')) throw new CliError('skill bundle has no SKILL.md');
+  if (!files.has('SKILL.md')) {
+    throw new CliError('skill bundle has no SKILL.md');
+  }
   return files;
 }
 
 /** SKILL.md with the ownership line inserted after its front matter. */
 export function withOwnerLine(skill: string, version: string = VERSION): string {
   const match = /^---\n[\s\S]*?\n---\n/.exec(skill);
-  if (!match) throw new CliError('SKILL.md has no front matter');
+  if (!match) {
+    throw new CliError('SKILL.md has no front matter');
+  }
   return `${match[0]}${ownerLine(version)}\n${skill.slice(match[0].length)}`;
 }
 
@@ -65,7 +82,9 @@ function compareVersions(a: string, b: string): number {
   const [x, y] = [parts(a), parts(b)];
   for (let i = 0; i < Math.max(x.length, y.length); i++) {
     const d = (x[i] ?? 0) - (y[i] ?? 0);
-    if (d !== 0) return d;
+    if (d !== 0) {
+      return d;
+    }
   }
   return 0;
 }
@@ -96,11 +115,16 @@ function assertNoLinks(root: string, dir: string): void {
   }
 }
 
-function installedVersion(dir: string): string | 'user-owned' | undefined {
+/** The version of vidtk that installed the bundle at `dir`; null if it is the user's; undefined if absent. */
+function installedVersion(dir: string): string | null | undefined {
   const skill = join(dir, 'SKILL.md');
-  if (!existsSync(dir)) return undefined;
-  if (!existsSync(skill)) return 'user-owned';
-  return OWNER_LINE.exec(readFileSync(skill, 'utf8'))?.[1] ?? 'user-owned';
+  if (!existsSync(dir)) {
+    return undefined;
+  }
+  if (!existsSync(skill)) {
+    return null;
+  }
+  return OWNER_LINE.exec(readFileSync(skill, 'utf8'))?.[1] ?? null;
 }
 
 function sameBundle(dir: string, files: Map<string, string>): boolean {
@@ -110,7 +134,9 @@ function sameBundle(dir: string, files: Map<string, string>): boolean {
   } catch {
     return false;
   }
-  return present.size === files.size && [...files].every(([path, text]) => present.get(path) === text);
+  return (
+    present.size === files.size && [...files].every(([path, text]) => present.get(path) === text)
+  );
 }
 
 /** Write `files` as the directory `dir`, replacing a previous bundle by rename. */
@@ -125,11 +151,15 @@ function publishBundle(dir: string, files: Map<string, string>): void {
       writeFileSync(join(staged, path), text);
     }
     const had = existsSync(dir);
-    if (had) renameSync(dir, previous);
+    if (had) {
+      renameSync(dir, previous);
+    }
     try {
       renameSync(staged, dir);
     } catch (error) {
-      if (had) renameSync(previous, dir);
+      if (had) {
+        renameSync(previous, dir);
+      }
       throw error;
     }
     rmSync(previous, { recursive: true, force: true });
@@ -142,7 +172,11 @@ function publishBundle(dir: string, files: Map<string, string>): void {
  * Install the packaged skill under `root` (the project directory, or the home directory
  * for user scope). With `dryRun`, report what would change and write nothing.
  */
-export function installSkill(options: { scope: 'project' | 'user'; root?: string; dryRun?: boolean }): InstallResult {
+export function installSkill(options: {
+  scope: 'project' | 'user';
+  root?: string;
+  dryRun?: boolean;
+}): InstallResult {
   const root = options.root ?? (options.scope === 'user' ? homedir() : process.cwd());
   const packaged = bundleFiles();
   const files = new Map(packaged);
@@ -154,19 +188,27 @@ export function installSkill(options: { scope: 'project' | 'user'; root?: string
     const dir = join(root, path);
     assertNoLinks(root, dir);
     const found = installedVersion(dir);
-    if (found === 'user-owned') {
-      throw new CliError(`${dir} exists and was not installed by vidtk; move it aside to install the vidtk skill there`);
+    if (found === null) {
+      throw new CliError(
+        `${dir} exists and was not installed by vidtk; move it aside to install the vidtk skill there`,
+      );
     }
     if (found !== undefined && compareVersions(found, VERSION) > 0) {
-      throw new CliError(`${dir} was installed by vidtk ${found}, newer than this vidtk ${VERSION}; run the newer vidtk`);
+      throw new CliError(
+        `${dir} was installed by vidtk ${found}, newer than this vidtk ${VERSION}; run the newer vidtk`,
+      );
     }
     const unchanged = found !== undefined && sameBundle(dir, files);
     return { path, dir, exists: found !== undefined, unchanged };
   });
 
   const targets = plans.map(({ path, dir, exists, unchanged }): InstallTarget => {
-    if (unchanged) return { path, action: 'unchanged' };
-    if (options.dryRun) return { path, action: exists ? 'would update' : 'would create' };
+    if (unchanged) {
+      return { path, action: 'unchanged' };
+    }
+    if (options.dryRun) {
+      return { path, action: exists ? 'would update' : 'would create' };
+    }
     publishBundle(dir, files);
     return { path, action: exists ? 'updated' : 'created' };
   });

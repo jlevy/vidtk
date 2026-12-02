@@ -1,26 +1,60 @@
 {
   "name": "vidtk",
   "version": "0.1.0",
-  "description": "Record real terminal sessions, replay them in a browser, and render them to video, with a frame-exact timing check",
+  "description": "Make verified demo videos of software from scripts: terminal sessions now, web GUIs and macOS windows next",
+  "keywords": [
+    "demo",
+    "video",
+    "screencast",
+    "terminal",
+    "asciinema",
+    "gif",
+    "cli",
+    "recording",
+    "readme"
+  ],
+  "homepage": "https://github.com/jlevy/vidtk#readme",
+  "bugs": {
+    "url": "https://github.com/jlevy/vidtk/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jlevy/vidtk.git"
+  },
   "license": "MIT",
+  "author": "Joshua Levy",
   "type": "module",
   "bin": {
     "vidtk": "dist/src/cli/main.js"
-  },
-  "engines": {
-    "node": ">=22.12.0"
   },
   "files": [
     "dist/src",
     "stage/terminal.html",
     "skills"
   ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "packageManager": "npm@11.17.0",
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
-    "build": "npm run clean && tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node --test \"dist/tests/*.test.js\"",
-    "e2e": "npm run build && VIDTK_E2E=1 node --test dist/tests/e2e.test.js"
+    "build": "npm run clean && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint . --fix",
+    "lint:check": "eslint . --max-warnings 0",
+    "test": "npm run build && vitest run",
+    "test:coverage": "npm run build && vitest run --coverage",
+    "test:golden": "npm run build && tryscript run 'tests/golden/*.tryscript.md'",
+    "e2e": "npm run build && VIDTK_E2E=1 vitest run tests/e2e.test.ts",
+    "check:workflows": "npm run build && node dist/scripts/check-workflows.js",
+    "check:package-age": "npm run build && node dist/scripts/check-package-age.js",
+    "ci:quality": "npm run format:check && npm run lint:check && npm run typecheck && npm run check:workflows"
   },
   "dependencies": {
     "@xterm/xterm": "6.0.0",
@@ -30,7 +64,15 @@
     "zod": "4.6.6"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@types/node": "22.20.4",
-    "typescript": "5.9.3"
+    "@vitest/coverage-v8": "5.1.1",
+    "eslint": "10.15.0",
+    "eslint-config-prettier": "10.1.8",
+    "prettier": "3.10.1",
+    "tryscript": "0.4.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.1"
   }
 }

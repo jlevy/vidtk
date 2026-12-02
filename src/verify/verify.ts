@@ -27,8 +27,12 @@ export interface VerifyResult {
  */
 export function firstFrameAtOrAfter(event: number, fps: number): number {
   let i = Math.ceil(event * fps);
-  while (i > 0 && event <= (i - 1) / fps) i--;
-  while (event > i / fps) i++;
+  while (i > 0 && event <= (i - 1) / fps) {
+    i--;
+  }
+  while (event > i / fps) {
+    i++;
+  }
   return i;
 }
 
@@ -44,17 +48,26 @@ export function parseChangedFrames(metadata: string): Set<number> {
   let frame: number | undefined;
   for (const line of metadata.split('\n')) {
     const header = /^frame:(\d+)/.exec(line);
-    if (header) frame = Number(header[1]);
+    if (header) {
+      frame = Number(header[1]);
+    }
     const ymax = /YMAX=([\d.]+)/.exec(line);
-    if (ymax && frame !== undefined && Number(ymax[1]) > 0) changed.add(frame + 1);
+    if (ymax && frame !== undefined && Number(ymax[1]) > 0) {
+      changed.add(frame + 1);
+    }
   }
   return changed;
 }
 
 export function verify(castPath: string, videoPath: string, fps = 60): VerifyResult {
   // Inputs first, so a wrong path is reported as one whatever the host has installed.
+  if (!existsSync(castPath)) {
+    throw new CliError(`cast not found: ${castPath}`);
+  }
   const cast = parseCast(readFileSync(castPath, 'utf8'));
-  if (!existsSync(videoPath)) throw new CliError(`video not found: ${videoPath}`);
+  if (!existsSync(videoPath)) {
+    throw new CliError(`video not found: ${videoPath}`);
+  }
   const ffmpeg = findProgram('ffmpeg');
   const expected = expectedChangeFrames(
     cast.events.filter((e) => e.code === 'o').map((e) => e.time),
@@ -62,10 +75,22 @@ export function verify(castPath: string, videoPath: string, fps = 60): VerifyRes
   );
   const result = spawnSync(
     ffmpeg,
-    ['-loglevel', 'error', '-i', videoPath, '-vf', 'format=gray,tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YMAX:file=-', '-f', 'null', '-'],
+    [
+      '-loglevel',
+      'error',
+      '-i',
+      videoPath,
+      '-vf',
+      'format=gray,tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YMAX:file=-',
+      '-f',
+      'null',
+      '-',
+    ],
     { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 },
   );
-  if (result.status !== 0) throw new CliError(`ffmpeg could not read ${videoPath}: ${result.stderr.trim()}`);
+  if (result.status !== 0) {
+    throw new CliError(`ffmpeg could not read ${videoPath}: ${result.stderr.trim()}`);
+  }
   const observed = parseChangedFrames(result.stdout);
   const missing = [...expected].filter((f) => !observed.has(f)).sort((a, b) => a - b);
   const unexpected = [...observed].filter((f) => !expected.has(f)).sort((a, b) => a - b);

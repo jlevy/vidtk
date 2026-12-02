@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import { h264Level, masterArgs, PROFILES } from '../src/core/profiles.js';
 
 describe('profiles', () => {

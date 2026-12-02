@@ -21,14 +21,22 @@ export function registerRender(program: Command): void {
     .command('render')
     .description('capture a cast through the stage page and deliver one profile')
     .argument('<cast>', 'asciicast v2 or v3 file')
-    .option('-o, --output <video>', 'video to write (default: the cast name with the profile extension)')
-    .addOption(new Option('--profile <name>', 'encoding profile').choices([...PROFILE_NAMES]).default('web'))
+    .option(
+      '-o, --output <video>',
+      'video to write (default: the cast name with the profile extension)',
+    )
+    .addOption(
+      new Option('--profile <name>', 'encoding profile').choices([...PROFILE_NAMES]).default('web'),
+    )
     .option('--fps <n>', 'frames per second', integer, 60)
     .option('--scale <n>', 'device pixels per CSS pixel', positive, 2)
     .option('--master <path>', 'also keep the lossless master here (for verify)')
     .option('--margin <px>', 'background margin around the window', nonNegativeInteger, 32)
     .option('--font-size <px>', 'terminal font size', integer, 22)
-    .option('--chrome <path>', 'Chrome executable (default: CHROME_PATH, then the usual install places)')
+    .option(
+      '--chrome <path>',
+      'Chrome executable (default: CHROME_PATH, then the usual install places)',
+    )
     .action(async (cast: string, opts: RenderOptions, command: Command) => {
       const { out } = context(command);
       const chosen = PROFILES[opts.profile];
@@ -43,7 +51,9 @@ export function registerRender(program: Command): void {
         scale: opts.scale,
         ...(opts.master === undefined ? {} : { masterPath: opts.master }),
         ...(opts.chrome === undefined ? {} : { chromePath: opts.chrome }),
-        onProgress: (done, total) => out.note(`  frame ${done} / ${total}`),
+        onProgress: (done, total) => {
+          out.note(`  frame ${done} / ${total}`);
+        },
       });
       const c = receipt.capture;
       const level = receipt.stream.level ? `, level ${receipt.stream.level}` : '';

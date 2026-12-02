@@ -14,7 +14,13 @@ import { markerSequence } from './cast.js';
 import { allowlistedEnv } from '../../core/env.js';
 import { writeJsonAtomic } from '../../core/fsutil.js';
 import { loadScenario, type Scenario, type Step, stepLabel } from '../../scenario/terminal.js';
-import { DEFAULT_PROFILE, enterPause, keyIntervals, Rng, type TypingProfile } from '../../core/typing.js';
+import {
+  DEFAULT_PROFILE,
+  enterPause,
+  keyIntervals,
+  Rng,
+  type TypingProfile,
+} from '../../core/typing.js';
 
 /** Home the cursor, clear the screen and the scrollback (ED 2 and ED 3). */
 const CLEAR_SCREEN = '\u001b[H\u001b[2J\u001b[3J';
@@ -32,7 +38,10 @@ const write = (text: string): void => {
 };
 
 /** The allowlisted environment (src/core/env.ts), the terminal size, and the scenario's own variables. */
-export function commandEnv(scenario: Scenario, parent: NodeJS.ProcessEnv = process.env): Record<string, string> {
+export function commandEnv(
+  scenario: Scenario,
+  parent: NodeJS.ProcessEnv = process.env,
+): Record<string, string> {
   return {
     ...allowlistedEnv(parent, scenario.pass_env),
     COLUMNS: String(scenario.terminal.cols),
@@ -65,15 +74,21 @@ export function runHidden(scenario: Scenario, commands: string[]): void {
 async function typeText(text: string, rng: Rng, profile: TypingProfile, open = ''): Promise<void> {
   const intervals = keyIntervals(text, rng, profile);
   let due = performance.now();
-  for (const [index, ch] of [...text].entries()) {
+  for (const [index, ch] of Array.from(text).entries()) {
     due += intervals[index]! * 1000;
     const wait = due - performance.now();
-    if (wait > 0) await sleep(wait);
+    if (wait > 0) {
+      await sleep(wait);
+    }
     write(index === 0 ? open + ch : ch);
   }
 }
 
-async function runStep(scenario: Scenario, step: Step & { run: string }, label: string): Promise<StepTiming> {
+async function runStep(
+  scenario: Scenario,
+  step: Step & { run: string },
+  label: string,
+): Promise<StepTiming> {
   const started = performance.now();
   const child = spawn(scenario.shell, ['-c', step.run], {
     cwd: scenario.resolvedCwd,
@@ -96,9 +111,13 @@ async function runStep(scenario: Scenario, step: Step & { run: string }, label: 
     timers.push(setTimeout(() => child.kill('SIGINT'), step.stop_after * 1000));
   }
   const [code, signal] = await new Promise<[number | null, NodeJS.Signals | null]>((done) =>
-    child.on('exit', (c, s) => done([c, s])),
+    child.on('exit', (c, s) => {
+      done([c, s]);
+    }),
   );
-  for (const timer of timers) clearTimeout(timer);
+  for (const timer of timers) {
+    clearTimeout(timer);
+  }
   return {
     label,
     run: step.run,
@@ -144,7 +163,9 @@ export async function drive(scenarioFile: string, sidecar: string): Promise<void
       write(CLEAR_SCREEN);
       promptShown = false;
     }
-    if (!promptShown) write(prompt);
+    if (!promptShown) {
+      write(prompt);
+    }
     // Style codes ride with visible output, the opening one with the first key and the
     // closing one with the line end.
     if (step.comment !== undefined) {

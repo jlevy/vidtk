@@ -93,8 +93,20 @@ const ROWS: [string, number][] = [
   ['zxcvbnm,./', 3],
 ];
 const FINGER_BY_COLUMN: [Hand, number][] = [
-  ['L', 4], ['L', 4], ['L', 3], ['L', 2], ['L', 1], ['L', 1],
-  ['R', 1], ['R', 1], ['R', 2], ['R', 3], ['R', 4], ['R', 4], ['R', 4], ['R', 4],
+  ['L', 4],
+  ['L', 4],
+  ['L', 3],
+  ['L', 2],
+  ['L', 1],
+  ['L', 1],
+  ['R', 1],
+  ['R', 1],
+  ['R', 2],
+  ['R', 3],
+  ['R', 4],
+  ['R', 4],
+  ['R', 4],
+  ['R', 4],
 ];
 const SHIFTED_FROM = '~!@#$%^&*()_+{}|:"<>?';
 const SHIFTED_TO = "`1234567890-=[]\\;',./";
@@ -102,8 +114,9 @@ const SHIFTED_TO = "`1234567890-=[]\\;',./";
 const KEYS = new Map<string, Omit<Key, 'shifted'>>();
 for (const [chars, row] of ROWS) {
   const offset = row === 0 ? 0 : 1;
-  [...chars].forEach((ch, column) => {
-    const [hand, finger] = FINGER_BY_COLUMN[Math.min(column + offset, FINGER_BY_COLUMN.length - 1)]!;
+  Array.from(chars).forEach((ch, column) => {
+    const [hand, finger] =
+      FINGER_BY_COLUMN[Math.min(column + offset, FINGER_BY_COLUMN.length - 1)]!;
     KEYS.set(ch, { hand, finger, row });
   });
 }
@@ -114,9 +127,13 @@ const AVERAGE_KEY: Key = { hand: 'R', finger: 1, row: 2, shifted: false };
 export function keyOf(ch: string): Key {
   const lower = ch.toLowerCase();
   const plain = KEYS.get(lower);
-  if (plain) return { ...plain, shifted: ch !== lower };
+  if (plain) {
+    return { ...plain, shifted: ch !== lower };
+  }
   const index = SHIFTED_FROM.indexOf(ch);
-  if (index >= 0) return { ...KEYS.get(SHIFTED_TO[index]!)!, shifted: true };
+  if (index >= 0) {
+    return { ...KEYS.get(SHIFTED_TO[index]!)!, shifted: true };
+  }
   return AVERAGE_KEY;
 }
 
@@ -204,25 +221,48 @@ const isDigit = (ch: string): boolean => /^[0-9]$/.test(ch);
 const startsToken = (prev: string | undefined): boolean => prev === undefined || prev === ' ';
 
 /** The interval before `ch` relative to a hand alternation, given the previous character. */
-export function digraphFactor(prev: string | undefined, ch: string, p: TypingProfile = DEFAULT_PROFILE): number {
+export function digraphFactor(
+  prev: string | undefined,
+  ch: string,
+  p: TypingProfile = DEFAULT_PROFILE,
+): number {
   const key = keyOf(ch);
-  if (ch === ' ') return p.space;
+  if (ch === ' ') {
+    return p.space;
+  }
   let f: number;
   if (startsToken(prev)) {
     f = p.wordInitial;
   } else {
     const previous = keyOf(prev!);
-    if (prev!.toLowerCase() === ch.toLowerCase()) f = p.repeatKey;
-    else if (previous.hand !== key.hand) f = p.alternateHand;
-    else if (previous.finger === key.finger) f = p.sameFinger;
-    else f = p.sameHand * (Math.abs(previous.row - key.row) >= 2 ? p.rowJump : 1);
-    if (FREQUENT_DIGRAPHS.has((prev! + ch).toLowerCase())) f *= p.frequentDigraph;
-    if (SUBTOKEN_SEPARATORS.has(prev!) && !SUBTOKEN_SEPARATORS.has(ch)) f *= p.subtokenInitial;
-    if (previous.shifted) f *= p.afterShift;
-    if (key.row === 0 && previous.row !== 0) f *= isDigit(ch) ? p.digit : p.numberRowSymbol;
+    if (prev!.toLowerCase() === ch.toLowerCase()) {
+      f = p.repeatKey;
+    } else if (previous.hand !== key.hand) {
+      f = p.alternateHand;
+    } else if (previous.finger === key.finger) {
+      f = p.sameFinger;
+    } else {
+      f = p.sameHand * (Math.abs(previous.row - key.row) >= 2 ? p.rowJump : 1);
+    }
+    if (FREQUENT_DIGRAPHS.has((prev! + ch).toLowerCase())) {
+      f *= p.frequentDigraph;
+    }
+    if (SUBTOKEN_SEPARATORS.has(prev!) && !SUBTOKEN_SEPARATORS.has(ch)) {
+      f *= p.subtokenInitial;
+    }
+    if (previous.shifted) {
+      f *= p.afterShift;
+    }
+    if (key.row === 0 && previous.row !== 0) {
+      f *= isDigit(ch) ? p.digit : p.numberRowSymbol;
+    }
   }
-  if (key.finger === 4 && !isLetter(ch) && !isDigit(ch)) f *= p.pinkyPunctuation;
-  if (key.shifted) f *= p.shift;
+  if (key.finger === 4 && !isLetter(ch) && !isDigit(ch)) {
+    f *= p.pinkyPunctuation;
+  }
+  if (key.shifted) {
+    f *= p.shift;
+  }
   return f;
 }
 
@@ -249,12 +289,16 @@ export function baseInterval(p: TypingProfile = DEFAULT_PROFILE): number {
   for (const ch of REFERENCE_TEXT) {
     const inWord = !startsToken(prev) && ch !== ' ';
     factors += digraphFactor(prev, ch, p) * (inWord ? stall : 1);
-    if (prev === ' ' && ch !== ' ') wordStarts += 1;
+    if (prev === ' ' && ch !== ' ') {
+      wordStarts += 1;
+    }
     prev = ch;
   }
   const n = REFERENCE_TEXT.length;
   const keysBudget = target * n - target * expectedWordPause(p) * wordStarts;
-  if (keysBudget <= 0) throw new Error(`typing profile leaves no time for keys at ${p.wpm} WPM`);
+  if (keysBudget <= 0) {
+    throw new Error(`typing profile leaves no time for keys at ${p.wpm} WPM`);
+  }
   return keysBudget / factors;
 }
 
@@ -278,7 +322,9 @@ export function keyIntervals(text: string, rng: Rng, p: TypingProfile = DEFAULT_
     const thinkSize = rng.gauss();
 
     const tokenStart = startsToken(prev) && ch !== ' ';
-    if (tokenStart) tokenFactor = lognormal(tokenDraw, p.tokenSigma);
+    if (tokenStart) {
+      tokenFactor = lognormal(tokenDraw, p.tokenSigma);
+    }
     let delay = base * digraphFactor(prev, ch, p) * (ch === ' ' ? 1 : tokenFactor) * noise;
     if (!startsToken(prev) && ch !== ' ' && stallDraw < p.stallRate) {
       const [low, high] = p.stallRange;

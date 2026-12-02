@@ -10,9 +10,18 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-export function cacheDir(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
-  if (env.VIDTK_CACHE_DIR) return env.VIDTK_CACHE_DIR;
-  if (env.XDG_CACHE_HOME) return join(env.XDG_CACHE_HOME, 'vidtk');
+export function cacheDir(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (env.VIDTK_CACHE_DIR) {
+    return env.VIDTK_CACHE_DIR;
+  }
+  if (env.XDG_CACHE_HOME) {
+    return join(env.XDG_CACHE_HOME, 'vidtk');
+  }
   const home = env.HOME ?? homedir();
-  return platform === 'darwin' ? join(home, 'Library', 'Caches', 'vidtk') : join(home, '.cache', 'vidtk');
+  return platform === 'darwin'
+    ? join(home, 'Library', 'Caches', 'vidtk')
+    : join(home, '.cache', 'vidtk');
 }

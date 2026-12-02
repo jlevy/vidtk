@@ -21,6 +21,8 @@ export function registerVerify(program: Command): void {
           ? `${out.colors.success('verified')} ${result.expected_change_frames} change frames, each on its event’s frame`
           : `${out.colors.error('mismatch')} missing ${JSON.stringify(result.missing)} unexpected ${JSON.stringify(result.unexpected)}`,
       );
-      if (!result.ok) process.exitCode = EXIT_CHECK_FAILED;
+      if (!result.ok) {
+        process.exitCode = EXIT_CHECK_FAILED;
+      }
     });
 }

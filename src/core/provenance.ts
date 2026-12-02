@@ -43,19 +43,31 @@ export function sha256File(path: string): string {
  * repository exported (GIT_DIR and its kin) are dropped, so the answer is about `dir`.
  */
 export function sourceState(dir: string): SourceState | null {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
-  const git = (...args: string[]) => spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', env });
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')),
+  );
+  const git = (...args: string[]) =>
+    spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', env });
   const head = git('rev-parse', '--verify', '--quiet', 'HEAD');
   const root = git('rev-parse', '--show-toplevel');
   const status = git('status', '--porcelain', '--untracked-files=normal');
-  if (head.status !== 0 || root.status !== 0 || status.status !== 0) return null;
-  return { commit: head.stdout.trim(), root: root.stdout.trim(), dirty: status.stdout.trim() !== '' };
+  if (head.status !== 0 || root.status !== 0 || status.status !== 0) {
+    return null;
+  }
+  return {
+    commit: head.stdout.trim(),
+    root: root.stdout.trim(),
+    dirty: status.stdout.trim() !== '',
+  };
 }
 
 /** How a receipt names a source file: relative to its repository's root, else by file name. */
 export function sourceName(file: string, state: SourceState | null): string {
-  const inside = state === null ? undefined : relative(realpathSync(state.root), realpathSync(file));
-  return inside === undefined || inside.startsWith('..') || isAbsolute(inside) ? basename(file) : inside.split(sep).join('/');
+  const inside =
+    state === null ? undefined : relative(realpathSync(state.root), realpathSync(file));
+  return inside === undefined || inside.startsWith('..') || isAbsolute(inside)
+    ? basename(file)
+    : inside.split(sep).join('/');
 }
 
 /** `target` relative to the directory of `receipt`, with `/` separators. */
@@ -73,12 +85,16 @@ export function provenance(
   files: { sources: string[]; outputs: string[] },
 ): Provenance {
   const state = sourceDir === null ? null : sourceState(sourceDir);
+  const digests: [string, string][] = [
+    ...files.sources.map((file): [string, string] => [sourceName(file, state), sha256File(file)]),
+    ...files.outputs.map((file): [string, string] => [
+      receiptRelative(receipt, file),
+      sha256File(file),
+    ]),
+  ];
   return {
     vidtk: VERSION,
     source: state === null ? null : { commit: state.commit, dirty: state.dirty },
-    sha256: Object.fromEntries([
-      ...files.sources.map((file) => [sourceName(file, state), sha256File(file)]),
-      ...files.outputs.map((file) => [receiptRelative(receipt, file), sha256File(file)]),
-    ]),
+    sha256: Object.fromEntries(digests),
   };
 }

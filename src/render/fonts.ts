@@ -26,10 +26,30 @@ interface Face {
 }
 
 export const FACES: readonly Face[] = [
-  { file: 'PlanetaireMonoText-Regular.woff2', style: 'normal', weight: '400', sha256: 'f412b36c96e0b92dcb0d9d476e572375706d449616d341c7429af02eac7b408f' },
-  { file: 'PlanetaireMonoText-Italic.woff2', style: 'italic', weight: '400', sha256: '348c6582e8ec6822a3d5d3fda89196f04320b5ed0b873ab1fb7404ede0ac7d7b' },
-  { file: 'PlanetaireMonoText-ExtraBold.woff2', style: 'normal', weight: '700 800', sha256: '51da9327a03ca057ccf156636086929d784ebd7037ce02f9d3763841802b7bdc' },
-  { file: 'PlanetaireMonoText-ExtraBoldItalic.woff2', style: 'italic', weight: '700 800', sha256: '98b3ab1df9df24afded11586de2235a723ac5d28a45c118db684a5961f828a00' },
+  {
+    file: 'PlanetaireMonoText-Regular.woff2',
+    style: 'normal',
+    weight: '400',
+    sha256: 'f412b36c96e0b92dcb0d9d476e572375706d449616d341c7429af02eac7b408f',
+  },
+  {
+    file: 'PlanetaireMonoText-Italic.woff2',
+    style: 'italic',
+    weight: '400',
+    sha256: '348c6582e8ec6822a3d5d3fda89196f04320b5ed0b873ab1fb7404ede0ac7d7b',
+  },
+  {
+    file: 'PlanetaireMonoText-ExtraBold.woff2',
+    style: 'normal',
+    weight: '700 800',
+    sha256: '51da9327a03ca057ccf156636086929d784ebd7037ce02f9d3763841802b7bdc',
+  },
+  {
+    file: 'PlanetaireMonoText-ExtraBoldItalic.woff2',
+    style: 'italic',
+    weight: '700 800',
+    sha256: '98b3ab1df9df24afded11586de2235a723ac5d28a45c118db684a5961f828a00',
+  },
 ];
 
 /** Where the faces live: a directory per font version in the user cache. */
@@ -57,15 +77,23 @@ export function missingFaces(dir: string = fontsDir()): Face[] {
 }
 
 /** Download every face that is missing or wrong, and verify it before keeping it. */
-export async function fetchFonts(dir: string = fontsDir()): Promise<{ fetched: string[]; dir: string }> {
+export async function fetchFonts(
+  dir: string = fontsDir(),
+): Promise<{ fetched: string[]; dir: string }> {
   const fetched: string[] = [];
   for (const face of missingFaces(dir)) {
     const url = `${BASE_URL}/${face.file}`;
     const response = await fetch(url);
-    if (!response.ok) throw new CliError(`font download failed: ${url} (HTTP ${response.status})`);
+    if (!response.ok) {
+      throw new CliError(`font download failed: ${url} (HTTP ${response.status})`);
+    }
     const data = new Uint8Array(await response.arrayBuffer());
     const actual = sha256(data);
-    if (actual !== face.sha256) throw new CliError(`font ${face.file}: sha256 ${actual} does not match the pinned ${face.sha256}`);
+    if (actual !== face.sha256) {
+      throw new CliError(
+        `font ${face.file}: sha256 ${actual} does not match the pinned ${face.sha256}`,
+      );
+    }
     writeFileAtomic(join(dir, face.file), data);
     fetched.push(face.file);
   }

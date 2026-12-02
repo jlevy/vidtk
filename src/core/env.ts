@@ -26,10 +26,15 @@ const passes = (name: string, extra: readonly string[]): boolean =>
   PASSED_VARIABLES.includes(name) || name.startsWith('LC_') || extra.includes(name);
 
 /** The parent's variables a command may see: the allowlist plus `extra`. */
-export function allowlistedEnv(parent: NodeJS.ProcessEnv, extra: readonly string[] = []): Record<string, string> {
+export function allowlistedEnv(
+  parent: NodeJS.ProcessEnv,
+  extra: readonly string[] = [],
+): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(parent)) {
-    if (value !== undefined && passes(name, extra)) env[name] = value;
+    if (value !== undefined && passes(name, extra)) {
+      env[name] = value;
+    }
   }
   return env;
 }

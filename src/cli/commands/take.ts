@@ -3,6 +3,7 @@
 import { join } from 'node:path';
 import type { Command } from 'commander';
 import { take } from '../../backends/terminal/take.js';
+import { loadScenario } from '../../scenario/terminal.js';
 import { context, stem } from '../lib/context.js';
 
 export function registerTake(program: Command): void {
@@ -14,14 +15,16 @@ export function registerTake(program: Command): void {
     .action((scenario: string, opts: { output?: string }, command: Command) => {
       const { options, out } = context(command);
       const cast = opts.output ?? join('out', `${stem(scenario)}.cast`);
-      out.note(`recording ${scenario} (commands run for real; this takes as long as the take)`);
+      loadScenario(scenario); // Refuse a bad scenario before announcing the take.
+      out.note(`taking ${scenario} (commands run for real; this takes as long as the take)`);
       const receipt = take(scenario, cast, { quiet: options.quiet || options.json });
       const lines = receipt.steps.map(
-        (s) => `  ${s.label.padEnd(24)} ${s.wall_seconds.toFixed(3)} s  exit ${String(s.exit_code ?? s.signal)}`,
+        (s) =>
+          `  ${s.label.padEnd(24)} ${s.wall_seconds.toFixed(3)} s  exit ${String(s.exit_code ?? s.signal)}`,
       );
       out.result(
         receipt,
-        `${out.colors.success('recorded')} ${out.colors.path(cast)} (${receipt.duration_seconds.toFixed(1)} s)\n${lines.join('\n')}`,
+        `${out.colors.success('took')} ${out.colors.path(cast)} (${receipt.duration_seconds.toFixed(1)} s)\n${lines.join('\n')}`,
       );
     });
 }

@@ -24,7 +24,12 @@ export function registerSkill(program: Command): void {
         ...(opts.dir === undefined ? {} : { root: opts.dir }),
         dryRun: opts.dryRun ?? false,
       });
-      const lines = result.targets.map((t) => `  ${t.action.padEnd(12)} ${out.colors.path(t.path)}`);
-      out.result(result, `vidtk ${result.version} skill, ${result.scope} scope in ${out.colors.path(result.root)}\n${lines.join('\n')}`);
+      const lines = result.targets.map(
+        (t) => `  ${t.action.padEnd(12)} ${out.colors.path(t.path)}`,
+      );
+      out.result(
+        result,
+        `vidtk ${result.version} skill, ${result.scope} scope in ${out.colors.path(result.root)}\n${lines.join('\n')}`,
+      );
     });
 }

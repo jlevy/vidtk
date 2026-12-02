@@ -12,7 +12,13 @@ import { allowlistedEnv } from '../../core/env.js';
 import { CliError } from '../../core/errors.js';
 import { temporarySibling, writeFileAtomic, writeJsonAtomic } from '../../core/fsutil.js';
 import { CLI_MAIN } from '../../core/paths.js';
-import { type Provenance, provenance, receiptRelative, sourceName, sourceState } from '../../core/provenance.js';
+import {
+  type Provenance,
+  provenance,
+  receiptRelative,
+  sourceName,
+  sourceState,
+} from '../../core/provenance.js';
 import { loadScenario } from '../../scenario/terminal.js';
 import { findProgram, programVersion } from '../../core/tools.js';
 
@@ -41,11 +47,17 @@ export function receiptPath(castPath: string): string {
   return castPath.replace(/\.cast$/, '') + '.receipt.json';
 }
 
-export function take(scenarioFile: string, castPath: string, options: { quiet?: boolean } = {}): TakeReceipt {
+export function take(
+  scenarioFile: string,
+  castPath: string,
+  options: { quiet?: boolean } = {},
+): TakeReceipt {
   const scenario = loadScenario(scenarioFile);
   const asciinema = findProgram('asciinema');
   const version = programVersion(asciinema, ['--version']);
-  if (!/\b3\.\d+/.test(version)) throw new CliError(`asciinema 3.x is required; found "${version}"`);
+  if (!/\b3\.\d+/.test(version)) {
+    throw new CliError(`asciinema 3.x is required; found "${version}"`);
+  }
 
   // Setup runs before asciinema starts: it is preparation, not part of the take, and a
   // slow one (warming a page cache) would otherwise open the video on a blank screen.
@@ -60,14 +72,27 @@ export function take(scenarioFile: string, castPath: string, options: { quiet?: 
   const asciinemaEnv = { ...process.env, TERM: 'xterm-256color' };
   const raw = temporarySibling(castPath);
   const sidecar = temporarySibling(receiptPath(castPath));
-  const inner = [process.execPath, CLI_MAIN, '__drive', scenario.file, '--sidecar', sidecar].map(shellQuote).join(' ');
+  const inner = [process.execPath, CLI_MAIN, '__drive', scenario.file, '--sidecar', sidecar]
+    .map(shellQuote)
+    .join(' ');
   try {
     const result = spawnSync(
       asciinema,
-      ['rec', '--headless', '--overwrite', '--window-size', `${scenario.terminal.cols}x${scenario.terminal.rows}`, '--command', inner, raw],
+      [
+        'rec',
+        '--headless',
+        '--overwrite',
+        '--window-size',
+        `${scenario.terminal.cols}x${scenario.terminal.rows}`,
+        '--command',
+        inner,
+        raw,
+      ],
       { stdio: ['ignore', options.quiet ? 'ignore' : 2, 2], env: asciinemaEnv },
     );
-    if (result.status !== 0) throw new CliError(`asciinema exited with status ${String(result.status)}`, 1);
+    if (result.status !== 0) {
+      throw new CliError(`asciinema exited with status ${String(result.status)}`, 1);
+    }
 
     const recorded = parseCast(readFileSync(raw, 'utf8'));
     const events = extractMarkers(recorded.events);
@@ -90,14 +115,21 @@ export function take(scenarioFile: string, castPath: string, options: { quiet?: 
       title: scenario.title,
       terminal: `${scenario.terminal.cols}x${scenario.terminal.rows}`,
       duration_seconds: events.at(-1)?.time ?? 0,
-      typing: { model: 'vidtk digraph model', wpm: scenario.typing.wpm, seed: scenario.typing.seed },
+      typing: {
+        model: 'vidtk digraph model',
+        wpm: scenario.typing.wpm,
+        seed: scenario.typing.seed,
+      },
       command_output: 'real execution in the recording PTY, real timing',
       env_passed: Object.keys(allowlistedEnv(asciinemaEnv, scenario.pass_env))
         .filter((name) => !(name in scenario.env))
         .sort(),
       steps: timings.map((step) => ({ ...step, cast_seconds: marks.get(step.label) ?? null })),
       tools: { asciinema: version, node: process.version },
-      provenance: provenance(receiptFile, dirname(scenario.file), { sources: [scenario.file], outputs: [castPath] }),
+      provenance: provenance(receiptFile, dirname(scenario.file), {
+        sources: [scenario.file],
+        outputs: [castPath],
+      }),
     };
     writeJsonAtomic(receiptFile, receipt);
     return receipt;

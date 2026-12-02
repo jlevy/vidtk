@@ -21,14 +21,27 @@ function checks(): Record<string, Check> {
   const fontsMissing = missingFaces().length > 0;
   return {
     node: { ok: Number(process.versions.node.split('.')[0]) >= 22, detail: process.version },
-    asciinema: { ok: /\b3\.\d+/.test(asciinemaVersion), detail: asciinema ? asciinemaVersion : 'not on PATH (needs 3.x)' },
+    asciinema: {
+      ok: /\b3\.\d+/.test(asciinemaVersion),
+      detail: asciinema ? asciinemaVersion : 'not on PATH (needs 3.x)',
+    },
     ffmpeg: {
-      ok: ffmpeg !== undefined && /libx264/.test(programOutput(ffmpeg, ['-hide_banner', '-encoders'])),
+      ok:
+        ffmpeg !== undefined &&
+        programOutput(ffmpeg, ['-hide_banner', '-encoders']).includes('libx264'),
       detail: ffmpeg ? programVersion(ffmpeg, ['-version']) : 'not on PATH (needs libx264)',
     },
-    chrome: chrome === undefined ? { ok: false, detail: 'not found: install Google Chrome or Chromium, or set CHROME_PATH' } : { ok: true, detail: chrome },
+    chrome:
+      chrome === undefined
+        ? { ok: false, detail: 'not found: install Google Chrome or Chromium, or set CHROME_PATH' }
+        : { ok: true, detail: chrome },
     // Missing fonts are not a fault: the first render fetches them into the cache.
-    fonts: { ok: true, detail: fontsMissing ? `not fetched yet; the first render, or \`vidtk fonts\`, puts them in ${fontsDir()}` : `Planetaire Mono Text in ${fontsDir()}` },
+    fonts: {
+      ok: true,
+      detail: fontsMissing
+        ? `not fetched yet; the first render, or \`vidtk fonts\`, puts them in ${fontsDir()}`
+        : `Planetaire Mono Text in ${fontsDir()}`,
+    },
   };
 }
 
@@ -41,9 +54,12 @@ export function registerDoctor(program: Command): void {
       const found = checks();
       const ok = Object.values(found).every((c) => c.ok);
       const lines = Object.entries(found).map(
-        ([name, c]) => `  ${c.ok ? out.colors.success(ICONS.SUCCESS) : out.colors.error(ICONS.ERROR)} ${name.padEnd(10)} ${c.detail}`,
+        ([name, c]) =>
+          `  ${c.ok ? out.colors.success(ICONS.SUCCESS) : out.colors.error(ICONS.ERROR)} ${name.padEnd(10)} ${c.detail}`,
       );
       out.result({ ok, checks: found }, lines.join('\n'));
-      if (!ok) process.exitCode = EXIT_CHECK_FAILED;
+      if (!ok) {
+        process.exitCode = EXIT_CHECK_FAILED;
+      }
     });
 }

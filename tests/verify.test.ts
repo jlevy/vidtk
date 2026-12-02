@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import { expectedChangeFrames, firstFrameAtOrAfter, parseChangedFrames } from '../src/verify/verify.js';
+import { describe, it } from 'vitest';
+import {
+  expectedChangeFrames,
+  firstFrameAtOrAfter,
+  parseChangedFrames,
+} from '../src/verify/verify.js';
 
 describe('frame mapping', () => {
   it('puts an event in the first frame at or after it, by the renderer’s comparison', () => {
@@ -15,7 +19,8 @@ describe('frame mapping', () => {
   });
 
   it('reads tblend metadata as the later frame of each changed pair', () => {
-    const metadata = 'frame:0    pts:0\nlavfi.signalstats.YMAX=0\nframe:1    pts:1\nlavfi.signalstats.YMAX=212\n';
+    const metadata =
+      'frame:0    pts:0\nlavfi.signalstats.YMAX=0\nframe:1    pts:1\nlavfi.signalstats.YMAX=212\n';
     assert.deepEqual([...parseChangedFrames(metadata)], [2]);
   });
 });

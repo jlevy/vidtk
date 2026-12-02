@@ -39,10 +39,14 @@ export function markerSequence(label: string): string {
 /** Parse an asciicast v2 or v3 file into absolute-time events and a v3 header. */
 export function parseCast(text: string): Cast {
   const lines = text.split('\n').filter((line) => line.trim() !== '');
-  if (lines.length === 0) throw new Error('empty cast file');
+  if (lines.length === 0) {
+    throw new Error('empty cast file');
+  }
   const raw = JSON.parse(lines[0]!) as Record<string, unknown>;
   const version = raw.version;
-  if (version !== 2 && version !== 3) throw new Error(`unsupported asciicast version ${String(version)}`);
+  if (version !== 2 && version !== 3) {
+    throw new Error(`unsupported asciicast version ${String(version)}`);
+  }
   const header: CastHeader =
     version === 3
       ? (raw as unknown as CastHeader)
@@ -54,7 +58,9 @@ export function parseCast(text: string): Cast {
   let time = 0;
   const events = lines.slice(1).map((line, index) => {
     const event = JSON.parse(line) as unknown;
-    if (!Array.isArray(event) || event.length < 3) throw new Error(`event ${index + 1} is not [time, code, data]`);
+    if (!Array.isArray(event) || event.length < 3) {
+      throw new Error(`event ${index + 1} is not [time, code, data]`);
+    }
     const [t, code, data] = event as [number, EventCode, unknown];
     time = version === 3 ? time + t : t;
     return { time, code, data: typeof data === 'string' ? data : JSON.stringify(data) };
@@ -88,12 +94,16 @@ export function extractMarkers(events: CastEvent[]): CastEvent[] {
     let last = 0;
     for (const match of event.data.matchAll(MARKER)) {
       const before = event.data.slice(last, match.index);
-      if (before) out.push({ time: event.time, code: 'o', data: before });
+      if (before) {
+        out.push({ time: event.time, code: 'o', data: before });
+      }
       out.push({ time: event.time, code: 'm', data: match[1] ?? '' });
       last = match.index + match[0].length;
     }
     const rest = event.data.slice(last);
-    if (rest) out.push({ time: event.time, code: 'o', data: rest });
+    if (rest) {
+      out.push({ time: event.time, code: 'o', data: rest });
+    }
   }
   return out;
 }
@@ -102,7 +112,9 @@ export function extractMarkers(events: CastEvent[]): CastEvent[] {
 export function markerTimes(events: CastEvent[]): Map<string, number> {
   const times = new Map<string, number>();
   for (const event of events) {
-    if (event.code === 'm' && !times.has(event.data)) times.set(event.data, event.time);
+    if (event.code === 'm' && !times.has(event.data)) {
+      times.set(event.data, event.time);
+    }
   }
   return times;
 }

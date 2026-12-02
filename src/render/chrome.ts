@@ -88,19 +88,34 @@ const MAC_CANDIDATES = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/Applications/Chromium.app/Contents/MacOS/Chromium',
 ];
-const PATH_CANDIDATES = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'chrome'];
+const PATH_CANDIDATES = [
+  'google-chrome',
+  'google-chrome-stable',
+  'chromium',
+  'chromium-browser',
+  'chrome',
+];
 
 /** The Chrome to launch: an explicit path, then CHROME_PATH, then the usual install places. */
-export function findChrome(explicit?: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function findChrome(
+  explicit?: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
   const named = explicit ?? env.CHROME_PATH;
-  if (named) return named;
+  if (named) {
+    return named;
+  }
   if (process.platform === 'darwin') {
     const found = MAC_CANDIDATES.find((candidate) => existsSync(candidate));
-    if (found) return found;
+    if (found) {
+      return found;
+    }
   }
   for (const name of PATH_CANDIDATES) {
     const found = whichProgram(name, env.PATH ?? '');
-    if (found) return found;
+    if (found) {
+      return found;
+    }
   }
   return undefined;
 }
@@ -154,13 +169,22 @@ async function stopChrome(chrome: ChildProcess, exited: Promise<unknown>): Promi
  * Start Chrome with one blank page, a profile of its own in the system temporary
  * directory, and `args` after the capture flags. The profile is removed on close.
  */
-export async function launchChrome(executable: string, args: readonly string[] = []): Promise<ChromePage> {
+export async function launchChrome(
+  executable: string,
+  args: readonly string[] = [],
+): Promise<ChromePage> {
   const began = Date.now();
   const deadline = began + START_BOUND_MS;
   const profile = mkdtempSync(join(tmpdir(), 'vidtk-chrome-'));
   const chrome = spawn(
     executable,
-    [...CAPTURE_ARGS, '--remote-debugging-port=0', `--user-data-dir=${profile}`, ...args, 'about:blank'],
+    [
+      ...CAPTURE_ARGS,
+      '--remote-debugging-port=0',
+      `--user-data-dir=${profile}`,
+      ...args,
+      'about:blank',
+    ],
     { stdio: ['ignore', 'ignore', 'pipe'] },
   );
   let spawnError: Error | undefined;
@@ -168,7 +192,7 @@ export async function launchChrome(executable: string, args: readonly string[] =
     spawnError = error;
   });
   let tail = '';
-  chrome.stderr?.on('data', (chunk: Buffer) => {
+  chrome.stderr.on('data', (chunk: Buffer) => {
     tail = `${tail}${chunk.toString()}`.slice(-STDERR_TAIL_CHARS);
   });
   const exited = new Promise((resolve) => chrome.once('exit', resolve));
@@ -186,18 +210,28 @@ export async function launchChrome(executable: string, args: readonly string[] =
   let port: string | undefined;
   while (port === undefined) {
     const lines = existsSync(portFile) ? readFileSync(portFile, 'utf8').split('\n') : [];
-    if (lines.length >= 2 && /^\d+$/.test(lines[0] ?? '')) port = lines[0];
-    else if (spawnError) return fail(`it could not be spawned: ${spawnError.message} (set CHROME_PATH or pass --chrome)`);
-    else if (ended()) return fail('it exited before writing its DevTools port');
-    else if (Date.now() > deadline) return fail(`no DevTools port in ${START_BOUND_MS / 1000} s`);
-    else await pause(POLL_MS);
+    if (lines.length >= 2 && /^\d+$/.test(lines[0] ?? '')) {
+      port = lines[0];
+    } else if (spawnError) {
+      return fail(
+        `it could not be spawned: ${spawnError.message} (set CHROME_PATH or pass --chrome)`,
+      );
+    } else if (ended()) {
+      return fail('it exited before writing its DevTools port');
+    } else if (Date.now() > deadline) {
+      return fail(`no DevTools port in ${START_BOUND_MS / 1000} s`);
+    } else {
+      await pause(POLL_MS);
+    }
   }
 
   let pageUrl: string | undefined;
   while (pageUrl === undefined) {
     try {
       const signal = AbortSignal.timeout(Math.max(deadline - Date.now(), POLL_MS));
-      const targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal })).json()) as {
+      const targets = (await (
+        await fetch(`http://127.0.0.1:${port}/json/list`, { signal })
+      ).json()) as {
         type: string;
         webSocketDebuggerUrl: string;
       }[];
@@ -205,14 +239,23 @@ export async function launchChrome(executable: string, args: readonly string[] =
     } catch {
       // Not answering yet; the deadline below bounds the wait.
     }
-    if (pageUrl !== undefined) break;
-    if (ended() || Date.now() > deadline) return fail(`DevTools port ${port} listed no page`);
+    if (pageUrl !== undefined) {
+      break;
+    }
+    if (ended() || Date.now() > deadline) {
+      return fail(`DevTools port ${port} listed no page`);
+    }
     await pause(POLL_MS);
   }
 
   const socket = new WebSocket(pageUrl);
   const opened = await new Promise<boolean>((resolve) => {
-    const bound = setTimeout(() => resolve(false), Math.max(deadline - Date.now(), POLL_MS));
+    const bound = setTimeout(
+      () => {
+        resolve(false);
+      },
+      Math.max(deadline - Date.now(), POLL_MS),
+    );
     socket.onopen = () => {
       clearTimeout(bound);
       resolve(true);
@@ -231,12 +274,16 @@ export async function launchChrome(executable: string, args: readonly string[] =
   const pending = new Map<number, (message: ProtocolMessage) => void>();
   socket.onmessage = (event: MessageEvent) => {
     const message = JSON.parse(String(event.data)) as ProtocolMessage;
-    if (message.id === undefined) return;
+    if (message.id === undefined) {
+      return;
+    }
     pending.get(message.id)?.(message);
     pending.delete(message.id);
   };
   socket.onclose = () => {
-    for (const settle of pending.values()) settle({ error: { message: 'the DevTools socket closed' } });
+    for (const settle of pending.values()) {
+      settle({ error: { message: 'the DevTools socket closed' } });
+    }
     pending.clear();
   };
 
@@ -249,27 +296,42 @@ export async function launchChrome(executable: string, args: readonly string[] =
       }, boundMs);
       pending.set(id, (message) => {
         clearTimeout(bound);
-        if (message.error) reject(new CliError(`${method}: ${message.error.message}`, 1));
-        else resolve(message.result ?? {});
+        if (message.error) {
+          reject(new CliError(`${method}: ${message.error.message}`, 1));
+        } else {
+          resolve(message.result ?? {});
+        }
       });
       socket.send(JSON.stringify({ id, method, params }));
     });
 
   const evaluate = async <T>(expression: string, boundMs = SEND_BOUND_MS): Promise<T> => {
-    const result = (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, boundMs)) as {
+    const result = (await send(
+      'Runtime.evaluate',
+      { expression, awaitPromise: true, returnByValue: true },
+      boundMs,
+    )) as {
       result?: { value?: unknown };
       exceptionDetails?: { text?: string; exception?: { description?: string } };
     };
     if (result.exceptionDetails) {
       const details = result.exceptionDetails;
-      throw new CliError(`page threw: ${details.exception?.description ?? details.text ?? 'an exception'}`.slice(0, 800), 1);
+      throw new CliError(
+        `page threw: ${details.exception?.description ?? details.text ?? 'an exception'}`.slice(
+          0,
+          800,
+        ),
+        1,
+      );
     }
     return result.result?.value as T;
   };
 
   let closed = false;
   const close = async (): Promise<void> => {
-    if (closed) return;
+    if (closed) {
+      return;
+    }
     closed = true;
     socket.close();
     await stopChrome(chrome, exited);

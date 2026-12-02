@@ -90,7 +90,13 @@ export function videoReceiptPath(videoPath: string): string {
 function exited(child: ChildProcess, what: string): Promise<void> {
   return new Promise((resolve, reject) => {
     child.on('error', reject);
-    child.on('close', (code) => (code === 0 ? resolve() : reject(new CliError(`${what} exited with status ${String(code)}`, 1))));
+    child.on('close', (code) => {
+      if (code === 0) {
+        resolve();
+      } else {
+        reject(new CliError(`${what} exited with status ${String(code)}`, 1));
+      }
+    });
   });
 }
 
@@ -106,26 +112,42 @@ async function stageOutcome(page: ChromePage): Promise<string | undefined> {
       const state = await page.evaluate<{ ready: boolean; error?: string }>(
         "({ ready: 'stageReady' in window, error: window.stageError })",
       );
-      if (state.error) return state.error;
-      if (state.ready) return undefined;
+      if (state.error) {
+        return state.error;
+      }
+      if (state.ready) {
+        return undefined;
+      }
     } catch {
       // The page is between documents; ask again.
     }
-    if (Date.now() > deadline) throw new CliError('the stage page did not become ready in 30 s', 1);
+    if (Date.now() > deadline) {
+      throw new CliError('the stage page did not become ready in 30 s', 1);
+    }
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
 }
 
 /** Capture a cast into a lossless RGB master at `masterPath`. */
-export async function capture(castPath: string, masterPath: string, options: RenderOptions = {}): Promise<Capture> {
-  if (!existsSync(castPath)) throw new CliError(`cast not found: ${castPath}`);
-  if (missingFaces().length > 0) throw new CliError('fonts are missing or unverified: run `vidtk fonts`');
+export async function capture(
+  castPath: string,
+  masterPath: string,
+  options: RenderOptions = {},
+): Promise<Capture> {
+  if (!existsSync(castPath)) {
+    throw new CliError(`cast not found: ${castPath}`);
+  }
+  if (missingFaces().length > 0) {
+    throw new CliError('fonts are missing or unverified: run `vidtk fonts`');
+  }
   const fps = options.fps ?? 60;
   const scale = options.scale ?? 2;
   const margin = options.margin ?? 32;
   const ffmpeg = findProgram('ffmpeg');
   const executable = findChrome(options.chromePath);
-  if (executable === undefined) throw new CliError('no Chrome found: install Google Chrome or Chromium, or set CHROME_PATH');
+  if (executable === undefined) {
+    throw new CliError('no Chrome found: install Google Chrome or Chromium, or set CHROME_PATH');
+  }
 
   const server = await startStageServer(castPath);
   const browser = await launchChrome(executable).catch(async (error: unknown) => {
@@ -148,17 +170,27 @@ export async function capture(castPath: string, masterPath: string, options: Ren
   try {
     // Lay out in a viewport larger than any window, then shrink it to the stage.
     await resize(4000, 3000);
-    const query = new URLSearchParams({ mode: 'capture', margin: String(margin), font: String(options.fontSize ?? 22) });
+    const query = new URLSearchParams({
+      mode: 'capture',
+      margin: String(margin),
+      font: String(options.fontSize ?? 22),
+    });
     await browser.send('Page.navigate', { url: `${server.url}/terminal.html?${query.toString()}` });
     const failure = await stageOutcome(browser);
-    if (failure) throw new CliError(`stage failed: ${failure}`);
+    if (failure) {
+      throw new CliError(`stage failed: ${failure}`);
+    }
     const stage = await browser.evaluate<StageInfo>(
       '({ size: window.stage.size, duration: window.stage.duration, eventTimes: window.stage.eventTimes })',
     );
     await resize(stage.size.width, stage.size.height);
     const clip = { x: 0, y: 0, width: stage.size.width, height: stage.size.height, scale: 1 };
     const screenshot = async (): Promise<Buffer> => {
-      const { data } = (await browser.send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: false })) as {
+      const { data } = (await browser.send('Page.captureScreenshot', {
+        format: 'png',
+        clip,
+        captureBeyondViewport: false,
+      })) as {
         data: string;
       };
       return Buffer.from(data, 'base64');
@@ -167,20 +199,39 @@ export async function capture(castPath: string, masterPath: string, options: Ren
     const total = Math.ceil((stage.duration + (options.holdEnd ?? 2)) * fps);
     const child = spawn(
       ffmpeg,
-      ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-i', '-', ...masterArgs(fps), '-r', String(fps), temporary],
+      [
+        '-y',
+        '-loglevel',
+        'error',
+        '-f',
+        'image2pipe',
+        '-framerate',
+        String(fps),
+        '-i',
+        '-',
+        ...masterArgs(fps),
+        '-r',
+        String(fps),
+        temporary,
+      ],
       { stdio: ['pipe', 'inherit', 'inherit'] },
     );
     // If ffmpeg dies, report its exit status rather than a broken pipe.
     let failed: Error | undefined;
-    const done = exited(child, 'ffmpeg').catch((error: Error) => {
-      failed = error;
+    const done = exited(child, 'ffmpeg').catch((error: unknown) => {
+      failed = error instanceof Error ? error : new Error(String(error));
     });
-    const stdin = child.stdin!;
+    const stdin = child.stdin;
     stdin.on('error', () => undefined);
     const send = (frame: Buffer): Promise<void> => {
-      if (failed) return Promise.reject(failed);
+      if (failed) {
+        return Promise.reject(failed);
+      }
       return new Promise((resolve) => {
-        if (stdin.write(frame)) return resolve();
+        if (stdin.write(frame)) {
+          resolve();
+          return;
+        }
         const settle = (): void => {
           stdin.off('drain', settle);
           stdin.off('close', settle);
@@ -207,11 +258,15 @@ export async function capture(castPath: string, masterPath: string, options: Ren
         screenshots++;
       }
       await send(frame!);
-      if (i % fps === 0) options.onProgress?.(i, total);
+      if (i % fps === 0) {
+        options.onProgress?.(i, total);
+      }
     }
     stdin.end();
     await done;
-    if (failed) throw failed;
+    if (failed) {
+      throw failed;
+    }
     publish(temporary, masterPath);
     return {
       master: masterPath,
@@ -238,15 +293,33 @@ export async function capture(castPath: string, masterPath: string, options: Ren
 /** Codec, level, and colour tags of the first video stream, as ffprobe reports them. */
 export function probe(videoPath: string): StreamInfo {
   const ffprobe = whichProgram('ffprobe');
-  if (!ffprobe) return {};
+  if (!ffprobe) {
+    return {};
+  }
   const result = spawnSync(
     ffprobe,
-    ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,profile,level,pix_fmt,color_space,color_transfer,color_primaries', '-of', 'json', videoPath],
+    [
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-show_entries',
+      'stream=codec_name,profile,level,pix_fmt,color_space,color_transfer,color_primaries',
+      '-of',
+      'json',
+      videoPath,
+    ],
     { encoding: 'utf8' },
   );
-  const stream = (JSON.parse(result.stdout || '{}') as { streams?: Record<string, unknown>[] }).streams?.[0] ?? {};
-  const level = typeof stream.level === 'number' && stream.level > 0 ? (stream.level / 10).toFixed(1) : undefined;
-  const pick = (key: string): string | undefined => (typeof stream[key] === 'string' ? (stream[key] as string) : undefined);
+  const stream =
+    (JSON.parse(result.stdout || '{}') as { streams?: Record<string, unknown>[] }).streams?.[0] ??
+    {};
+  const level =
+    typeof stream.level === 'number' && stream.level > 0
+      ? (stream.level / 10).toFixed(1)
+      : undefined;
+  const pick = (key: string): string | undefined =>
+    typeof stream[key] === 'string' ? stream[key] : undefined;
   const info: StreamInfo = {};
   for (const [key, value] of [
     ['codec', pick('codec_name')],
@@ -257,26 +330,45 @@ export function probe(videoPath: string): StreamInfo {
     ['color_transfer', pick('color_transfer')],
     ['color_primaries', pick('color_primaries')],
   ] as const) {
-    if (value !== undefined) (info as Record<string, string>)[key] = value;
+    if (value !== undefined) {
+      (info as Record<string, string>)[key] = value;
+    }
   }
   return info;
 }
 
 /** Describe an existing master from its stream, for deriving deliveries from it later. */
 export function masterInfo(masterPath: string, scale: number): Capture {
-  if (!existsSync(masterPath)) throw new CliError(`master not found: ${masterPath}`);
+  if (!existsSync(masterPath)) {
+    throw new CliError(`master not found: ${masterPath}`);
+  }
   const ffprobe = findProgram('ffprobe');
   const result = spawnSync(
     ffprobe,
-    ['-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries', 'stream=width,height,r_frame_rate,nb_read_packets', '-of', 'json', masterPath],
+    [
+      '-v',
+      'error',
+      '-select_streams',
+      'v:0',
+      '-count_packets',
+      '-show_entries',
+      'stream=width,height,r_frame_rate,nb_read_packets',
+      '-of',
+      'json',
+      masterPath,
+    ],
     { encoding: 'utf8' },
   );
-  const stream = (JSON.parse(result.stdout || '{}') as { streams?: Record<string, string | number>[] }).streams?.[0];
-  if (!stream) throw new CliError(`cannot read a video stream from ${masterPath}`);
+  const stream = (
+    JSON.parse(result.stdout || '{}') as { streams?: Record<string, string | number>[] }
+  ).streams?.[0];
+  if (!stream) {
+    throw new CliError(`cannot read a video stream from ${masterPath}`);
+  }
   const [num, den] = String(stream.r_frame_rate).split('/').map(Number);
   return {
     master: masterPath,
-    fps: Math.round((num ?? 60) / (den || 1)),
+    fps: Math.round((num ?? 60) / (den === undefined || den === 0 || Number.isNaN(den) ? 1 : den)),
     scale,
     margin: null,
     width: Number(stream.width),
@@ -290,13 +382,26 @@ export function masterInfo(masterPath: string, scale: number): Capture {
 }
 
 /** Derive a delivery from the master with ffmpeg. */
-export async function deliver(captured: Capture, videoPath: string, profileName: ProfileName): Promise<string[]> {
+export async function deliver(
+  captured: Capture,
+  videoPath: string,
+  profileName: ProfileName,
+): Promise<string[]> {
   const ffmpeg = findProgram('ffmpeg');
-  const args = getProfile(profileName).deriveArgs({ width: captured.width, height: captured.height, fps: captured.fps, scale: captured.scale });
+  const args = getProfile(profileName).deriveArgs({
+    width: captured.width,
+    height: captured.height,
+    fps: captured.fps,
+    scale: captured.scale,
+  });
   mkdirSync(dirname(videoPath), { recursive: true });
   const temporary = temporarySibling(videoPath);
   try {
-    const child = spawn(ffmpeg, ['-y', '-loglevel', 'error', '-i', captured.master, ...args, temporary], { stdio: ['ignore', 'inherit', 'inherit'] });
+    const child = spawn(
+      ffmpeg,
+      ['-y', '-loglevel', 'error', '-i', captured.master, ...args, temporary],
+      { stdio: ['ignore', 'inherit', 'inherit'] },
+    );
     await exited(child, 'ffmpeg');
     publish(temporary, videoPath);
   } catch (error) {
@@ -327,27 +432,46 @@ export function writeRenderReceipt(
     capture: { ...captureFields, master: masterKept ? receiptRelative(receiptFile, master) : null },
     encoder_args: encoderArgs,
     stream: probe(videoPath),
-    tools: { chromium: captured.chromium, ffmpeg: programVersion(ffmpeg, ['-version']), node: process.version },
-    provenance: provenance(
-      receiptFile,
-      castPath === null ? null : dirname(castPath),
-      { sources: [], outputs: [castPath, keptMaster, videoPath].filter((file): file is string => file !== null) },
-    ),
+    tools: {
+      chromium: captured.chromium,
+      ffmpeg: programVersion(ffmpeg, ['-version']),
+      node: process.version,
+    },
+    provenance: provenance(receiptFile, castPath === null ? null : dirname(castPath), {
+      sources: [],
+      outputs: [castPath, keptMaster, videoPath].filter((file): file is string => file !== null),
+    }),
   };
   writeJsonAtomic(receiptFile, receipt);
   return receipt;
 }
 
 /** Capture a cast and deliver it in one profile, writing the video and its receipt. */
-export async function render(castPath: string, videoPath: string, options: RenderOptions = {}): Promise<RenderReceipt> {
+export async function render(
+  castPath: string,
+  videoPath: string,
+  options: RenderOptions = {},
+): Promise<RenderReceipt> {
   const chosen = getProfile(options.profile ?? 'web');
   const keepMaster = chosen.name === 'master' ? videoPath : options.masterPath;
   const masterPath = keepMaster ?? temporarySibling(`${videoPath}.master.mp4`);
   try {
     const captured = await capture(castPath, masterPath, options);
-    const args = chosen.name === 'master' ? masterArgs(captured.fps) : await deliver(captured, videoPath, chosen.name);
-    return writeRenderReceipt(castPath, videoPath, chosen.name, captured, args, keepMaster !== undefined);
+    const args =
+      chosen.name === 'master'
+        ? masterArgs(captured.fps)
+        : await deliver(captured, videoPath, chosen.name);
+    return writeRenderReceipt(
+      castPath,
+      videoPath,
+      chosen.name,
+      captured,
+      args,
+      keepMaster !== undefined,
+    );
   } finally {
-    if (!keepMaster) rmSync(masterPath, { force: true });
+    if (!keepMaster) {
+      rmSync(masterPath, { force: true });
+    }
   }
 }

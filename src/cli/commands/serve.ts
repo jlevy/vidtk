@@ -14,12 +14,18 @@ export function registerServe(program: Command): void {
     .option('--port <n>', 'port (0 picks a free one)', nonNegativeInteger, 8040)
     .action(async (cast: string, opts: { port: number }, command: Command) => {
       const { out } = context(command);
-      if (!existsSync(cast)) throw new CliError(`cast not found: ${cast}`);
+      if (!existsSync(cast)) {
+        throw new CliError(`cast not found: ${cast}`);
+      }
       await ensureFonts(out);
       const server = await startStageServer(cast, opts.port);
       const url = `${server.url}/terminal.html`;
       out.result({ url }, `serving ${out.colors.path(url)} (Ctrl-C to stop)`);
-      await new Promise<void>((resolve) => process.once('SIGINT', () => resolve()));
+      await new Promise<void>((resolve) =>
+        process.once('SIGINT', () => {
+          resolve();
+        }),
+      );
       await server.close();
     });
 }

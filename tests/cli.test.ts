@@ -7,23 +7,30 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import { CLI_MAIN, PACKAGE_ROOT, SKILL_DIR } from '../src/core/paths.js';
 
 // An empty PATH: these contracts must hold on a host without asciinema, ffmpeg, or Chromium.
 const run = (...args: string[]) =>
-  spawnSync(process.execPath, [CLI_MAIN, ...args], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1', PATH: '' } });
+  spawnSync(process.execPath, [CLI_MAIN, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, NO_COLOR: '1', PATH: '' },
+  });
 
 describe('command line', () => {
   it('groups the commands in help and hides the driver', () => {
     const { status, stdout } = run('--help');
     assert.equal(status, 0);
-    for (const heading of ['Pipeline:', 'Viewing:', 'Setup:']) assert.ok(stdout.includes(heading), heading);
+    for (const heading of ['Pipeline:', 'Viewing:', 'Setup:']) {
+      assert.ok(stdout.includes(heading), heading);
+    }
     assert.ok(!stdout.includes('__drive'));
   });
 
   it('reports the package version', () => {
-    const { version } = JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8')) as { version: string };
+    const { version } = JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8')) as {
+      version: string;
+    };
     assert.equal(run('--version').stdout.trim(), version);
   });
 
@@ -46,7 +53,9 @@ describe('command line', () => {
   });
 
   it('exits 0 when the reader closes stdout early', async () => {
-    const child = spawn(process.execPath, [CLI_MAIN, 'skill'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [CLI_MAIN, 'skill'], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
     child.stdout.destroy();
     let stderr = '';
     child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()));

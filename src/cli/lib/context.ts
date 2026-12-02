@@ -27,25 +27,33 @@ export const stem = (path: string): string => basename(path, extname(path));
 /** Commander option parsers that refuse what they cannot parse. */
 export function integer(value: string): number {
   const n = Number(value);
-  if (!Number.isInteger(n) || n <= 0) throw new InvalidArgumentError(`expected a positive integer, got ${value}`);
+  if (!Number.isInteger(n) || n <= 0) {
+    throw new InvalidArgumentError(`expected a positive integer, got ${value}`);
+  }
   return n;
 }
 
 export function positive(value: string): number {
   const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) throw new InvalidArgumentError(`expected a positive number, got ${value}`);
+  if (!Number.isFinite(n) || n <= 0) {
+    throw new InvalidArgumentError(`expected a positive number, got ${value}`);
+  }
   return n;
 }
 
 export function nonNegativeInteger(value: string): number {
   const n = Number(value);
-  if (!Number.isInteger(n) || n < 0) throw new InvalidArgumentError(`expected a whole number, got ${value}`);
+  if (!Number.isInteger(n) || n < 0) {
+    throw new InvalidArgumentError(`expected a whole number, got ${value}`);
+  }
   return n;
 }
 
 /** Fetch any missing stage font into the user cache, saying so, before a render or a replay. */
 export async function ensureFonts(out: Output): Promise<void> {
-  if (missingFaces().length === 0) return;
+  if (missingFaces().length === 0) {
+    return;
+  }
   out.note(`fetching the stage fonts into ${fontsDir()}`);
   await fetchFonts();
 }

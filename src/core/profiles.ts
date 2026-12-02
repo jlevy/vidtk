@@ -27,9 +27,22 @@ export interface Profile {
 /** Arguments that encode piped PNG frames into the lossless RGB master. */
 export function masterArgs(fps: number): string[] {
   return [
-    '-c:v', 'libx264rgb', '-preset', 'medium', '-crf', '0', '-g', String(fps * 10),
-    '-color_primaries', 'bt709', '-color_trc', 'iec61966-2-1', '-colorspace', 'rgb',
-    '-movflags', '+faststart',
+    '-c:v',
+    'libx264rgb',
+    '-preset',
+    'medium',
+    '-crf',
+    '0',
+    '-g',
+    String(fps * 10),
+    '-color_primaries',
+    'bt709',
+    '-color_trc',
+    'iec61966-2-1',
+    '-colorspace',
+    'rgb',
+    '-movflags',
+    '+faststart',
   ];
 }
 
@@ -52,7 +65,9 @@ const H264_LEVELS: [string, number, number][] = [
 export function h264Level(width: number, height: number, fps: number): string {
   const frame = Math.ceil(width / 16) * Math.ceil(height / 16);
   const found = H264_LEVELS.find(([, mbps, fs]) => frame <= fs && frame * fps <= mbps);
-  if (!found) throw new Error(`no H.264 level admits ${width}x${height} at ${fps} fps`);
+  if (!found) {
+    throw new Error(`no H.264 level admits ${width}x${height} at ${fps} fps`);
+  }
   return found[0];
 }
 
@@ -62,11 +77,35 @@ export const PROFILES: Record<ProfileName, Profile> = {
     extension: '.mp4',
     description: 'H.264 High 4:2:0, CRF 16, pinned level, no B-frames, BT.709; plays everywhere',
     deriveArgs: ({ width, height, fps }) => [
-      '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
-      '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-tune', 'animation',
-      '-profile:v', 'high', '-level:v', h264Level(width, height, fps), '-bf', '0', '-g', String(fps * 5),
-      '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
-      '-an', '-movflags', '+faststart',
+      '-vf',
+      'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
+      '-c:v',
+      'libx264',
+      '-preset',
+      'slow',
+      '-crf',
+      '16',
+      '-tune',
+      'animation',
+      '-profile:v',
+      'high',
+      '-level:v',
+      h264Level(width, height, fps),
+      '-bf',
+      '0',
+      '-g',
+      String(fps * 5),
+      '-colorspace',
+      'bt709',
+      '-color_primaries',
+      'bt709',
+      '-color_trc',
+      'bt709',
+      '-color_range',
+      'tv',
+      '-an',
+      '-movflags',
+      '+faststart',
     ],
   },
   master: {
@@ -83,7 +122,8 @@ export const PROFILES: Record<ProfileName, Profile> = {
       '-vf',
       `fps=25,scale=${Math.round(width / scale)}:-1:flags=lanczos,split[a][b];` +
         '[a]palettegen=max_colors=256:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle',
-      '-loop', '0',
+      '-loop',
+      '0',
     ],
   },
 };

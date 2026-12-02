@@ -3,11 +3,25 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import { provenance, receiptRelative, sourceName, sourceState } from '../src/core/provenance.js';
 
 const git = (dir: string, ...args: string[]) =>
-  spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
+  spawnSync(
+    'git',
+    [
+      '-C',
+      dir,
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@example.com',
+      '-c',
+      'commit.gpgsign=false',
+      ...args,
+    ],
+    { encoding: 'utf8' },
+  );
 
 describe('provenance', () => {
   it('names outputs relative to the receipt, with forward slashes', () => {
@@ -33,7 +47,10 @@ describe('provenance', () => {
     writeFileSync(join(repo, 'new.txt'), 'x');
     assert.equal(sourceState(repo)?.dirty, true);
 
-    const recorded = provenance(join(repo, 'out', 'take.receipt.json'), repo, { sources: [scenario], outputs: [] });
+    const recorded = provenance(join(repo, 'out', 'take.receipt.json'), repo, {
+      sources: [scenario],
+      outputs: [],
+    });
     assert.deepEqual(Object.keys(recorded.sha256), ['demos/take.yaml']);
     assert.ok(!JSON.stringify(recorded).includes(repo), 'no absolute path');
   });

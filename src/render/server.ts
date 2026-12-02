@@ -11,7 +11,8 @@ import { dirname, extname, join, normalize, sep } from 'node:path';
 import { STAGE_DIR } from '../core/paths.js';
 import { FACES, fontsDir, stylesheet } from './fonts.js';
 
-const resolvePackage = (name: string): string => dirname(createRequire(import.meta.url).resolve(`${name}/package.json`));
+const resolvePackage = (name: string): string =>
+  dirname(createRequire(import.meta.url).resolve(`${name}/package.json`));
 const XTERM_DIR = resolvePackage('@xterm/xterm');
 
 const TYPES: Record<string, string> = {
@@ -30,13 +31,19 @@ function within(root: string, relative: string): string | undefined {
 }
 
 function resolveRoute(pathname: string, castFile: string): string | undefined {
-  if (pathname === '/' || pathname === '/terminal.html') return join(STAGE_DIR, 'terminal.html');
-  if (pathname === '/recording.cast') return castFile;
+  if (pathname === '/' || pathname === '/terminal.html') {
+    return join(STAGE_DIR, 'terminal.html');
+  }
+  if (pathname === '/recording.cast') {
+    return castFile;
+  }
   if (pathname.startsWith('/fonts/')) {
     const name = pathname.slice('/fonts/'.length);
     return FACES.some((face) => face.file === name) ? join(fontsDir(), name) : undefined;
   }
-  if (pathname.startsWith('/xterm/')) return within(XTERM_DIR, pathname.slice('/xterm/'.length));
+  if (pathname.startsWith('/xterm/')) {
+    return within(XTERM_DIR, pathname.slice('/xterm/'.length));
+  }
   return undefined;
 }
 
@@ -60,7 +67,10 @@ export async function startStageServer(castFile: string, port = 0): Promise<Stag
     }
     readFile(file).then(
       (body) => {
-        response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
+        response.writeHead(200, {
+          'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
+          'cache-control': 'no-store',
+        });
         response.end(body);
       },
       () => response.writeHead(404).end(),
@@ -71,6 +81,11 @@ export async function startStageServer(castFile: string, port = 0): Promise<Stag
   const actualPort = typeof address === 'object' && address ? address.port : port;
   return {
     url: `http://127.0.0.1:${actualPort}`,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () =>
+      new Promise<void>((resolve) =>
+        server.close(() => {
+          resolve();
+        }),
+      ),
   };
 }
