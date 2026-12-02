@@ -47,7 +47,7 @@ describe('provenance', () => {
     writeFileSync(join(repo, 'new.txt'), 'x');
     assert.equal(sourceState(repo)?.dirty, true);
 
-    const recorded = provenance(join(repo, 'out', 'take.receipt.json'), repo, {
+    const recorded = provenance(join(repo, 'out', 'take.receipt.json'), sourceState(repo), {
       sources: [scenario],
       outputs: [],
     });

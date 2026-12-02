@@ -1,9 +1,10 @@
 /** `vidtk make`: fonts, record, capture, verify, and deliver in one step. */
 
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Command } from 'commander';
 import { EXIT_CHECK_FAILED } from '../../core/errors.js';
 import { PROFILES } from '../../core/profiles.js';
+import { sourceState } from '../../core/provenance.js';
 import { take } from '../../backends/terminal/take.js';
 import { loadScenario } from '../../scenario/terminal.js';
 import { capture, deliver, writeRenderReceipt } from '../../render/capture.js';
@@ -45,14 +46,16 @@ export function registerMake(program: Command): void {
       const name = stem(scenario);
       const cast = join(opts.out, `${name}.cast`);
       const master = join(opts.out, `${name}.master.mp4`);
-      const { terminal } = loadScenario(scenario); // Refuse a bad scenario before any work.
+      const loaded = loadScenario(scenario); // Refuse a bad scenario before any work.
+      // The tree as it was before anything ran: every receipt this make writes records it.
+      const source = sourceState(dirname(loaded.file));
       await ensureFonts(out);
       out.note(`taking ${scenario} (commands run for real)`);
-      const recorded = take(scenario, cast, { quiet: options.quiet || options.json });
+      const recorded = take(scenario, cast, { quiet: options.quiet || options.json, source });
       out.note(`capturing ${master}`);
       const captured = await capture(cast, master, {
         fps: opts.fps,
-        fontSize: terminal.font_size,
+        fontSize: loaded.terminal.font_size,
         scale: opts.scale,
         margin: opts.margin,
         ...(opts.chrome === undefined ? {} : { chromePath: opts.chrome }),
@@ -81,6 +84,7 @@ export function registerMake(program: Command): void {
           captured,
           await deliver(captured, video, profileName),
           true,
+          source,
         );
         deliveries.push(video);
       }

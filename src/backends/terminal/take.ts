@@ -17,6 +17,7 @@ import {
   provenance,
   receiptRelative,
   sourceName,
+  type SourceState,
   sourceState,
 } from '../../core/provenance.js';
 import { loadScenario } from '../../scenario/terminal.js';
@@ -47,12 +48,20 @@ export function receiptPath(castPath: string): string {
   return castPath.replace(/\.cast$/, '') + '.receipt.json';
 }
 
+/**
+ * Take `scenarioFile` into `castPath`. `source` is the scenario repository's state from
+ * before anything ran, when the caller sampled it (as `make` does, for its render
+ * receipts too); otherwise it is sampled here, before setup, since setup, the steps, and
+ * the cast itself may write into the tree.
+ */
 export function take(
   scenarioFile: string,
   castPath: string,
-  options: { quiet?: boolean } = {},
+  options: { quiet?: boolean; source?: SourceState | null } = {},
 ): TakeReceipt {
   const scenario = loadScenario(scenarioFile);
+  const source =
+    options.source === undefined ? sourceState(dirname(scenario.file)) : options.source;
   const asciinema = findProgram('asciinema');
   const version = programVersion(asciinema, ['--version']);
   if (!/\b3\.\d+/.test(version)) {
@@ -111,7 +120,7 @@ export function take(
     const receipt: TakeReceipt = {
       kind: 'vidtk.take',
       cast: receiptRelative(receiptFile, castPath),
-      scenario: sourceName(scenario.file, sourceState(dirname(scenario.file))),
+      scenario: sourceName(scenario.file, source),
       title: scenario.title,
       terminal: `${scenario.terminal.cols}x${scenario.terminal.rows}`,
       duration_seconds: events.at(-1)?.time ?? 0,
@@ -126,7 +135,7 @@ export function take(
         .sort(),
       steps: timings.map((step) => ({ ...step, cast_seconds: marks.get(step.label) ?? null })),
       tools: { asciinema: version, node: process.version },
-      provenance: provenance(receiptFile, dirname(scenario.file), {
+      provenance: provenance(receiptFile, source, {
         sources: [scenario.file],
         outputs: [castPath],
       }),

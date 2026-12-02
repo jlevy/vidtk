@@ -76,17 +76,18 @@ export function receiptRelative(receipt: string, target: string): string {
 }
 
 /**
- * Provenance for a receipt at `receipt`: the repository state of `sourceDir`, and the
+ * Provenance for a receipt at `receipt`: the repository state `source` holds, and the
  * digest of each source (named by `sourceName`) and each output (named receipt-relative).
+ * The caller samples `source` with `sourceState` before its command writes anything, so a
+ * receipt says whether the tree was dirty before the take, not that the take dirtied it.
  */
 export function provenance(
   receipt: string,
-  sourceDir: string | null,
+  source: SourceState | null,
   files: { sources: string[]; outputs: string[] },
 ): Provenance {
-  const state = sourceDir === null ? null : sourceState(sourceDir);
   const digests: [string, string][] = [
-    ...files.sources.map((file): [string, string] => [sourceName(file, state), sha256File(file)]),
+    ...files.sources.map((file): [string, string] => [sourceName(file, source), sha256File(file)]),
     ...files.outputs.map((file): [string, string] => [
       receiptRelative(receipt, file),
       sha256File(file),
@@ -94,7 +95,7 @@ export function provenance(
   ];
   return {
     vidtk: VERSION,
-    source: state === null ? null : { commit: state.commit, dirty: state.dirty },
+    source: source === null ? null : { commit: source.commit, dirty: source.dirty },
     sha256: Object.fromEntries(digests),
   };
 }

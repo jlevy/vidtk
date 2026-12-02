@@ -17,7 +17,13 @@ import { dirname } from 'node:path';
 import { CliError } from '../core/errors.js';
 import { missingFaces } from './fonts.js';
 import { publish, temporarySibling, writeJsonAtomic } from '../core/fsutil.js';
-import { type Provenance, provenance, receiptRelative } from '../core/provenance.js';
+import {
+  type Provenance,
+  provenance,
+  receiptRelative,
+  type SourceState,
+  sourceState,
+} from '../core/provenance.js';
 import { masterArgs, type ProfileName, profile as getProfile } from '../core/profiles.js';
 import { type ChromePage, findChrome, launchChrome } from './chrome.js';
 import { encodeFrames } from './encoder.js';
@@ -395,7 +401,11 @@ export async function deliver(
   return args;
 }
 
-/** Write the receipt beside a delivered video and return it. */
+/**
+ * Write the receipt beside a delivered video and return it. `source` is the repository
+ * state of the cast's directory from before the command wrote anything, as `sourceState`
+ * read it then.
+ */
 export function writeRenderReceipt(
   castPath: string | null,
   videoPath: string,
@@ -403,6 +413,7 @@ export function writeRenderReceipt(
   captured: Capture,
   encoderArgs: string[],
   masterKept: boolean,
+  source: SourceState | null,
 ): RenderReceipt {
   const ffmpeg = findProgram('ffmpeg');
   const { master, ...captureFields } = captured;
@@ -421,7 +432,7 @@ export function writeRenderReceipt(
       ffmpeg: programVersion(ffmpeg, ['-version']),
       node: process.version,
     },
-    provenance: provenance(receiptFile, castPath === null ? null : dirname(castPath), {
+    provenance: provenance(receiptFile, source, {
       sources: [],
       outputs: [castPath, keptMaster, videoPath].filter((file): file is string => file !== null),
     }),
@@ -439,6 +450,7 @@ export async function render(
   const chosen = getProfile(options.profile ?? 'web');
   const keepMaster = chosen.name === 'master' ? videoPath : options.masterPath;
   const masterPath = keepMaster ?? temporarySibling(`${videoPath}.master.mp4`);
+  const source = sourceState(dirname(castPath));
   try {
     const captured = await capture(castPath, masterPath, options);
     const args =
@@ -452,6 +464,7 @@ export async function render(
       captured,
       args,
       keepMaster !== undefined,
+      source,
     );
   } finally {
     if (!keepMaster) {

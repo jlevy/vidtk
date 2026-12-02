@@ -1,6 +1,8 @@
 /** `vidtk deliver`: derive another delivery from a kept master, without capturing again. */
 
+import { dirname } from 'node:path';
 import { type Command, Option } from 'commander';
+import { sourceState } from '../../core/provenance.js';
 import { deliver, masterInfo, writeRenderReceipt } from '../../render/capture.js';
 import { context, positive } from '../lib/context.js';
 
@@ -23,6 +25,7 @@ export function registerDeliver(program: Command): void {
       ) => {
         const { out } = context(command);
         const info = masterInfo(master, opts.scale);
+        const source = opts.cast === undefined ? null : sourceState(dirname(opts.cast));
         const args = await deliver(info, opts.output, opts.profile);
         const receipt = writeRenderReceipt(
           opts.cast ?? null,
@@ -31,6 +34,7 @@ export function registerDeliver(program: Command): void {
           info,
           args,
           true,
+          source,
         );
         out.result(
           receipt,
