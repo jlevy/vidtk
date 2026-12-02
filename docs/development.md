@@ -39,6 +39,7 @@ tools and a packed package:
   (`tests/fixtures/same-frames-gui/take/`) with gui-demo's stage and composition, kept
   unchanged with their digests in `tests/fixtures/same-frames-gui/gui-demo/`, and with
   vidtk's, through the same capture loop in the same Chrome, and compares the frames.
+  CI runs it on macOS only, where two draws of one take repeat; the workflow says why.
   Remake the take with the command in `tests/fixtures/same-frames-gui/take.yaml`.
 
 `scripts/measure-deliveries.sh <master> <dir>` derives each delivery variant the

@@ -144,7 +144,13 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: scripts/ci/same-frames.sh "$RUNNER_TEMP/same-frames"
+      # On macOS only: on GitHub's ubuntu runners Chrome draws the same GUI take differently
+      # from one draw to the next (vidtk's stage against itself: up to 15 pixels a frame at
+      # the window's corners, by 2, and once 4 pixels by 12, on 2026-12-02), so a
+      # comparison of two stages there measures Chrome, not the stages. On macOS two draws
+      # differ in at most one pixel, by 1.
       - name: GUI same frames as gui-demo's stage
+        if: runner.os == 'macOS'
         run: scripts/ci/same-frames-gui.sh "$RUNNER_TEMP/same-frames-gui"
       - name: Keep both renders for a failed comparison
         if: failure()

@@ -22,7 +22,7 @@
     "min_seconds": 1.5
   },
   "camera": {
-    "name": "screencast-png",
+    "name": "screencast-jpeg-q90",
     "real_time": true,
     "frames": 18,
     "width": 800,
@@ -31,35 +31,17 @@
   "frames": {
     "captured": 18,
     "kept": 18,
-    "bytes_before": 696209,
-    "bytes_after": 696209
+    "bytes_before": 506997,
+    "bytes_after": 506997
   },
   "clock": {
-    "epoch_ms": 1796247611748.1216,
-    "page_ahead_ms": 0.103,
-    "round_trip_ms": 0.274,
-    "wall_ahead_ms": -0.1
+    "epoch_ms": 1796242850916.4294,
+    "page_ahead_ms": 0.006,
+    "round_trip_ms": 0.263,
+    "wall_ahead_ms": 0
   },
-  "duration_seconds": 6.583,
+  "duration_seconds": 6.599,
   "settings": {
-    "channel": {
-      "value": null,
-      "source": "default"
-    },
-    "deliveries": {
-      "value": [
-        "web"
-      ],
-      "source": "default"
-    },
-    "limits.max_seconds": {
-      "value": null,
-      "source": "default"
-    },
-    "limits.aspect": {
-      "value": null,
-      "source": "default"
-    },
     "terminal.cols": {
       "value": 100,
       "source": "default"
@@ -181,8 +163,8 @@
       "source": "default"
     },
     "video.camera.format": {
-      "value": "png",
-      "source": "file"
+      "value": "jpeg",
+      "source": "default"
     },
     "video.camera.quality": {
       "value": 90,
@@ -312,26 +294,6 @@
       "value": 5242880,
       "source": "default"
     },
-    "video.webm.fps": {
-      "value": null,
-      "source": "default"
-    },
-    "video.webm.scale": {
-      "value": null,
-      "source": "default"
-    },
-    "video.webm.crf": {
-      "value": 35,
-      "source": "default"
-    },
-    "video.webm.preset": {
-      "value": 6,
-      "source": "default"
-    },
-    "video.webm.max_bytes": {
-      "value": null,
-      "source": "default"
-    },
     "video.still.at": {
       "value": null,
       "source": "default"
@@ -376,58 +338,12 @@
       "value": 0.25,
       "source": "default"
     },
-    "audit.ignore": {
-      "value": [
-        "^data:"
-      ],
-      "source": "default"
-    },
     "verify.cursor_slack": {
       "value": 0.5,
       "source": "default"
     },
     "verify.busy_seconds": {
       "value": 0,
-      "source": "default"
-    },
-    "publish.name": {
-      "value": null,
-      "source": "default"
-    },
-    "publish.set_id_length": {
-      "value": 12,
-      "source": "default"
-    },
-    "publish.readme": {
-      "value": "README.md",
-      "source": "default"
-    },
-    "publish.declaration": {
-      "value": "docs/demos/{name}.json",
-      "source": "default"
-    },
-    "publish.marker": {
-      "value": "vidtk:{name}",
-      "source": "default"
-    },
-    "publish.width": {
-      "value": null,
-      "source": "default"
-    },
-    "publish.alt": {
-      "value": null,
-      "source": "default"
-    },
-    "publish.fallback": {
-      "value": "auto",
-      "source": "default"
-    },
-    "publish.link_text": {
-      "value": "Watch the demo as an MP4 video",
-      "source": "default"
-    },
-    "publish.timeout": {
-      "value": 120,
       "source": "default"
     }
   },
@@ -447,9 +363,9 @@
     "platform": "darwin arm64",
     "cpus": 10,
     "loadavg": [
-      9.31,
-      19.62,
-      36.87
+      11.42,
+      15.7,
+      20.89
     ]
   },
   "steps": [
@@ -462,7 +378,7 @@
       "first_change_ms": null,
       "ready_ms": null,
       "still_ms": null,
-      "frames": 18
+      "frames": 19
     },
     {
       "step": 1,
@@ -470,9 +386,9 @@
       "argument": "nav(Notes)",
       "wait": "page(Notes)",
       "ok": true,
-      "first_change_ms": 14.8,
-      "ready_ms": 33.6,
-      "still_ms": 97.7,
+      "first_change_ms": 14,
+      "ready_ms": 32.8,
+      "still_ms": 97,
       "frames": 6
     },
     {
@@ -488,10 +404,10 @@
       "argument": "search",
       "wait": "settled",
       "ok": true,
-      "first_change_ms": 31.7,
-      "ready_ms": 48.1,
-      "still_ms": 98.7,
-      "frames": 6
+      "first_change_ms": 28,
+      "ready_ms": 45.4,
+      "still_ms": 95.4,
+      "frames": 5
     },
     {
       "step": 4,
@@ -499,10 +415,10 @@
       "argument": "ab",
       "wait": "settled",
       "ok": true,
-      "first_change_ms": 7,
-      "ready_ms": 23.4,
-      "still_ms": 73.4,
-      "frames": 5
+      "first_change_ms": 2.1,
+      "ready_ms": 19,
+      "still_ms": 69.6,
+      "frames": 4
     },
     {
       "step": 5,
@@ -510,22 +426,22 @@
       "argument": "Escape",
       "wait": "settled",
       "ok": true,
-      "first_change_ms": 5,
-      "ready_ms": 21.4,
-      "still_ms": 71.6,
+      "first_change_ms": 12.1,
+      "ready_ms": 28,
+      "still_ms": 78.5,
       "frames": 5
     }
   ],
   "provenance": {
     "vidtk": "0.1.0",
     "source": {
-      "commit": "d483cd981bd19d1ab88583ed5974c62cad4b0bec",
+      "commit": "2f9e24a7c5d50443aef342f0c94e053bf1205388",
       "dirty": true
     },
     "sha256": {
-      "tests/fixtures/same-frames-gui/take.yaml": "3ade10c9e35a30b2bd0b03e76d156127e11991ed200fd6942dcba0a771e60554",
+      "tests/fixtures/same-frames-gui/take.yaml": "ab4fbc1f98f574f3f593f3cd00cb1d9878040a0bdd5bacc36f2975d299592185",
       "examples/chrome/targets.yaml": "8b6577526fe951e347c1da8af40448b3a8e8501f71be31c25d5cdd5a97e17555",
-      "track.jsonl": "00a976c00207cf932dd8437db23715d51ce620987a1242ccf59fe688490de840"
+      "track.jsonl": "1717e700b496a818adf7d24e92e66aa69d4c9c2c8f6052bc3d174136e69e85bf"
     }
   }
 }
