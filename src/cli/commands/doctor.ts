@@ -26,9 +26,10 @@ const GH_PROBE_MS = 10_000;
 const GH_ATTACH_VERSION = [2, 99] as const;
 
 /**
- * gh is optional: vidtk never runs it, but `vidtk guide github` and `prepare`'s next
- * steps use it. Read-only and time-bounded; a missing or signed-out gh is reported, never
- * a failure.
+ * gh is optional: no publishing command runs it, but `vidtk guide github` and
+ * `prepare`'s next steps name it. This row runs only `gh --version` and `gh auth status`,
+ * read-only and time-bounded (tests/no-host-cli.test.ts holds it to those); a missing or
+ * signed-out gh is reported, never a failure.
  */
 function ghCheck(): Check {
   const gh = whichProgram('gh');
