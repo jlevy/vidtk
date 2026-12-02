@@ -10,7 +10,8 @@
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CliError } from '../core/errors.js';
+import { CliError, EXIT_USAGE } from '../core/errors.js';
+import { isNotFound } from '../core/fsutil.js';
 import { demoName, EXTENSIONS, manifestName, parseSetFile, setMembers } from './manifest.js';
 import { visibleText } from './readme.js';
 
@@ -61,15 +62,27 @@ export function setsInDirectory(dir: string): SetRef[] {
   let entries: string[];
   try {
     entries = readdirSync(dir).filter((name) => name.endsWith('.json'));
-  } catch {
-    throw new CliError(`cannot read the set directory ${dir}`);
+  } catch (error) {
+    if (!isNotFound(error)) {
+      throw error;
+    }
+    throw new CliError(
+      `${dir} does not exist: name the directory prepare wrote sets to`,
+      EXIT_USAGE,
+      {
+        cause: error,
+      },
+    );
   }
   const names: [string, string, string][] = [];
   for (const entry of entries.sort()) {
     let parsed;
     try {
       parsed = parseSetFile(readFileSync(join(dir, entry), 'utf8'), entry);
-    } catch {
+    } catch (error) {
+      if (!(error instanceof CliError)) {
+        throw error;
+      }
       continue; // a receipt or another JSON file, not a set
     }
     const demo = demoName(parsed.manifest);

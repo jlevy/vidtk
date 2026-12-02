@@ -179,12 +179,13 @@ const issueList = (error: z.ZodError): string[] =>
  * error exits 1, a failed check.
  */
 export function parseSetFile(text: string, where: string): SetFile {
-  const refuse = (problems: string[]): never => {
+  const refuse = (problems: string[], cause?: unknown): never => {
     throw new CliError(
       `${where} is not a vidtk set manifest or declaration:\n${problems
         .map((p) => `- ${p}`)
         .join('\n')}\nPrepare the set again (vidtk prepare), or write it with vidtk embed --write.`,
       EXIT_CHECK_FAILED,
+      cause === undefined ? undefined : { cause },
     );
   };
   if (/^(<{7}|={7}|>{7})( |$)/m.test(text)) {
@@ -194,7 +195,7 @@ export function parseSetFile(text: string, where: string): SetFile {
   try {
     value = JSON.parse(text);
   } catch (error) {
-    return refuse([`it is not valid JSON: ${(error as Error).message}`]);
+    return refuse([`it is not valid JSON: ${(error as Error).message}`], error);
   }
   const isDeclaration =
     value !== null && typeof value === 'object' && ('base_url' in value || 'release' in value);

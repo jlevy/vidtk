@@ -2,7 +2,8 @@
 
 import { readFileSync } from 'node:fs';
 import type { Command } from 'commander';
-import { CliError } from '../../core/errors.js';
+import { CliError, EXIT_USAGE } from '../../core/errors.js';
+import { isNotFound } from '../../core/fsutil.js';
 import { resolveSettings } from '../../core/settings.js';
 import { type EmbedResult, embedSet } from '../../publish/embed.js';
 import { repositoryRoot } from '../../publish/git.js';
@@ -71,8 +72,15 @@ export function registerEmbed(program: Command): void {
       let text: string;
       try {
         text = readFileSync(manifestFile, 'utf8');
-      } catch {
-        throw new CliError(`cannot read ${manifestFile}`);
+      } catch (error) {
+        if (!isNotFound(error)) {
+          throw error;
+        }
+        throw new CliError(
+          `${manifestFile} does not exist: name the manifest prepare wrote (out/sets/<demo>-<set id>.json)`,
+          EXIT_USAGE,
+          { cause: error },
+        );
       }
       const result = embedSet({
         root: opts.write ? repositoryRoot(process.cwd()) : process.cwd(),

@@ -7,7 +7,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { z } from 'zod';
-import { CliError } from '../core/errors.js';
+import { CliError, EXIT_USAGE } from '../core/errors.js';
+import { isNotFound } from '../core/fsutil.js';
 import type { PublishFallback } from '../core/settings.js';
 import { formatBytes } from '../verify/budget.js';
 import { EXTENSIONS, ROLE_NAMES, type Role } from './manifest.js';
@@ -50,10 +51,15 @@ export function describeFile(role: Role, path: string, name: string, shown: stri
   let bytes: Buffer;
   try {
     bytes = readFileSync(path);
-  } catch {
+  } catch (error) {
+    if (!isNotFound(error)) {
+      throw error;
+    }
     throw new CliError(
       `${shown} (${ROLE_NAMES[role]}) does not exist: make it with ` +
         '`vidtk make <scenario> --gif --webp --still`',
+      EXIT_USAGE,
+      { cause: error },
     );
   }
   if (!SIGNATURES[role](bytes.subarray(0, 12))) {
@@ -64,10 +70,17 @@ export function describeFile(role: Role, path: string, name: string, shown: stri
   let receipt: z.infer<typeof Receipt>;
   try {
     receipt = Receipt.parse(JSON.parse(readFileSync(receiptPath, 'utf8')));
-  } catch {
+  } catch (error) {
+    if (!isNotFound(error) && !(error instanceof SyntaxError) && !(error instanceof z.ZodError)) {
+      throw error;
+    }
+    const problem = isNotFound(error)
+      ? `has no vidtk receipt (${shown}.json)`
+      : `has a receipt vidtk did not write (${shown}.json)`;
     throw new CliError(
-      `${shown} has no vidtk receipt (${shown}.json): publish takes only what vidtk delivered, ` +
-        'so make it with `vidtk make`',
+      `${shown} ${problem}: prepare takes only what vidtk delivered, so make it with \`vidtk make\``,
+      EXIT_USAGE,
+      { cause: error },
     );
   }
   const recorded = receipt.provenance.sha256[receipt.video];

@@ -2,7 +2,8 @@
 
 import { readFileSync, statSync } from 'node:fs';
 import type { Command } from 'commander';
-import { CliError } from '../../core/errors.js';
+import { CliError, EXIT_USAGE } from '../../core/errors.js';
+import { isNotFound } from '../../core/fsutil.js';
 import { resolveSettings } from '../../core/settings.js';
 import {
   referencedSets,
@@ -26,8 +27,13 @@ interface ReferencedOptions extends SettingsFlags {
 function readInput(path: string): string {
   try {
     return readFileSync(path === '-' ? 0 : path, 'utf8');
-  } catch {
-    throw new CliError(`cannot read ${path === '-' ? 'standard input' : path}`);
+  } catch (error) {
+    if (!isNotFound(error)) {
+      throw error;
+    }
+    throw new CliError(`${path} does not exist: name a file, or - for standard input`, EXIT_USAGE, {
+      cause: error,
+    });
   }
 }
 

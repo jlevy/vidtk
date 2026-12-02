@@ -19,6 +19,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { posix, resolve } from 'node:path';
 import { CliError } from '../core/errors.js';
+import { isNotFound } from '../core/fsutil.js';
 import type { PublishSettings } from '../core/settings.js';
 import type { Download } from './download.js';
 import { trackedFiles } from './git.js';
@@ -84,8 +85,11 @@ export function findDeclarations(root: string, template: string): string[] {
 function readText(root: string, path: string): string | null {
   try {
     return readFileSync(resolve(root, path), 'utf8');
-  } catch {
-    return null;
+  } catch (error) {
+    if (isNotFound(error)) {
+      return null;
+    }
+    throw error;
   }
 }
 
@@ -95,7 +99,7 @@ function readSets(root: string, paths: string[], problems: string[]): [string, S
   for (const path of paths) {
     const text = readText(root, path);
     if (text === null) {
-      problems.push(`cannot read ${path}`);
+      problems.push(`${path} does not exist: name a manifest prepare wrote, or a declaration`);
       continue;
     }
     try {

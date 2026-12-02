@@ -200,14 +200,17 @@ describe('check, embed, and referenced', () => {
     assert.ok(!prune.stdout.includes(referenced.stdout.trim()));
     const none = await vidtk('referenced', 'README.md', '--unreferenced', 'missing.txt');
     assert.equal(none.code, 2);
-    assert.match(none.stderr, /cannot read missing\.txt/);
+    assert.match(none.stderr, /missing\.txt does not exist: name a file, or - for standard input/);
   });
 
   it('refuses what it cannot use, with a usage error', async () => {
     const { manifest } = await prepare();
     const cases: [string[], RegExp][] = [
       [['embed', 'not-a-url', '--manifest', manifest], /<base-url> is an absolute http/],
-      [['embed', base(), '--manifest', 'nope.json'], /cannot read nope\.json/],
+      [
+        ['embed', base(), '--manifest', 'nope.json'],
+        /nope\.json does not exist: name the manifest/,
+      ],
       [['check', 'ftp://x/'], /<base-url> is an absolute http/],
       [['referenced', '-', '--unreferenced', '-'], /only one input can be standard input/],
       [['embed', base(), '--manifest', manifest, '--write'], /alt text/],

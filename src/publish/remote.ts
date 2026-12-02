@@ -10,7 +10,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import type { Download } from './download.js';
+import { type Download, DownloadError } from './download.js';
 import {
   type Manifest,
   manifestName,
@@ -121,7 +121,10 @@ export async function checkRemote(
         }
       }
     } catch (error) {
-      report.problem = `cannot read ${url}: ${(error as Error).message}`;
+      if (!(error instanceof DownloadError)) {
+        throw error;
+      }
+      report.problem = `cannot read ${url}: ${error.message}`;
     }
     members.push(report);
   }

@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'vitest';
@@ -16,7 +18,14 @@ import { DEFAULTS, type PublishSettings } from '../src/core/settings.js';
 import { guideTopics, renderGuide } from '../src/core/guide.js';
 import { PACKAGE_ROOT } from '../src/core/paths.js';
 import { checkSets } from '../src/publish/check.js';
-import type { Download, Downloaded } from '../src/publish/download.js';
+import { CliError } from '../src/core/errors.js';
+import {
+  type Download,
+  type Downloaded,
+  download,
+  DownloadError,
+} from '../src/publish/download.js';
+import { describeFile } from '../src/publish/files.js';
 import { embedSet } from '../src/publish/embed.js';
 import { type Manifest, manifestText, parseSetFile, setMembers } from '../src/publish/manifest.js';
 import { githubLocation, type PrepareRequest, prepareSet } from '../src/publish/prepare.js';
@@ -161,6 +170,37 @@ describe('prepare', () => {
     assert.throws(() => prepareSet(request()), /receipt|WebP/);
   });
 
+  it('keeps the cause of each refusal, and passes on what it cannot explain', () => {
+    deliver();
+    const out = join(root, 'out');
+    const refusal = (path: string): CliError => {
+      try {
+        describeFile('gif', path, 'demo.gif', 'out/demo.gif');
+      } catch (error) {
+        assert.ok(error instanceof CliError, String(error));
+        return error;
+      }
+      assert.fail(`${path} was not refused`);
+    };
+    const missing = refusal(join(out, 'nope.gif'));
+    assert.match(missing.message, /does not exist: make it with/);
+    assert.equal((missing.cause as NodeJS.ErrnoException).code, 'ENOENT');
+    rmSync(join(out, 'demo.gif.json'));
+    const unreceipted = refusal(join(out, 'demo.gif'));
+    assert.match(unreceipted.message, /has no vidtk receipt/);
+    assert.equal((unreceipted.cause as NodeJS.ErrnoException).code, 'ENOENT');
+    writeFileSync(join(out, 'demo.gif.json'), '{');
+    const garbled = refusal(join(out, 'demo.gif'));
+    assert.match(garbled.message, /has a receipt vidtk did not write/);
+    assert.ok(garbled.cause instanceof SyntaxError);
+    // A directory where the file should be is not a file vidtk can explain: it propagates.
+    mkdirSync(join(out, 'dir.gif'));
+    assert.throws(
+      () => describeFile('gif', join(out, 'dir.gif'), 'demo.gif', 'out/dir.gif'),
+      (error: NodeJS.ErrnoException) => !(error instanceof CliError) && error.code === 'EISDIR',
+    );
+  });
+
   it('prints gh steps for a GitHub release and leaves other hosts’ to the caller', () => {
     deliver();
     const github = githubLocation('https://github.com/o/r/releases/tag/demos');
@@ -243,7 +283,7 @@ describe('checkRemote', () => {
   it('reports a host that does not answer, or answers something else', async () => {
     deliver();
     const manifest = prepared();
-    const failing: Download = () => Promise.reject(new Error('connection refused'));
+    const failing: Download = () => Promise.reject(new DownloadError('connection refused'));
     const down = await checkRemote('demo', manifest, BASE, { download: failing, timeoutMs: 1000 });
     assert.equal(down.verdict, 'mismatch');
     assert.match(down.problems[0]!, /cannot read .*: connection refused/);
@@ -254,6 +294,41 @@ describe('checkRemote', () => {
       timeoutMs: 1000,
     });
     assert.match(refused.problems[0]!, /answered HTTP 403/);
+    // Anything but a host that cannot be read is a fault, and is not turned into a verdict.
+    const broken: Download = () => Promise.reject(new RangeError('a bug'));
+    await assert.rejects(
+      checkRemote('demo', manifest, BASE, { download: broken, timeoutMs: 1000 }),
+      RangeError,
+    );
+  });
+
+  it('says why a host could not be read, keeping the cause', async () => {
+    const closed = createServer();
+    await new Promise<void>((done) => closed.listen(0, '127.0.0.1', done));
+    const { port } = closed.address() as AddressInfo;
+    await new Promise((done) => closed.close(done));
+    const refused = await download(`http://127.0.0.1:${port}/x`, 10, 5000).catch(
+      (error: unknown) => error,
+    );
+    assert.ok(refused instanceof DownloadError, String(refused));
+    assert.match(refused.message, /ECONNREFUSED/);
+    assert.ok(refused.cause instanceof TypeError);
+
+    const silent = createServer(() => {
+      // never answers
+    });
+    await new Promise<void>((done) => silent.listen(0, '127.0.0.1', done));
+    try {
+      const { port: quiet } = silent.address() as AddressInfo;
+      const late = await download(`http://127.0.0.1:${quiet}/x`, 10, 200).catch(
+        (error: unknown) => error,
+      );
+      assert.ok(late instanceof DownloadError, String(late));
+      assert.equal(late.message, 'no answer within 0.2 s');
+    } finally {
+      silent.closeAllConnections();
+      await new Promise((done) => silent.close(done));
+    }
   });
 });
 
@@ -333,7 +408,9 @@ describe('embed and the committed check', () => {
     const named = await checkSets({ ...base, sets: ['docs/demos/demo.json'] }, deps);
     assert.match(named.problems.join('\n'), /is a manifest with no base URL/);
     const missing = await checkSets({ ...base, sets: ['nope.json'] }, deps);
-    assert.deepEqual(missing.problems, ['cannot read nope.json']);
+    assert.deepEqual(missing.problems, [
+      'nope.json does not exist: name a manifest prepare wrote, or a declaration',
+    ]);
     const none = await checkSets(
       { ...base, settings: settings({ declaration: 'docs/demos/fixed.json' }) },
       deps,

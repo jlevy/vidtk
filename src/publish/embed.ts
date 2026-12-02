@@ -7,8 +7,8 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CliError } from '../core/errors.js';
-import { writeFileAtomic } from '../core/fsutil.js';
+import { CliError, EXIT_USAGE } from '../core/errors.js';
+import { isNotFound, writeFileAtomic } from '../core/fsutil.js';
 import type { PublishSettings } from '../core/settings.js';
 import {
   declarationPath,
@@ -50,7 +50,10 @@ export interface EmbedResult {
 function heldRelease(text: string, path: string): string | null {
   try {
     return parseSetFile(text, path).release;
-  } catch {
+  } catch (error) {
+    if (!(error instanceof CliError)) {
+      throw error;
+    }
     return null; // a broken declaration is replaced whole
   }
 }
@@ -88,8 +91,15 @@ export function embedSet(request: EmbedRequest): EmbedResult {
   let readme: string;
   try {
     readme = readFileSync(readmeFile, 'utf8');
-  } catch {
-    throw new CliError(`cannot read ${s.readme} (publish.readme), the README the demo goes in`);
+  } catch (error) {
+    if (!isNotFound(error)) {
+      throw error;
+    }
+    throw new CliError(
+      `${s.readme} does not exist: set publish.readme to the README the demo goes in`,
+      EXIT_USAGE,
+      { cause: error },
+    );
   }
   const replaced = replaceBlock(readme, marker, embed, s.readme);
   if (replaced.status === 'no-markers') {

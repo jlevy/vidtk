@@ -1,7 +1,7 @@
 /** The repository a demo is published from: its root, and the files Git tracks in it. */
 
 import { spawnSync } from 'node:child_process';
-import { CliError } from '../core/errors.js';
+import { CliError, EXIT_USAGE } from '../core/errors.js';
 import { gitEnvironment } from '../core/tools.js';
 
 /** Git in `dir`, with `gitEnvironment()`. */
@@ -11,6 +11,11 @@ function git(dir: string, args: string[]): { status: number | null; stdout: stri
     env: gitEnvironment(),
     maxBuffer: 64 * 1024 * 1024,
   });
+  if (result.error !== undefined) {
+    throw new CliError(`cannot run git: ${result.error.message}: install Git`, EXIT_USAGE, {
+      cause: result.error,
+    });
+  }
   return { status: result.status, stdout: result.stdout };
 }
 
