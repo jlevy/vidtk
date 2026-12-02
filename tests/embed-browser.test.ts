@@ -148,7 +148,10 @@ describe.skipIf(!enabled)('the embed in real browsers (VIDTK_E2E=1)', () => {
   });
 
   describe.skipIf(process.platform !== 'darwin')('WebKit', () => {
-    it('decodes and animates the octet-stream WebP and GIF, and the picture shows the WebP', async () => {
+    // WKWebView takes prefers-reduced-motion from the system's setting, which the test
+    // cannot change: the macos-latest runner had it on (2026-12-02, run 46959031428). So
+    // the picture is checked for the branch the system chose; Chrome checks both.
+    it('decodes and animates the octet-stream WebP and GIF, and the picture follows the system', async () => {
       const dir = mkdtempSync(join(tmpdir(), 'vidtk-webkit-'));
       try {
         const script = join(dir, 'report.js');
@@ -167,14 +170,21 @@ describe.skipIf(!enabled)('the embed in real browsers (VIDTK_E2E=1)', () => {
           report: output.report,
           colors: new Map(Object.entries(output.samples).map(([id, rgbs]) => [id, distinct(rgbs)])),
         };
-        assert.equal(seen.report.reducedMotion, false);
         const picture = image(seen, 'picture');
-        assert.ok(
-          picture.currentSrc.endsWith(`/releases/download/v1.0.0/${names.webp}`),
-          picture.currentSrc,
-        );
-        assert.equal(picture.naturalWidth, 64);
-        assert.deepEqual(picture.colors, ['blue', 'red'], 'the WebP did not animate');
+        if (seen.report.reducedMotion) {
+          assert.ok(
+            picture.currentSrc.endsWith(`/releases/download/v1.0.0/${names.still}`),
+            picture.currentSrc,
+          );
+          assert.deepEqual(picture.colors, ['lime']);
+        } else {
+          assert.ok(
+            picture.currentSrc.endsWith(`/releases/download/v1.0.0/${names.webp}`),
+            picture.currentSrc,
+          );
+          assert.equal(picture.naturalWidth, 64);
+          assert.deepEqual(picture.colors, ['blue', 'red'], 'the WebP did not animate');
+        }
         assertBareImagesAnimate(seen);
       } finally {
         rmSync(dir, { recursive: true, force: true });

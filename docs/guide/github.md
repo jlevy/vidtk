@@ -176,8 +176,10 @@ Each fact, what showed it, and when:
   octet-stream attachments behind a 302; both the WebP and the GIF animate.
   `tests/embed-browser.test.ts` in headless Chrome, sampling the screen, 2026-12-02.
 - **WebKit decodes and animates the octet-stream WebP and GIF, and the `<picture>`
-  shows the WebP.** The same test through `scripts/webkit-report.swift` on macOS,
-  2026-12-02.
+  shows the WebP.** The same test through `scripts/webkit-report.swift` on a Mac with
+  reduced motion off, 2026-12-02. WebKit takes the setting from the system, so where the
+  system asks for reduced motion, as GitHub’s macos-latest runner did, the test checks
+  that the `<picture>` shows the still instead.
 - **`gh release view --json` has an `isImmutable` field**, in `gh release view --help`
   of gh 2.98.0; cli/cli v2.76.0 (2025-07-17) added it to `release view`.
   2026-12-02.
