@@ -12,7 +12,11 @@
  * Every time is in milliseconds since the Unix epoch, `performance.timeOrigin +
  * performance.now()`, so a driver in another process can put its own events and a camera's
  * frames on the same clock. An input event's time is its `timeStamp`, when the browser
- * made the event, not when a handler ran.
+ * made the event, not when a handler ran, unless that is later than the handler's own time:
+ * under virtual time (the stepping camera) `timeStamp` stays on the machine's clock while
+ * `performance.now()` is virtual, and the inputs of a 16 s take came out 15 to 49 s after
+ * they were handled. No event is made after it is handled, so the earlier of the two is
+ * when it happened on either clock.
  *
  * Each frame is read once, after that frame's style and layout and before it paints: the
  * frame's `requestAnimationFrame` callback creates a ResizeObserver on the document
@@ -228,10 +232,11 @@ export function installPageHelper(config: HelperConfig): void {
     window.addEventListener(
       type,
       (event) => {
+        const seen = epoch();
         const entry: SeenInput = {
           type,
-          t: toEpoch(event.timeStamp),
-          seen: epoch(),
+          t: Math.min(toEpoch(event.timeStamp), seen),
+          seen,
           trusted: event.isTrusted,
         };
         if (event instanceof MouseEvent) {
