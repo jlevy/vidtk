@@ -17,7 +17,6 @@ export const chromeBackend: GuiBackend<ChromeSession> = {
       window,
       ...(executable === undefined ? {} : { executable }),
       args: camera?.chromeArgs ?? [],
-      emulateScale: camera?.emulateScale === true,
     });
   },
   camera(spec): Camera<ChromeSession> | null {

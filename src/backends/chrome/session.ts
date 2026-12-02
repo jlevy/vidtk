@@ -25,14 +25,6 @@ export interface ChromeOpenOptions {
   executable?: string;
   /** Flags after the capture flags, such as a camera's. */
   args?: readonly string[];
-  /**
-   * Leave Chrome's own device scale at 1 and only emulate the window's. The screencast needs
-   * Chrome's own scale: with scale 2 only emulated, gui-demo's screenshots were 2400x1640
-   * and its screencast frames 1200x820. The stepping camera needs it emulated: with
-   * Chrome's own scale at 2 under paused virtual time, animation frames stopped and the
-   * second screenshot never came back.
-   */
-  emulateScale?: boolean;
 }
 
 /** The Chrome to launch, or a `CliError` that says how to name one. */
@@ -70,8 +62,10 @@ export async function openChromeSession(options: ChromeOpenOptions): Promise<Chr
   const { window } = options;
   const page = await launchChrome(chromeExecutable(options.executable), [
     `--window-size=${window.width},${window.height}`,
-    // A later copy of a flag wins, so this comes after the capture flags.
-    ...(options.emulateScale === true ? [] : [`--force-device-scale-factor=${window.scale}`]),
+    // Chrome's own scale, not only an emulated one: with scale 2 only emulated, gui-demo's
+    // screenshots were 2400x1640 and its screencast frames 1200x820. A later copy of a flag
+    // wins, so this comes after the capture flags.
+    `--force-device-scale-factor=${window.scale}`,
     ...(options.args ?? []),
   ]);
   try {

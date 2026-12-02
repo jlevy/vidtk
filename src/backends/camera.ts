@@ -119,8 +119,6 @@ export interface Camera<S extends Session = Session> {
   readonly realTime: boolean;
   /** Flags Chrome must start with for this camera (Chrome cameras only). */
   readonly chromeArgs?: readonly string[];
-  /** Emulate the window's scale rather than set Chrome's own (the stepping camera). */
-  readonly emulateScale?: boolean;
   start(session: S, framesDir: string, driver: ClockOwner): Promise<void>;
   stop(): Promise<Capture>;
 }
@@ -140,7 +138,7 @@ export interface OpenOptions<S extends Session> {
 }
 
 /**
- * A GUI backend: what the shared take needs to film on it. `src/backends/index.ts`
+ * A GUI backend: what the shared take needs to film on it. `src/backends/registry.ts`
  * registers one for each `video.backend` value other than `terminal`.
  */
 export interface GuiBackend<S extends Session = Session> {
