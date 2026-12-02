@@ -30,9 +30,12 @@ export const SEND_BOUND_MS = 15_000;
 
 /**
  * The bound on one start, from the spawn to an open socket. gui-demo's session measured
- * warm starts at 0.5 to 3.1 s and cold first starts on CI runners up to about 29 s.
+ * warm starts at 0.5 to 3.1 s and cold first starts on CI runners up to about 29 s, and a
+ * cold first start on a GitHub ubuntu-26.04 runner (image 20261122.9.1, run 46946257523)
+ * took past 30 s: Chrome wrote its first stderr line about 20 s after the spawn and no
+ * port by 30 s. Twice that, so a cold runner is slow rather than a failure; a hang still fails.
  */
-export const START_BOUND_MS = 30_000;
+export const START_BOUND_MS = 60_000;
 
 /** How long Chrome is given to exit after SIGTERM, then again after SIGKILL. */
 const EXIT_WAIT_MS = 5_000;
