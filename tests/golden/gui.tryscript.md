@@ -126,12 +126,22 @@ $ sed 's/hover: nav(About)/hover: menu/' demo.md > typo.md && vidtk take typo.md
 ? 2
 ```
 
-# Test: this build checks GUI scenarios but cannot film them yet
+# Test: a backend this build cannot film is refused before anything starts
 
 ```console
-$ vidtk take demo.md 2>&1
-✗ error: this vidtk cannot film the chrome backend yet; --dry-run checks the scenario
+$ vidtk take demo.md --set video.backend=macos 2>&1
+✗ error: this vidtk cannot film the macos backend yet; --dry-run checks the scenario
 ? 2
+```
+
+# Test: a scenario whose problems the file shows is refused before anything starts
+
+```console
+$ vidtk take broken.md 2> err.txt; echo "exit $?"; head -2 err.txt
+exit 1
+✗ error: [..]broken.md has 4 problem(s); --dry-run lists them:
+  [..]broken.md step 1 click: result needs 1 argument(s), got 0
+? 0
 ```
 
 # Test: the scenario schema covers both backends

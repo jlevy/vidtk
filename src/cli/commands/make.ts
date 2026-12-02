@@ -1,4 +1,8 @@
-/** `vidtk make`: fonts, take, capture, verify, and deliver in one step. */
+/**
+ * `vidtk make`: take, render, verify, and deliver in one step. A terminal scenario is
+ * verified before anything is delivered; a GUI scenario's checks read its web MP4, so its
+ * deliveries are made first and the verdict decides the exit status.
+ */
 
 import { join } from 'node:path';
 import type { Command } from 'commander';
@@ -10,7 +14,15 @@ import { capture, deliver, writeRenderReceipt } from '../../render/capture.js';
 import { verify } from '../../verify/verify.js';
 import { findProgram, requireEncoderFor } from '../../core/tools.js';
 import { context, ensureFonts, stem } from '../lib/context.js';
-import { guiPlan, guiTakeUnavailable } from '../lib/gui.js';
+import type { GuiBackendName } from '../../backends/camera.js';
+import { stopOnSignals } from '../../gui/lifecycle.js';
+import { guiTake } from '../../gui/take.js';
+import { deliverGui, renderGuiMasterFile, stillGui } from '../../render/gui.js';
+import type { GuiScenario } from '../../scenario/gui.js';
+import { verifyGuiTake } from '../../verify/gui.js';
+import { checkLines, filmingBackend, guiPlan } from '../lib/gui.js';
+import type { Output } from '../lib/output.js';
+import { guiRequest } from './render.js';
 import {
   addSettingsOptions,
   flagOverrides,
@@ -32,7 +44,7 @@ export function registerMake(program: Command): void {
     .description('take, render, verify, and deliver in one step')
     .argument('<scenario>', 'scenario file: YAML, or Markdown with YAML front matter')
     .option('--out <dir>', 'output directory', 'out')
-    .option('--gif', 'also deliver a README GIF')
+    .option('--gif', 'also deliver an animated GIF')
     .option('--webp', 'also deliver an animated WebP')
     .option('--still', 'also deliver a still PNG (the last frame by default)')
     .option(
@@ -53,14 +65,10 @@ export function registerMake(program: Command): void {
       ];
       const name = stem(scenarioFile);
       const deliveries = profiles.map((p) => join(opts.out, `${name}${PROFILES[p].extension}`));
-      if (loaded.backend !== 'terminal') {
-        if (opts.dryRun) {
-          guiPlan(out, loaded.backend, loaded.scenario, null, { deliveries });
-          return;
-        }
-        guiTakeUnavailable(loaded.backend);
+      if (loaded.backend !== 'terminal' && opts.dryRun) {
+        guiPlan(out, loaded.backend, loaded.scenario, null, { deliveries });
+        return;
       }
-      const { scenario } = loaded;
       if (!opts.dryRun) {
         // Refuse a delivery this ffmpeg cannot make before the take, not after it.
         const ffmpeg = findProgram('ffmpeg');
@@ -68,6 +76,11 @@ export function registerMake(program: Command): void {
           requireEncoderFor(ffmpeg, profileName);
         }
       }
+      if (loaded.backend !== 'terminal') {
+        await makeGui(out, loaded.backend, loaded.scenario, name, profiles, opts);
+        return;
+      }
+      const { scenario } = loaded;
       if (opts.dryRun) {
         printSettings(out, scenario.sources, { deliveries });
         return;
@@ -125,4 +138,82 @@ export function registerMake(program: Command): void {
       );
     },
   );
+}
+
+/**
+ * A GUI make: the take, its master, each delivery, then every check, over the take, the
+ * master, the web MP4, and the still if one was made. A failed take stops before the
+ * render; a failed check leaves the deliveries beside the verdict and exits 1.
+ */
+async function makeGui(
+  out: Output,
+  backendName: GuiBackendName,
+  scenario: GuiScenario,
+  name: string,
+  profiles: readonly DeliveryName[],
+  opts: MakeOptions,
+): Promise<void> {
+  const backend = filmingBackend(backendName, scenario);
+  stopOnSignals((message) => {
+    out.warn(message);
+  });
+  const takeDir = join(opts.out, `${name}.take`);
+  const master = join(opts.out, `${name}.master.mp4`);
+  out.note(`taking ${scenario.file} on ${backend.name} into ${takeDir}`);
+  const taken = await guiTake(scenario, {
+    out: takeDir,
+    backend,
+    ...(opts.chrome === undefined ? {} : { executable: opts.chrome }),
+    log: (line) => {
+      out.note(`  ${line}`);
+    },
+  });
+  if (!taken.ok) {
+    out.result(
+      { take: taken, deliveries: [] },
+      `${out.colors.error('take failed:')} ${out.colors.path(takeDir)}; nothing rendered\n` +
+        taken.failures.map((failure) => `  ${failure}`).join('\n'),
+    );
+    process.exitCode = EXIT_CHECK_FAILED;
+    return;
+  }
+  const request = guiRequest(out, scenario, scenario.sources, opts.chrome);
+  out.note(`rendering ${master}`);
+  const { capture: captured } = await renderGuiMasterFile(takeDir, master, request);
+  const delivered = [];
+  let still: string | undefined;
+  for (const profileName of profiles) {
+    const video = join(opts.out, `${name}${PROFILES[profileName].extension}`);
+    out.note(`delivering ${video}`);
+    const receipt =
+      profileName === 'still'
+        ? await stillGui(takeDir, video, request)
+        : await deliverGui(takeDir, captured, video, profileName, request, true);
+    if (profileName === 'still') {
+      still = video;
+    }
+    if (receipt.size.advice) {
+      out.warn(`${video}: ${receipt.size.advice}`);
+    }
+    delivered.push({ video, size: receipt.size });
+  }
+  out.note('verifying');
+  const verified = verifyGuiTake(takeDir, {
+    master,
+    settings: scenario,
+    ...(still === undefined ? {} : { still }),
+  });
+  const passed = verified.checks.filter((check) => check.ok).length;
+  out.result(
+    { take: taken, capture: captured, verify: verified, deliveries: delivered },
+    [
+      `${verified.ok ? out.colors.success('made') : out.colors.error('made, but checks failed:')} ` +
+        delivered.map((d) => out.colors.path(d.video)).join(', '),
+      `${passed} of ${verified.checks.length} checks passed`,
+      ...checkLines(out, verified),
+    ].join('\n'),
+  );
+  if (!verified.ok) {
+    process.exitCode = EXIT_CHECK_FAILED;
+  }
 }

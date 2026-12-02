@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * vidtk: record real terminal sessions, replay them in a browser, render them to
- * video, and check the video frame by frame against the recording.
+ * vidtk: record real terminal sessions and web GUI takes, replay them in a browser, render
+ * them to video, and check the video frame by frame against the recording.
  *
  * Each command lives in `commands/`; shared CLI helpers in `lib/`. The engine modules in
  * `src/` never write to the terminal themselves.
@@ -29,7 +29,7 @@ const version = VERSION;
 export function program(): Command {
   const cli = new Command('vidtk')
     .description(
-      'Make verified demo videos of terminal sessions: run them for real, render, and check every frame',
+      'Make verified demo videos of terminal sessions and web GUIs: run them for real, render, and check every frame',
     )
     .version(version)
     .option('--json', 'print results as JSON on stdout')

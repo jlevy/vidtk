@@ -1,9 +1,11 @@
-/** What `take` and `make` print for a GUI scenario before anything is filmed. */
+/** What the commands share for a GUI scenario: its plan, its backend, and its checks' report. */
 
-import type { GuiBackendName } from '../../backends/camera.js';
+import type { GuiBackend, GuiBackendName } from '../../backends/camera.js';
+import { guiBackend } from '../../backends/index.js';
 import { checkScenario, summarize } from '../../core/check.js';
 import { CliError, EXIT_CHECK_FAILED } from '../../core/errors.js';
 import { type GuiScenario, resolveCamera } from '../../scenario/gui.js';
+import type { GuiVerifyResult } from '../../verify/gui.js';
 import type { Output } from './output.js';
 import { printSettings } from './settings.js';
 
@@ -40,9 +42,45 @@ export function guiPlan(
   }
 }
 
-/** Refuse a GUI take this build cannot film yet; `--dry-run` still checks the scenario. */
-export function guiTakeUnavailable(backend: GuiBackendName): never {
-  throw new CliError(
-    `this vidtk cannot film the ${backend} backend yet; --dry-run checks the scenario`,
-  );
+/**
+ * The backend that films `name`, refusing a scenario that the file alone shows is wrong
+ * and a backend this build cannot film; `--dry-run` still checks such a scenario.
+ */
+export function filmingBackend(name: GuiBackendName, scenario: GuiScenario): GuiBackend {
+  const backend = guiBackend(name);
+  if (backend === undefined) {
+    throw new CliError(
+      `this vidtk cannot film the ${name} backend yet; --dry-run checks the scenario`,
+    );
+  }
+  const problems = checkScenario(scenario, name);
+  if (problems.length > 0) {
+    throw new CliError(
+      `${scenario.file} has ${problems.length} problem(s); --dry-run lists them:\n` +
+        problems.map((problem) => `  ${problem}`).join('\n'),
+      EXIT_CHECK_FAILED,
+    );
+  }
+  return backend;
+}
+
+/** The checks' verdict as people read it: one line a check, its details under it. */
+export function checkLines(out: Output, result: GuiVerifyResult): string[] {
+  const lines = result.checks.flatMap((check) => [
+    `${check.ok ? out.colors.success('ok  ') : out.colors.error('FAIL')} ${check.name.padEnd(9)} ${check.summary}`,
+    ...check.details.map((detail) => `       ${detail}`),
+  ]);
+  const timed = result.latencies.filter((each) => each.ready_ms != null);
+  if (timed.length > 0) {
+    lines.push(
+      '',
+      'latencies (input to first change, to ready):',
+      ...timed.map(
+        (each) =>
+          `  step ${String(each.step).padStart(2)} ${each.action.padEnd(28)} ` +
+          `${String(each.first_change_ms ?? '-').padStart(8)} ms ${String(each.ready_ms).padStart(8)} ms`,
+      ),
+    );
+  }
+  return lines;
 }
