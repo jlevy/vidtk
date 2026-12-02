@@ -117,6 +117,10 @@ export async function pictureHashes(dir: string, files: readonly string[]): Prom
           list,
           '-map',
           '0:v',
+          // One line for every file: by default ffmpeg drops the frames a concat of PNGs
+          // gives equal timestamps (3 of 10 of a stepped take's frames survived).
+          '-fps_mode',
+          'passthrough',
           '-pix_fmt',
           'rgb24',
           '-f',
