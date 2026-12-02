@@ -18,7 +18,7 @@ any dependency.
 | `npm test` | Build, then the vitest unit tests |
 | `npm run test:coverage` | The same with V8 coverage and its floor |
 | `npm run test:golden` | The tryscript golden sessions in `tests/golden/` |
-| `npm run e2e` | Take, render, and verify through real asciinema, Chrome, and ffmpeg |
+| `npm run e2e` | Take, render, and verify through real asciinema, Chrome, and ffmpeg; render the README embed in Chrome and, on macOS, WebKit |
 | `npm run check:package-age` | Every locked package is past the 14-day cool-off |
 | `npm run format` / `npm run lint` | Rewrite formatting and apply lint fixes |
 
@@ -34,8 +34,10 @@ tools and a packed package:
   Chrome, and compares the frames with `scripts/compare-frames.ts`.
 
 `scripts/measure-deliveries.sh <master> <dir>` derives each delivery variant the
-[encoding guide](encoding-guide.md) compares from a kept master and prints their sizes;
+[encoding guide](guide/encoding.md) compares from a kept master and prints their sizes;
 rerun it when a profile changes, and update the guide’s measurements.
+`scripts/measure-channels.sh <master> <dir>` does the same for every channel profile’s
+deliveries, with whether each is within its budgets and limits.
 
 The GUI core is ported from Metabrowser’s gui-demo, and
 `tests/gui-demo-pins.test.ts` holds it to gui-demo’s own outputs
@@ -55,7 +57,7 @@ the diff.
 ## Layout
 
 ```text
-src/core/               typing model, profiles, receipts' provenance, env allowlist, cache, skill install;
+src/core/               typing model, profiles, receipts' provenance, env allowlist, cache, skill install, guides;
                         the GUI core: pointer model, keys, track, page helper, composition, overlays, checks
 src/scenario/           the scenario envelope (YAML or Markdown front matter), each backend's schema
                         (zod), and the JSON Schema generated from them
@@ -63,12 +65,14 @@ src/backends/           the GUI seams every GUI backend implements (transport.ts
 src/backends/terminal/  asciinema take, the in-PTY driver, asciicast handling
 src/render/             DevTools session, stage server, fonts, capture and delivery
 src/verify/             the frame check
+src/publish/            delivery sets: prepare, the host read-back, the README embed and check, pruning
 src/cli/                commands (one module each) and output helpers
 stage/terminal.html     the replay page, in play and capture modes
 skills/vidtk/           the agent skill
 schemas/                the scenario and target map JSON Schemas (`vidtk schema`), checked current by a test
+docs/guide/             the guides `vidtk guide` prints, one topic per file, shipped in the package
 scripts/                the CI gates and helpers
-tests/                  unit tests, golden sessions, fixtures
+tests/                  unit tests, golden sessions, fixtures, the browser and pypi-camo harnesses
 ```
 
 The engine reports through return values and callbacks; the command line owns all

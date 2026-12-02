@@ -1,7 +1,7 @@
 /**
  * Delivery profiles. `render` captures once, to a lossless RGB master, and derives every
  * other delivery from the master, so `verify` and every delivery see the same frames.
- * Each delivery's knobs are settings (src/core/settings.ts); `docs/encoding-guide.md`
+ * Each delivery's knobs are settings (src/core/settings.ts); `docs/guide/encoding.md`
  * says how to choose them.
  *
  * - The master keeps the screenshots exactly (RGB, lossless) and is tagged sRGB. It has
@@ -25,10 +25,10 @@
 
 import type { VideoSettings } from './settings.js';
 
-export const PROFILE_NAMES = ['web', 'master', 'gif', 'webp', 'still'] as const;
+export const PROFILE_NAMES = ['web', 'master', 'gif', 'webp', 'webm', 'still'] as const;
 export type ProfileName = (typeof PROFILE_NAMES)[number];
 /** The profiles derived from a master, as opposed to the master itself. */
-export const DELIVERY_NAMES = ['web', 'gif', 'webp', 'still'] as const;
+export const DELIVERY_NAMES = ['web', 'gif', 'webp', 'webm', 'still'] as const;
 export type DeliveryName = (typeof DELIVERY_NAMES)[number];
 
 export interface CaptureInfo {
@@ -43,7 +43,7 @@ export interface CaptureInfo {
 
 export interface Profile {
   name: ProfileName;
-  extension: '.mp4' | '.gif' | '.webp' | '.png';
+  extension: '.mp4' | '.gif' | '.webp' | '.webm' | '.png';
   description: string;
   /** ffmpeg output arguments to make this profile from the master; each names its format, so any file name works. */
   deriveArgs(info: CaptureInfo, video: VideoSettings): string[];
@@ -205,6 +205,54 @@ export const PROFILES: Record<ProfileName, Profile> = {
       '-f',
       'webp',
     ],
+  },
+  /**
+   * AV1 in WebM, for a page that lists it before the MP4: browsers that decode AV1 fetch
+   * the smaller file, the rest the MP4. It converts and tags as `web` does, in limited
+   * range, and `setparams` tags each frame, since this ffmpeg's encoders otherwise take
+   * unknown primaries and transfer from the frames they are handed.
+   */
+  webm: {
+    name: 'webm',
+    extension: '.webm',
+    description: 'AV1 in WebM, BT.709; offered before the MP4 to browsers that decode AV1',
+    deriveArgs: (info, { webm }) => {
+      const fps = webm.fps ?? info.fps;
+      const size =
+        webm.scale === null
+          ? ''
+          : `${String(even((info.width / info.scale) * webm.scale))}:` +
+            `${String(even((info.height / info.scale) * webm.scale))}:flags=lanczos:`;
+      const filters = [
+        ...(webm.fps === null ? [] : [`fps=${String(fps)}`]),
+        `scale=${size}out_color_matrix=bt709:out_range=tv`,
+        'format=yuv420p',
+        'setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv',
+      ];
+      return [
+        '-vf',
+        filters.join(','),
+        '-c:v',
+        'libsvtav1',
+        '-preset',
+        String(webm.preset),
+        '-crf',
+        String(webm.crf),
+        '-g',
+        String(Math.round(fps * 5)),
+        '-colorspace',
+        'bt709',
+        '-color_primaries',
+        'bt709',
+        '-color_trc',
+        'bt709',
+        '-color_range',
+        'tv',
+        '-an',
+        '-f',
+        'webm',
+      ];
+    },
   },
   still: {
     name: 'still',

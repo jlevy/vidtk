@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, relative, sep } from 'node:path';
 import { VERSION } from './package.js';
+import { gitEnvironment } from './tools.js';
 
 /** The Git state of the repository holding a source, or null outside one. */
 export interface SourceState {
@@ -43,11 +44,8 @@ export function sha256File(path: string): string {
  * repository exported (GIT_DIR and its kin) are dropped, so the answer is about `dir`.
  */
 export function sourceState(dir: string): SourceState | null {
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')),
-  );
   const git = (...args: string[]) =>
-    spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', env });
+    spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', env: gitEnvironment() });
   const head = git('rev-parse', '--verify', '--quiet', 'HEAD');
   const root = git('rev-parse', '--show-toplevel');
   const status = git('status', '--porcelain', '--untracked-files=normal');

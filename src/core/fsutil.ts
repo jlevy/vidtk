@@ -39,6 +39,12 @@ export function writeJsonAtomic(path: string, value: unknown): void {
   writeFileAtomic(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
+/** Whether a file system error says the path, or a directory on it, does not exist. */
+export function isNotFound(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  return code === 'ENOENT' || code === 'ENOTDIR';
+}
+
 /** Rename a finished temporary over its target, removing it if the rename fails. */
 export function publish(temporary: string, path: string): void {
   try {
