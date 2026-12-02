@@ -61,7 +61,7 @@
     "test": "npm run build && vitest run",
     "test:coverage": "npm run build && vitest run --coverage",
     "test:golden": "npm run build && tryscript run 'tests/golden/*.tryscript.md'",
-    "e2e": "npm run build && VIDTK_E2E=1 vitest run --no-file-parallelism tests/e2e.test.ts tests/embed-browser.test.ts",
+    "e2e": "npm run build && VIDTK_E2E=1 vitest run tests/e2e.test.ts tests/embed-browser.test.ts",
     "e2e:gui": "npm run build && VIDTK_E2E=1 vitest run tests/gui-e2e.test.ts",
     "check:workflows": "npm run build && node dist/scripts/check-workflows.js",
     "check:package-age": "npm run build && node dist/scripts/check-package-age.js",
