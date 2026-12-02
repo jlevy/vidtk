@@ -1,0 +1,86 @@
+---
+name: vidtk
+description: >-
+  Make verified demo videos of command-line programs: terminal recordings, README
+  GIFs, screencasts, and MP4s of a CLI or TUI really running, with a frame-exact
+  timing check. Use when asked for a demo video, README GIF, screencast, terminal
+  recording, or a video that shows how fast a command really runs.
+---
+# vidtk
+
+vidtk runs a scripted terminal session for real: each command executes in a PTY under
+asciinema, and only the typing is simulated, by a seeded fast-typist model.
+It keeps the session as an asciicast, renders it frame by frame in headless Chrome into
+a lossless master, checks the master against the recording, and only then derives a
+web MP4 and a GIF.
+
+## Run It
+
+Use an installed `vidtk` when there is one; otherwise use the pinned package:
+
+```sh
+if command -v vidtk >/dev/null 2>&1; then vidtk doctor
+else npx --yes vidtk@0.1.0 doctor; fi
+```
+
+`doctor` must report Node 22.12+, asciinema 3.x, ffmpeg with libx264, and a Chrome
+(`CHROME_PATH` names one anywhere else). Fonts are fetched into the user cache on the
+first render. vidtk writes only the outputs you name and its cache.
+
+## Write a Scenario
+
+A scenario is YAML. Every `run` really executes, in `cwd`, with your permissions, so
+read each command before recording. Unknown keys are errors that name the field.
+
+```yaml
+title: "mytool: a first look"
+terminal: { cols: 100, rows: 30, font_size: 22 }  # make cols fit the widest line
+typing: { seed: 1, wpm: 220 }      # a different seed is a different, reproducible take
+cwd: .                             # relative to this file; $VAR expands
+path: [./bin]                      # prepended to PATH, relative to this file
+env: { MODE: demo }                # set for every command
+pass_env: [MYTOOL_CONFIG]          # passed through; others are not (see below)
+setup: [make build]                # hidden, before recording starts
+steps:
+  - comment: "# Narration, typed in italic magenta."
+  - run: mytool --help             # typed in bold, then run for real
+    label: help                    # names the step in markers and receipts
+    hold: 1.5                      # seconds to wait after the next prompt
+  - run: mytool watch .
+    stop_after: 3                  # SIGINT after 3 s, for long-running commands
+    before: [touch seed.txt]       # hidden, just before this step
+    during: [{ at: 1, run: touch new.txt }]  # in the background while it runs
+    clear: true                    # clear the screen first
+```
+
+Commands see only HOME, USER, LOGNAME, SHELL, PATH, the locale (LANG, LANGUAGE,
+LC_*), TZ, TMPDIR, TERM, COLORTERM, the terminal size, `env`, and the names in
+`pass_env`: never a token or credential exported where vidtk runs.
+
+## Make the Video
+
+```sh
+vidtk make demo.yaml --out out/ --gif   # take, capture, verify, deliver
+vidtk serve out/demo.cast               # watch the replay in a browser
+```
+
+Step by step: `take` → `render --master out/demo.master.mp4` → `verify <cast> <master>`
+→ `deliver <master> --profile gif`. Add `--json` to any command for machine-readable
+results; exit 1 means a check failed, 2 a usage or environment error.
+
+## Done When
+
+- `make` exits 0: every picture change in the master lands on its event’s frame, and
+  the MP4 (and GIF) exist with a `.json` receipt beside each.
+- The take receipt (`*.receipt.json`) shows each step’s exit code 0, unless the scenario
+  meant otherwise, and plausible wall times.
+- You have watched the replay or the video before sharing it.
+
+## Boundaries
+
+- Speed is evidence only for the machine and conditions recorded.
+  Record on quiet hardware with a warm cache unless the demo is about cold behaviour.
+- Programs that query the terminal (cursor position, colour reports) get no answer
+  while recording; full-screen TUIs may misbehave.
+- The cast keeps every byte of output: never let a recorded command print a secret.
+- Web GUIs and macOS app windows are not supported yet.

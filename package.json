@@ -13,7 +13,7 @@
   "files": [
     "dist/src",
     "stage/terminal.html",
-    "skill"
+    "skills"
   ],
   "scripts": {
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",

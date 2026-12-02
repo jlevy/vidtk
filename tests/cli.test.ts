@@ -8,7 +8,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { CLI_MAIN, PACKAGE_ROOT, SKILL_FILE } from '../src/core/paths.js';
+import { CLI_MAIN, PACKAGE_ROOT, SKILL_DIR } from '../src/core/paths.js';
 
 // An empty PATH: these contracts must hold on a host without asciinema, ffmpeg, or Chromium.
 const run = (...args: string[]) =>
@@ -42,7 +42,7 @@ describe('command line', () => {
   });
 
   it('prints the skill', () => {
-    assert.equal(run('skill').stdout, readFileSync(SKILL_FILE, 'utf8'));
+    assert.equal(run('skill').stdout, readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8'));
   });
 
   it('exits 0 when the reader closes stdout early', async () => {
