@@ -11,6 +11,7 @@
  */
 
 import { performance } from 'node:perf_hooks';
+import { z } from 'zod';
 import { CliError } from '../../core/errors.js';
 import {
   type Drained,
@@ -118,6 +119,9 @@ export function profiles(settings: {
   };
 }
 
+/** What `Page.navigate` says of a page it could not load. */
+const NavigateResult = z.looseObject({ errorText: z.string().optional() });
+
 export class Driver implements ClockOwner {
   /** The clock input is paced on; a stepping camera replaces it when it starts. */
   clock: Clock = realTimeClock(0);
@@ -157,7 +161,13 @@ export class Driver implements ClockOwner {
 
   /** Open `url` and wait, at most the wait bound, for the helper to answer in it. */
   async open(url: string): Promise<void> {
-    await this.transport.send('Page.navigate', { url });
+    // Chrome says at once when it could not load the page (`net::ERR_CONNECTION_REFUSED`),
+    // where the helper would only be missing after the wait's bound. A transport that says
+    // nothing of the kind returns no `errorText`.
+    const navigated = NavigateResult.safeParse(await this.transport.send('Page.navigate', { url }));
+    if (navigated.success && navigated.data.errorText !== undefined) {
+      throw new CliError(`could not open ${url}: ${navigated.data.errorText}`, 1);
+    }
     // The helper answers once the new document exists; nothing before that can be asked.
     const deadline = Date.now() + this.options.waitBoundMs;
     for (;;) {
