@@ -184,6 +184,19 @@ export async function capture(
       '({ size: window.stage.size, duration: window.stage.duration, eventTimes: window.stage.eventTimes })',
     );
     await resize(stage.size.width, stage.size.height);
+    // A metrics override takes effect on a later frame. Wait until the page has painted at
+    // the stage's size, with its fonts ready, before the first capture; otherwise a slow
+    // host captures the layout from before the resize. Playwright's screenshot did the
+    // same through its preparation round trips.
+    const painted = await browser.evaluate<string>(
+      'document.fonts.ready.then(() => new Promise((resolve) => requestAnimationFrame(() => ' +
+        "requestAnimationFrame(() => resolve(innerWidth + 'x' + innerHeight)))))",
+    );
+    if (painted !== `${stage.size.width}x${stage.size.height}`) {
+      throw new CliError(
+        `stage painted at ${painted}, not ${stage.size.width}x${stage.size.height}`,
+      );
+    }
     const clip = { x: 0, y: 0, width: stage.size.width, height: stage.size.height, scale: 1 };
     const screenshot = async (): Promise<Buffer> => {
       const { data } = (await browser.send('Page.captureScreenshot', {

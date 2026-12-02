@@ -117,3 +117,12 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: scripts/ci/same-frames.sh "$RUNNER_TEMP/same-frames"
+      - name: Keep both renders for a failed comparison
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: same-frames-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/same-frames/*.mp4
+            ${{ runner.temp }}/same-frames/*.json
+          retention-days: 7
