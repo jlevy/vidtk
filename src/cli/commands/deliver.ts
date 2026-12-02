@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { type Command, Option } from 'commander';
 import { sourceState } from '../../core/provenance.js';
 import { deliver, masterInfo, writeRenderReceipt } from '../../render/capture.js';
-import { context, positive } from '../lib/context.js';
+import { context, integer } from '../lib/context.js';
 
 export function registerDeliver(program: Command): void {
   program
@@ -15,7 +15,7 @@ export function registerDeliver(program: Command): void {
     .addOption(
       new Option('--profile <name>', 'delivery profile').choices(['web', 'gif']).default('web'),
     )
-    .option('--scale <n>', 'the scale the master was captured at', positive, 2)
+    .option('--scale <n>', 'the scale the master was captured at', integer, 2)
     .option('--cast <cast>', 'the cast the master came from, for the receipt')
     .action(
       async (

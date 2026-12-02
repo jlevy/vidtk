@@ -9,14 +9,7 @@ import { take } from '../../backends/terminal/take.js';
 import { loadScenario } from '../../scenario/terminal.js';
 import { capture, deliver, writeRenderReceipt } from '../../render/capture.js';
 import { verify } from '../../verify/verify.js';
-import {
-  context,
-  ensureFonts,
-  integer,
-  nonNegativeInteger,
-  positive,
-  stem,
-} from '../lib/context.js';
+import { context, ensureFonts, integer, nonNegativeInteger, stem } from '../lib/context.js';
 
 interface MakeOptions {
   out: string;
@@ -35,7 +28,7 @@ export function registerMake(program: Command): void {
     .option('--out <dir>', 'output directory', 'out')
     .option('--gif', 'also deliver a README-sized GIF')
     .option('--fps <n>', 'frames per second', integer, 60)
-    .option('--scale <n>', 'device pixels per CSS pixel', positive, 2)
+    .option('--scale <n>', 'device pixels per CSS pixel, a whole number', integer, 2)
     .option('--margin <px>', 'background margin around the window', nonNegativeInteger, 32)
     .option(
       '--chrome <path>',

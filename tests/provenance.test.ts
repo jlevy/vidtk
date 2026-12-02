@@ -29,6 +29,12 @@ describe('provenance', () => {
     assert.equal(receiptRelative('/a/out/x.mp4.json', '/a/casts/x.cast'), '../casts/x.cast');
   });
 
+  it('names a file by its name alone when the only directory it shares with the receipt is the root', () => {
+    assert.equal(receiptRelative('/tmp/out/x.mp4.json', '/home/alice/casts/x.cast'), 'x.cast');
+    assert.equal(receiptRelative('/out/x.mp4.json', '/casts/x.cast'), 'x.cast');
+    assert.equal(receiptRelative('/a/b/out/x.mp4.json', '/a/casts/x.cast'), '../../casts/x.cast');
+  });
+
   it('names a source by its repository path, and by its file name outside a repository', () => {
     const repo = realpathSync(mkdtempSync(join(tmpdir(), 'vidtk-prov-')));
     mkdirSync(join(repo, 'demos'));

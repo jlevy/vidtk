@@ -3,7 +3,7 @@
 import { type Command, Option } from 'commander';
 import { PROFILE_NAMES, PROFILES, type ProfileName } from '../../core/profiles.js';
 import { render } from '../../render/capture.js';
-import { context, ensureFonts, integer, nonNegativeInteger, positive } from '../lib/context.js';
+import { context, ensureFonts, integer, nonNegativeInteger } from '../lib/context.js';
 
 interface RenderOptions {
   output?: string;
@@ -29,7 +29,7 @@ export function registerRender(program: Command): void {
       new Option('--profile <name>', 'encoding profile').choices([...PROFILE_NAMES]).default('web'),
     )
     .option('--fps <n>', 'frames per second', integer, 60)
-    .option('--scale <n>', 'device pixels per CSS pixel', positive, 2)
+    .option('--scale <n>', 'device pixels per CSS pixel, a whole number', integer, 2)
     .option('--master <path>', 'also keep the lossless master here (for verify)')
     .option('--margin <px>', 'background margin around the window', nonNegativeInteger, 32)
     .option('--font-size <px>', 'terminal font size', integer, 22)

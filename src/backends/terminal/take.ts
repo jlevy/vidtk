@@ -44,6 +44,9 @@ export function shellQuote(arg: string): string {
   return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
+/** What `asciinema --version` prints for 3.x: "asciinema 3.2.1"; 2.x prints "asciinema 2.3.0". */
+export const ASCIINEMA_3 = /^asciinema 3\.\d+/;
+
 export function receiptPath(castPath: string): string {
   return castPath.replace(/\.cast$/, '') + '.receipt.json';
 }
@@ -64,7 +67,7 @@ export function take(
     options.source === undefined ? sourceState(dirname(scenario.file)) : options.source;
   const asciinema = findProgram('asciinema');
   const version = programVersion(asciinema, ['--version']);
-  if (!/\b3\.\d+/.test(version)) {
+  if (!ASCIINEMA_3.test(version)) {
     throw new CliError(`asciinema 3.x is required; found "${version}"`);
   }
 
