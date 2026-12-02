@@ -151,3 +151,44 @@ $ vidtk schema | node -e 'const s = JSON.parse(require("fs").readFileSync(0)); c
 vidtk scenario 2 video url steps
 ? 0
 ```
+
+# Test: the audit lists what each step waited on
+
+`loading.take` is a take's track and receipt, written by hand: a spinner over the first
+load and the first click, a list read twice, and a search sent twice. Its scenario set
+`audit.ignore` to pass over the static assets.
+
+```console
+$ vidtk audit loading.take
+loading on chrome, 3 s
+2 steps showed a busy state; 4 reads, 2 of them again
+ 0 open  reads 1
+     busy: .spinner 500 ms
+       main > div.spinner
+ 1 click nav(Notes)  ready 250 ms  reads 1
+     busy: .spinner 250 ms
+       main > div.spinner
+     again 1x GET /api/list
+ 2 type zoom  ready 120 ms  reads 2
+     again 1x POST /api/search #9f2c
+repeated over the take:
+    2x GET /api/list
+    2x POST /api/search #9f2c
+? 0
+```
+
+# Test: a flag overrides the take’s ignore list
+
+```console
+$ vidtk --json audit loading.take --set 'audit.ignore=[]' | node -e 'const r = JSON.parse(require("fs").readFileSync(0)); console.log(r.kind, JSON.stringify(r.totals), r.steps[0].reads)'
+vidtk.gui-audit {"busy_steps":2,"reads":5,"again":2} 2
+? 0
+```
+
+# Test: the audit reads a take, not a scenario
+
+```console
+$ vidtk audit demo.md 2>&1
+✗ error: demo.md is not a GUI take directory
+? 2
+```

@@ -204,6 +204,7 @@ A GUI take waits on the page, so its waits and checks have thresholds.
 | `hygiene.allow` | `[]` | | Exact strings the word rules let pass, each `{text, reason}`: public text that matches a rule, such as an author line. Never a path. The reason is what a reviewer reads to accept it. |
 | `verify.cursor_slack` | `0.5` | 0–2 | CSS pixels a drawn cursor may lie outside its target and still count as on it: half a device pixel at 2×. |
 | `verify.busy_seconds` | `0` | 0 | Seconds a busy state (a spinner or placeholder the target map lists) may be filmed. Any a viewer sees is a defect, so leave it at 0 unless the app cannot avoid one. |
+| `audit.ignore` | `["^data:"]` | | Regular expressions over a request’s address (its path, on the page’s own origin) that `vidtk audit` does not count as reads: a long-lived event stream, versioned static assets. The audit judges nothing; this only keeps its counts to the requests that fetch what the page shows. |
 
 ## Not Yet Settable
 

@@ -44,6 +44,8 @@ Pipeline:
 Viewing:
   serve [options] <input>            serve the replay page for a cast, or the
                                      stage for a GUI take, on localhost
+  audit [options] <take>             list what a GUI take waited on: busy states
+                                     and repeated requests, by step
 
 Setup:
   settings [options] [file]          list every setting with its value and

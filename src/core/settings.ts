@@ -222,6 +222,14 @@ export const DEFAULTS = {
     /** Seconds between reads of the page's visible text during a wait or the tail, for `hygiene`. */
     scan_interval: 0.25,
   },
+  /** What `vidtk audit` counts as the page reading its subject. */
+  audit: {
+    /**
+     * Regular expressions over a request's address (its path, for the page's own origin)
+     * for requests that are not reads: a long-lived event stream, versioned static assets.
+     */
+    ignore: ['^data:'] as string[],
+  },
   /** Thresholds of the GUI checks. */
   verify: {
     /** CSS pixels a cursor may lie outside its target and still be on it: half a device pixel at 2×. */
@@ -403,6 +411,23 @@ const Wait = z
   })
   .prefault({});
 
+const isPattern = (source: string): boolean => {
+  try {
+    new RegExp(source);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const Audit = z
+  .strictObject({
+    ignore: z
+      .array(z.string().min(1).refine(isPattern, 'not a regular expression'))
+      .default(D.audit.ignore),
+  })
+  .prefault({});
+
 const Verify = z
   .strictObject({
     cursor_slack: z.number().min(0).max(100).default(D.verify.cursor_slack),
@@ -500,6 +525,7 @@ export const SETTINGS_SHAPE = {
   zoom: Zoom,
   hygiene: Hygiene,
   wait: Wait,
+  audit: Audit,
   verify: Verify,
 };
 const SettingsSchema = z.strictObject(SETTINGS_SHAPE);

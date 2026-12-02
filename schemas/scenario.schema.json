@@ -695,6 +695,23 @@
           },
           "additionalProperties": false
         },
+        "audit": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "ignore": {
+              "default": [
+                "^data:"
+              ],
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "additionalProperties": false
+        },
         "verify": {
           "default": {},
           "type": "object",
@@ -1513,6 +1530,23 @@
               "type": "number",
               "minimum": 0.01,
               "maximum": 10
+            }
+          },
+          "additionalProperties": false
+        },
+        "audit": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "ignore": {
+              "default": [
+                "^data:"
+              ],
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           },
           "additionalProperties": false

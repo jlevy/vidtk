@@ -136,6 +136,15 @@ const KINDS = {
     busy: z.array(z.string()),
     where: z.array(z.string()).optional(),
   }),
+  fetch: z.looseObject({
+    ...base,
+    kind: z.literal('fetch'),
+    method: z.string(),
+    url: z.string(),
+    body: z.string(),
+    status: z.number(),
+    ms: z.number(),
+  }),
   text: z.looseObject({
     ...base,
     kind: z.literal('text'),

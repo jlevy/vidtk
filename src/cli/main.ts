@@ -10,6 +10,7 @@
 import { Command, CommanderError, Option } from 'commander';
 import { CliError, EXIT_USAGE } from '../core/errors.js';
 import { VERSION } from '../core/package.js';
+import { registerAudit } from './commands/audit.js';
 import { registerDeliver } from './commands/deliver.js';
 import { registerDoctor } from './commands/doctor.js';
 import { registerDrive } from './commands/drive.js';
@@ -57,6 +58,7 @@ export function program(): Command {
   registerDeliver(cli);
   cli.commandsGroup('Viewing:');
   registerServe(cli);
+  registerAudit(cli);
   cli.commandsGroup('Setup:');
   registerSettings(cli);
   registerSchema(cli);
