@@ -1,9 +1,8 @@
 /** `vidtk doctor`: report the external programs and assets the pipeline needs. */
 
-import { existsSync } from 'node:fs';
 import type { Command } from 'commander';
-import { chromium } from 'playwright-core';
 import { EXIT_CHECK_FAILED } from '../../core/errors.js';
+import { findChrome } from '../../render/chrome.js';
 import { missingFaces } from '../../render/fonts.js';
 import { programOutput, programVersion, whichProgram } from '../../core/tools.js';
 import { context } from '../lib/context.js';
@@ -18,7 +17,7 @@ function checks(): Record<string, Check> {
   const asciinema = whichProgram('asciinema');
   const asciinemaVersion = asciinema ? programVersion(asciinema, ['--version']) : '';
   const ffmpeg = whichProgram('ffmpeg');
-  const chromePath = process.env.CHROME_PATH ?? chromium.executablePath();
+  const chrome = findChrome();
   const fontsMissing = missingFaces().length > 0;
   return {
     node: { ok: Number(process.versions.node.split('.')[0]) >= 22, detail: process.version },
@@ -27,7 +26,7 @@ function checks(): Record<string, Check> {
       ok: ffmpeg !== undefined && /libx264/.test(programOutput(ffmpeg, ['-hide_banner', '-encoders'])),
       detail: ffmpeg ? programVersion(ffmpeg, ['-version']) : 'not on PATH (needs libx264)',
     },
-    chromium: { ok: existsSync(chromePath), detail: chromePath },
+    chrome: chrome === undefined ? { ok: false, detail: 'not found: install Google Chrome or Chromium, or set CHROME_PATH' } : { ok: true, detail: chrome },
     fonts: { ok: !fontsMissing, detail: fontsMissing ? 'run `vidtk fonts`' : 'Planetaire Mono Text present' },
   };
 }

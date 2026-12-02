@@ -30,7 +30,7 @@ export function registerMake(program: Command): void {
     .option('--fps <n>', 'frames per second', integer, 60)
     .option('--scale <n>', 'device pixels per CSS pixel', positive, 2)
     .option('--margin <px>', 'background margin around the window', nonNegativeInteger, 32)
-    .option('--chrome <path>', 'Chromium executable (default: CHROME_PATH, then playwright-core’s)')
+    .option('--chrome <path>', 'Chrome executable (default: CHROME_PATH, then the usual install places)')
     .action(async (scenario: string, opts: MakeOptions, command: Command) => {
       const { options, out } = context(command);
       const name = stem(scenario);

@@ -28,7 +28,7 @@ export function registerRender(program: Command): void {
     .option('--master <path>', 'also keep the lossless master here (for verify)')
     .option('--margin <px>', 'background margin around the window', nonNegativeInteger, 32)
     .option('--font-size <px>', 'terminal font size', integer, 22)
-    .option('--chrome <path>', 'Chromium executable (default: CHROME_PATH, then playwright-core’s)')
+    .option('--chrome <path>', 'Chrome executable (default: CHROME_PATH, then the usual install places)')
     .action(async (cast: string, opts: RenderOptions, command: Command) => {
       const { out } = context(command);
       const chosen = PROFILES[opts.profile];

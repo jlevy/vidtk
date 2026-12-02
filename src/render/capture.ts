@@ -14,11 +14,11 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { chromium } from 'playwright-core';
 import { CliError } from '../core/errors.js';
 import { missingFaces } from './fonts.js';
 import { publish, temporarySibling, writeJsonAtomic } from '../core/fsutil.js';
 import { masterArgs, type ProfileName, profile as getProfile } from '../core/profiles.js';
+import { type ChromePage, findChrome, launchChrome } from './chrome.js';
 import { startStageServer } from './server.js';
 import { findProgram, programVersion, whichProgram } from '../core/tools.js';
 
@@ -91,6 +91,28 @@ function exited(child: ChildProcess, what: string): Promise<void> {
   });
 }
 
+/**
+ * Wait, at most 30 s, for the stage to say it is ready or why it failed; return the
+ * failure, or undefined. An evaluation can land while the page is still navigating and
+ * be refused; it is simply asked again.
+ */
+async function stageOutcome(page: ChromePage): Promise<string | undefined> {
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    try {
+      const state = await page.evaluate<{ ready: boolean; error?: string }>(
+        "({ ready: 'stageReady' in window, error: window.stageError })",
+      );
+      if (state.error) return state.error;
+      if (state.ready) return undefined;
+    } catch {
+      // The page is between documents; ask again.
+    }
+    if (Date.now() > deadline) throw new CliError('the stage page did not become ready in 30 s', 1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
 /** Capture a cast into a lossless RGB master at `masterPath`. */
 export async function capture(castPath: string, masterPath: string, options: RenderOptions = {}): Promise<Capture> {
   if (!existsSync(castPath)) throw new CliError(`cast not found: ${castPath}`);
@@ -99,41 +121,45 @@ export async function capture(castPath: string, masterPath: string, options: Ren
   const scale = options.scale ?? 2;
   const margin = options.margin ?? 32;
   const ffmpeg = findProgram('ffmpeg');
-  const executablePath = options.chromePath ?? process.env.CHROME_PATH;
+  const executable = findChrome(options.chromePath);
+  if (executable === undefined) throw new CliError('no Chrome found: install Google Chrome or Chromium, or set CHROME_PATH');
 
   const server = await startStageServer(castPath);
-  const browser = await chromium
-    .launch({
-      ...(executablePath ? { executablePath } : {}),
-      args: [
-        '--force-color-profile=srgb',
-        '--font-render-hinting=none',
-        '--disable-background-networking',
-        '--disable-component-update',
-        '--disable-background-timer-throttling',
-        '--disable-renderer-backgrounding',
-      ],
-    })
-    .catch(async (error: Error) => {
-      await server.close();
-      throw new CliError(`cannot launch Chromium (set CHROME_PATH or pass --chrome): ${error.message.split('\n')[0]}`);
-    });
+  const browser = await launchChrome(executable).catch(async (error: unknown) => {
+    await server.close();
+    throw error;
+  });
   const started = performance.now();
   mkdirSync(dirname(masterPath), { recursive: true });
   const temporary = temporarySibling(masterPath);
+  /** Size the page in CSS pixels at the capture scale, as a viewport would be. */
+  const resize = (width: number, height: number): Promise<unknown> =>
+    browser.send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: scale,
+      mobile: false,
+      screenWidth: width,
+      screenHeight: height,
+    });
   try {
     // Lay out in a viewport larger than any window, then shrink it to the stage.
-    const page = await browser.newPage({ viewport: { width: 4000, height: 3000 }, deviceScaleFactor: scale });
+    await resize(4000, 3000);
     const query = new URLSearchParams({ mode: 'capture', margin: String(margin), font: String(options.fontSize ?? 22) });
-    await page.goto(`${server.url}/terminal.html?${query.toString()}`);
-    await page.waitForFunction(() => 'stageReady' in window || 'stageError' in window, null, { timeout: 30_000 });
-    const failure = await page.evaluate(() => (window as unknown as { stageError?: string }).stageError);
+    await browser.send('Page.navigate', { url: `${server.url}/terminal.html?${query.toString()}` });
+    const failure = await stageOutcome(browser);
     if (failure) throw new CliError(`stage failed: ${failure}`);
-    const stage = await page.evaluate(() => {
-      const s = (window as unknown as { stage: StageInfo }).stage;
-      return { size: s.size, duration: s.duration, eventTimes: s.eventTimes };
-    });
-    await page.setViewportSize(stage.size);
+    const stage = await browser.evaluate<StageInfo>(
+      '({ size: window.stage.size, duration: window.stage.duration, eventTimes: window.stage.eventTimes })',
+    );
+    await resize(stage.size.width, stage.size.height);
+    const clip = { x: 0, y: 0, width: stage.size.width, height: stage.size.height, scale: 1 };
+    const screenshot = async (): Promise<Buffer> => {
+      const { data } = (await browser.send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: false })) as {
+        data: string;
+      };
+      return Buffer.from(data, 'base64');
+    };
 
     const total = Math.ceil((stage.duration + (options.holdEnd ?? 2)) * fps);
     const child = spawn(
@@ -173,8 +199,8 @@ export async function capture(castPath: string, masterPath: string, options: Ren
         changed = true;
       }
       if (changed) {
-        await page.evaluate((tt) => (window as unknown as { stage: { seek(t: number): Promise<void> } }).stage.seek(tt), t);
-        frame = await page.screenshot({ type: 'png' });
+        await browser.evaluate(`window.stage.seek(${JSON.stringify(t)})`);
+        frame = await screenshot();
         screenshots++;
       }
       await send(frame!);
@@ -195,7 +221,7 @@ export async function capture(castPath: string, masterPath: string, options: Ren
       screenshots,
       cast_duration_seconds: stage.duration,
       capture_seconds: Math.round(performance.now() - started) / 1000,
-      chromium: browser.version(),
+      chromium: browser.version,
     };
   } catch (error) {
     rmSync(temporary, { force: true });

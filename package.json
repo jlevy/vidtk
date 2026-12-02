@@ -26,7 +26,6 @@
     "@xterm/xterm": "6.0.0",
     "commander": "15.0.0",
     "picocolors": "1.1.1",
-    "playwright-core": "1.63.0",
     "yaml": "2.9.0",
     "zod": "4.6.6"
   },
