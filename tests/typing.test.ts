@@ -42,13 +42,13 @@ describe('digraph factors', () => {
 
 describe('keyIntervals', () => {
   it('reproduces a take from its seed and differs across seeds', () => {
-    const text = 'fdu ~/src --analyze code';
+    const text = 'ls -la ~/src --color';
     assert.deepEqual(keyIntervals(text, new Rng(7)), keyIntervals(text, new Rng(7)));
     assert.notDeepEqual(keyIntervals(text, new Rng(7)), keyIntervals(text, new Rng(8)));
   });
 
   it('returns one floored interval per character', () => {
-    const text = 'git status && cargo build';
+    const text = 'git status && npm run build';
     const intervals = keyIntervals(text, new Rng(3));
     assert.equal(intervals.length, [...text].length);
     assert.ok(intervals.every((s) => s >= DEFAULT_PROFILE.floorS));
@@ -64,7 +64,7 @@ describe('keyIntervals', () => {
   });
 
   it('types words in fast bursts with longer, irregular pauses between them', () => {
-    const text = 'fdu ~/src --analyze code --view languages --limit 6 --depth 2 --cache off';
+    const text = 'grep -rn TODO ~/src --include=*.ts --max-count 6 --color always | head -n 20';
     const inWord: number[] = [];
     const gaps: number[] = [];
     for (let seed = 0; seed < 60; seed++) {

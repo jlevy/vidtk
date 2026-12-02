@@ -112,7 +112,7 @@ try {
 
   // Snap the font size so a cell is a whole number of device pixels. Block glyphs span
   // exactly one advance; at a fractional cell width their anti-aliased edges leave faint
-  // seams between cells, which shows in fdu's bars.
+  // seams between cells, which shows in bar charts drawn with block characters.
   const probe = document.createElement("canvas").getContext("2d");
   probe.font = `100px "${FAMILY}"`;
   const advance = probe.measureText("M").width / 100;
@@ -121,7 +121,7 @@ try {
 
   const term = new Terminal({
     cols: cast.cols, rows: cast.rows, fontFamily: `"${FAMILY}", monospace`, fontSize,
-    // A little line spacing keeps full-block glyphs (fdu's bars) from merging row into row.
+    // A little line spacing keeps full-block glyphs (bar charts) from merging row into row.
     fontWeight: 400, fontWeightBold: 800, lineHeight: 1.1, theme, scrollback: 0,
     cursorBlink: false, cursorInactiveStyle: "block", disableStdin: true,
   });

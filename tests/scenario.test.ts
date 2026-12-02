@@ -7,7 +7,7 @@ import { expandVars, parseScenario, stepLabel } from '../src/scenario/terminal.j
 import { DEFAULT_PROFILE } from '../src/core/typing.js';
 
 describe('scenario', () => {
-  const file = '/demos/fdu/take.yaml';
+  const file = '/demos/tool/take.yaml';
 
   it('fills defaults and resolves path entries against the scenario file', () => {
     const s = parseScenario('steps:\n  - run: ls\npath: [../bin]\n', file, {});
@@ -15,7 +15,7 @@ describe('scenario', () => {
     assert.equal(s.typing.wpm, DEFAULT_PROFILE.wpm);
     assert.equal(s.terminal.font_size, 22);
     assert.deepEqual(s.resolvedPath, ['/demos/bin']);
-    assert.equal(s.resolvedCwd, '/demos/fdu');
+    assert.equal(s.resolvedCwd, '/demos/tool');
     assert.equal(s.steps[0]!.hold, 1.5);
   });
 
@@ -36,15 +36,15 @@ describe('scenario', () => {
   });
 
   it('labels a step by its label, else its first words', () => {
-    const s = parseScenario('steps: [{run: "fdu / --depth 1 --cache off"}, {comment: hi}]\n', file, {});
-    assert.equal(stepLabel(s.steps[0]!, 0), 'fdu / --depth');
+    const s = parseScenario('steps: [{run: "du -sh / --max-depth 1"}, {comment: hi}]\n', file, {});
+    assert.equal(stepLabel(s.steps[0]!, 0), 'du -sh /');
     assert.equal(stepLabel(s.steps[1]!, 1), 'step 2');
   });
 
   it('loads the shipped examples', () => {
-    const dir = join(import.meta.dirname, '../../examples/fdu');
+    const dir = join(import.meta.dirname, '../../examples/terminal');
     for (const name of readdirSync(dir).filter((n) => n.endsWith('.yaml'))) {
-      parseScenario(readFileSync(join(dir, name), 'utf8'), join(dir, name), { FDU_DEMO_TREES: '/trees', HOME: '/h' });
+      parseScenario(readFileSync(join(dir, name), 'utf8'), join(dir, name), { HOME: '/h' });
     }
   });
 });

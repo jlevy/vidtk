@@ -136,7 +136,7 @@ export const REFERENCE_TEXT =
   'the quick brown fox jumps over the lazy dog while the typist works through a long' +
   ' morning of notes and commands; find the largest files in the home directory, then' +
   ' show the code in the source tree by language and check what changed since noon.' +
-  ' git status && cargo build --release -p fdu && fdu ~/src --depth 2 --limit 10';
+  ' git status && npm run build -- --watch && ls -la ~/src | grep -v node_modules | head -n 10';
 
 export interface TypingProfile {
   /** Words per minute (five characters a word) on REFERENCE_TEXT. */
