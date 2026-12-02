@@ -10,11 +10,13 @@
 import { Command, CommanderError, Option } from 'commander';
 import { CliError, EXIT_USAGE } from '../core/errors.js';
 import { VERSION } from '../core/package.js';
+import { registerCheck } from './commands/check.js';
 import { registerDeliver } from './commands/deliver.js';
 import { registerDoctor } from './commands/doctor.js';
 import { registerDrive } from './commands/drive.js';
 import { registerFonts } from './commands/fonts.js';
 import { registerMake } from './commands/make.js';
+import { registerPublish } from './commands/publish.js';
 import { registerTake } from './commands/take.js';
 import { registerRender } from './commands/render.js';
 import { registerServe } from './commands/serve.js';
@@ -56,6 +58,9 @@ export function program(): Command {
   registerDeliver(cli);
   cli.commandsGroup('Viewing:');
   registerServe(cli);
+  cli.commandsGroup('Publishing:');
+  registerPublish(cli);
+  registerCheck(cli);
   cli.commandsGroup('Setup:');
   registerSettings(cli);
   registerDoctor(cli);

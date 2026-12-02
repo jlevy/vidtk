@@ -45,6 +45,14 @@ Viewing:
   serve [options] <cast>            serve the replay page for a cast on
                                     localhost
 
+Publishing:
+  publish [options] <scenario>      attach the README images and MP4 to a
+                                    release or an issue, then write the
+                                    declaration and the README embed
+  check [options] [declaration...]  check that the README embeds the declared
+                                    demos and Git tracks no demo media;
+                                    --release also reads each host
+
 Setup:
   settings [options] [file]         list every setting with its value and source
                                     (flag, file, or default)
