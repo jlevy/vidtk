@@ -1,15 +1,18 @@
 /**
- * `record`: run a scenario for real inside `asciinema rec --headless` and keep the result
+ * `take`: run a scenario for real inside `asciinema rec --headless` and keep the result
  * as an asciicast with chapter markers, plus a receipt of what ran and how long it took.
  */
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { extractMarkers, formatCast, markerTimes, parseCast } from './cast.js';
 import { runHidden, type StepTiming } from './driver.js';
+import { allowlistedEnv } from '../../core/env.js';
 import { CliError } from '../../core/errors.js';
 import { temporarySibling, writeFileAtomic, writeJsonAtomic } from '../../core/fsutil.js';
 import { CLI_MAIN } from '../../core/paths.js';
+import { type Provenance, provenance, receiptRelative, sourceName, sourceState } from '../../core/provenance.js';
 import { loadScenario } from '../../scenario/terminal.js';
 import { findProgram, programVersion } from '../../core/tools.js';
 
@@ -22,8 +25,11 @@ export interface TakeReceipt {
   duration_seconds: number;
   typing: { model: 'vidtk digraph model'; wpm: number; seed: number };
   command_output: 'real execution in the recording PTY, real timing';
+  /** Names, never values, of the variables the commands saw besides those the scenario sets. */
+  env_passed: string[];
   steps: (StepTiming & { cast_seconds: number | null })[];
   tools: Record<string, string>;
+  provenance: Provenance;
 }
 
 /** Quote one argument for a POSIX shell. */
@@ -49,6 +55,9 @@ export function take(scenarioFile: string, castPath: string, options: { quiet?: 
     throw new CliError(`setup: ${(error as Error).message}`, 1);
   }
 
+  // The driver inside asciinema's PTY sees this environment and gives its commands the
+  // allowlisted part of it (src/core/env.ts).
+  const asciinemaEnv = { ...process.env, TERM: 'xterm-256color' };
   const raw = temporarySibling(castPath);
   const sidecar = temporarySibling(receiptPath(castPath));
   const inner = [process.execPath, CLI_MAIN, '__drive', scenario.file, '--sidecar', sidecar].map(shellQuote).join(' ');
@@ -56,7 +65,7 @@ export function take(scenarioFile: string, castPath: string, options: { quiet?: 
     const result = spawnSync(
       asciinema,
       ['rec', '--headless', '--overwrite', '--window-size', `${scenario.terminal.cols}x${scenario.terminal.rows}`, '--command', inner, raw],
-      { stdio: ['ignore', options.quiet ? 'ignore' : 2, 2], env: { ...process.env, TERM: 'xterm-256color' } },
+      { stdio: ['ignore', options.quiet ? 'ignore' : 2, 2], env: asciinemaEnv },
     );
     if (result.status !== 0) throw new CliError(`asciinema exited with status ${String(result.status)}`, 1);
 
@@ -73,19 +82,24 @@ export function take(scenarioFile: string, castPath: string, options: { quiet?: 
 
     const timings = JSON.parse(readFileSync(sidecar, 'utf8')) as StepTiming[];
     const marks = markerTimes(events);
+    const receiptFile = receiptPath(castPath);
     const receipt: TakeReceipt = {
       kind: 'vidtk.take',
-      cast: castPath,
-      scenario: scenario.file,
+      cast: receiptRelative(receiptFile, castPath),
+      scenario: sourceName(scenario.file, sourceState(dirname(scenario.file))),
       title: scenario.title,
       terminal: `${scenario.terminal.cols}x${scenario.terminal.rows}`,
       duration_seconds: events.at(-1)?.time ?? 0,
       typing: { model: 'vidtk digraph model', wpm: scenario.typing.wpm, seed: scenario.typing.seed },
       command_output: 'real execution in the recording PTY, real timing',
+      env_passed: Object.keys(allowlistedEnv(asciinemaEnv, scenario.pass_env))
+        .filter((name) => !(name in scenario.env))
+        .sort(),
       steps: timings.map((step) => ({ ...step, cast_seconds: marks.get(step.label) ?? null })),
       tools: { asciinema: version, node: process.version },
+      provenance: provenance(receiptFile, dirname(scenario.file), { sources: [scenario.file], outputs: [castPath] }),
     };
-    writeJsonAtomic(receiptPath(castPath), receipt);
+    writeJsonAtomic(receiptFile, receipt);
     return receipt;
   } finally {
     rmSync(raw, { force: true });

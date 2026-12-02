@@ -17,7 +17,7 @@ export function registerDeliver(program: Command): void {
       const { out } = context(command);
       const info = masterInfo(master, opts.scale);
       const args = await deliver(info, opts.output, opts.profile);
-      const receipt = writeRenderReceipt(opts.cast ?? '', opts.output, opts.profile, info, args, true);
+      const receipt = writeRenderReceipt(opts.cast ?? null, opts.output, opts.profile, info, args, true);
       out.result(receipt, `${out.colors.success('delivered')} ${out.colors.path(opts.output)} from ${out.colors.path(master)}`);
     });
 }

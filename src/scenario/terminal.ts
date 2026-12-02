@@ -48,6 +48,8 @@ const ScenarioSchema = z.strictObject({
   cwd: z.string().default('.'),
   path: z.array(z.string()).default([]),
   env: z.record(z.string(), z.string()).default({}),
+  /** Names of further variables passed through from vidtk's own environment (src/core/env.ts). */
+  pass_env: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'a variable name')).default([]),
   setup: z.array(z.string()).default([]),
   lead_in: z.number().nonnegative().default(0.6),
   tail: z.number().nonnegative().default(2),

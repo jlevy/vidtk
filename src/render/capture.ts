@@ -17,6 +17,7 @@ import { dirname } from 'node:path';
 import { CliError } from '../core/errors.js';
 import { missingFaces } from './fonts.js';
 import { publish, temporarySibling, writeJsonAtomic } from '../core/fsutil.js';
+import { type Provenance, provenance, receiptRelative } from '../core/provenance.js';
 import { masterArgs, type ProfileName, profile as getProfile } from '../core/profiles.js';
 import { type ChromePage, findChrome, launchChrome } from './chrome.js';
 import { startStageServer } from './server.js';
@@ -65,12 +66,14 @@ export interface StreamInfo {
 export interface RenderReceipt {
   kind: 'vidtk.render';
   video: string;
-  cast: string;
+  /** The cast the video shows, when known. */
+  cast: string | null;
   profile: ProfileName;
   capture: Omit<Capture, 'master'> & { master: string | null };
   encoder_args: string[];
   stream: StreamInfo;
   tools: Record<string, string>;
+  provenance: Provenance;
 }
 
 interface StageInfo {
@@ -305,7 +308,7 @@ export async function deliver(captured: Capture, videoPath: string, profileName:
 
 /** Write the receipt beside a delivered video and return it. */
 export function writeRenderReceipt(
-  castPath: string,
+  castPath: string | null,
   videoPath: string,
   profileName: ProfileName,
   captured: Capture,
@@ -314,17 +317,24 @@ export function writeRenderReceipt(
 ): RenderReceipt {
   const ffmpeg = findProgram('ffmpeg');
   const { master, ...captureFields } = captured;
+  const receiptFile = videoReceiptPath(videoPath);
+  const keptMaster = masterKept && master !== videoPath ? master : null;
   const receipt: RenderReceipt = {
     kind: 'vidtk.render',
-    video: videoPath,
-    cast: castPath,
+    video: receiptRelative(receiptFile, videoPath),
+    cast: castPath === null ? null : receiptRelative(receiptFile, castPath),
     profile: profileName,
-    capture: { ...captureFields, master: masterKept ? master : null },
+    capture: { ...captureFields, master: masterKept ? receiptRelative(receiptFile, master) : null },
     encoder_args: encoderArgs,
     stream: probe(videoPath),
     tools: { chromium: captured.chromium, ffmpeg: programVersion(ffmpeg, ['-version']), node: process.version },
+    provenance: provenance(
+      receiptFile,
+      castPath === null ? null : dirname(castPath),
+      { sources: [], outputs: [castPath, keptMaster, videoPath].filter((file): file is string => file !== null) },
+    ),
   };
-  writeJsonAtomic(videoReceiptPath(videoPath), receipt);
+  writeJsonAtomic(receiptFile, receipt);
   return receipt;
 }
 

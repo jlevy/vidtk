@@ -7,11 +7,9 @@
  * `src/` never write to the terminal themselves.
  */
 
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { Command, CommanderError, Option } from 'commander';
 import { CliError, EXIT_USAGE } from '../core/errors.js';
-import { PACKAGE_ROOT } from '../core/paths.js';
+import { VERSION } from '../core/package.js';
 import { registerDeliver } from './commands/deliver.js';
 import { registerDoctor } from './commands/doctor.js';
 import { registerDrive } from './commands/drive.js';
@@ -24,7 +22,7 @@ import { registerSkill } from './commands/skill.js';
 import { registerVerify } from './commands/verify.js';
 import { createOutput, type GlobalOptions } from './lib/output.js';
 
-const { version } = JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8')) as { version: string };
+const version = VERSION;
 
 export function program(): Command {
   const cli = new Command('vidtk')

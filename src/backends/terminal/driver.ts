@@ -11,6 +11,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pc from 'picocolors';
 import { markerSequence } from './cast.js';
+import { allowlistedEnv } from '../../core/env.js';
 import { writeJsonAtomic } from '../../core/fsutil.js';
 import { loadScenario, type Scenario, type Step, stepLabel } from '../../scenario/terminal.js';
 import { DEFAULT_PROFILE, enterPause, keyIntervals, Rng, type TypingProfile } from '../../core/typing.js';
@@ -30,13 +31,14 @@ const write = (text: string): void => {
   process.stdout.write(text);
 };
 
-function commandEnv(scenario: Scenario): NodeJS.ProcessEnv {
+/** The allowlisted environment (src/core/env.ts), the terminal size, and the scenario's own variables. */
+export function commandEnv(scenario: Scenario, parent: NodeJS.ProcessEnv = process.env): Record<string, string> {
   return {
-    ...process.env,
+    ...allowlistedEnv(parent, scenario.pass_env),
     COLUMNS: String(scenario.terminal.cols),
     LINES: String(scenario.terminal.rows),
     ...scenario.env,
-    PATH: [...scenario.resolvedPath, process.env.PATH ?? ''].join(':'),
+    PATH: [...scenario.resolvedPath, parent.PATH ?? ''].join(':'),
   };
 }
 
