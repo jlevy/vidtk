@@ -56,11 +56,13 @@ The first is the ready event:
 
 ```json
 {"event": "ready", "engine": {"name": "WKWebView", "webkit_bundle_version": "21624.2.5.11.8",
- "macos": "26.5.2", "occlusion_detection_disabled": true}, "scale": 2, "pid": 36103,
+ "macos": "26.5.2", "occlusion_detection_disabled": true}, "backing_scale": 2, "pid": 36103,
  "content": {"width": 640, "height": 400}, "title_bar_points": 32}
 ```
 
-`scale` is the window’s backing scale, which both cameras film at.
+`backing_scale` is the scale the display draws the window at, device pixels a point: 2 on
+a Retina display, 1 on most CI runners.
+Both cameras film at it and write each frame at the `scale` their command asks for.
 
 Each command is one JSON object a line on standard input, with an integer `id` and an
 `op`. The host answers each with one line carrying the same `id`:
@@ -86,15 +88,17 @@ relies on that command’s effect.
 | `wheel` | `x`, `y`, `deltaX`, `deltaY`, `modifiers` | null. A trackpad’s pixel scroll; positive `deltaY` scrolls down. |
 | `key` | `type` (`down`, `up`), `keyCode`, `characters`, `ignoring`, `modifiers` | null. `keyCode` is the Mac virtual key code, `characters` what the key types with the modifiers held, and `ignoring` what it types without them. |
 | `screenshot` |  | A base64 PNG of the web content. |
-| `state` |  | `app_active`, `dropped` (real input events the window kept out of the take), `first_responder`, `occlusion_visible`. |
-| `capture` | `dir`, `format`, `quality`, `fps`, `frame` | `width`, `height`, `scale`, `title_bar_points`. Starts the window camera. |
+| `state` |  | `app_active`, `dropped` (real input events the window kept out of the take), `first_responder`, `occlusion_visible`, `web_process_pid` (the web content process, for the take’s privacy check; 0 before one starts). |
+| `capture` | `dir`, `format`, `quality`, `fps`, `scale`, `frame` | `width`, `height`, `scale`, `backing_scale`, `title_bar_points`. Starts the window camera. |
 | `stopCapture` |  | The window camera’s frames and counts (below). |
-| `film` | `dir`, `format`, `quality`, `fps` | null. Starts the snapshot camera. |
+| `film` | `dir`, `format`, `quality`, `fps`, `scale` | null. Starts the snapshot camera. |
 | `stopFilm` |  | The snapshot camera’s frames and counts (below). |
 
 `modifiers` is a list of `shift`, `control`, `option`, and `command`. `dir` is an
 absolute path, `format` is `jpeg` or `png`, `quality` is the JPEG quality from 0 to 100,
 and `fps` is the cadence asked of the camera.
+`scale` is the scale frames are written at, from above 0 to 4, the backing scale when
+left out; a camera resamples each frame it keeps to it with high-quality interpolation.
 Stopping a camera that is not running is an error.
 
 `host.ts` translates the DevTools Protocol calls the shared driver makes
@@ -129,7 +133,8 @@ it was drawn, in epoch milliseconds on the wall clock.
 Each writes a frame only when its pixels differ from the frame before.
 
 - **The window camera** (`capture`) films the window’s content below its title bar
-  through ScreenCaptureKit, at the window’s backing scale.
+  through ScreenCaptureKit at the window’s backing scale, compares each frame with the
+  one before at that scale, and writes the frames that differ at `scale`.
   The window server composites the frame, so the camera costs the page nothing it draws.
   ScreenCaptureKit delivers about the display’s rate whether or not anything changed;
   `stopCapture` reports `delivered`, `repeats` (frames equal to the one before, not
@@ -137,8 +142,9 @@ Each writes a frame only when its pixels differ from the frame before.
   `errors`. While ScreenCaptureKit films a window, macOS lays a sharing indicator over
   its traffic lights, so the window is not filmed whole.
   With `frame`, the host instead draws its title bar in-process, with the indicator
-  hidden, into `title-000.png`, `title-001.png`, … when filming starts and each time the
-  title changes, each with its `wall_ms`, for the stage to draw the window’s frame from.
+  hidden, into `title-000.png`, `title-001.png`, … at `scale` when filming starts and
+  each time the title changes, each with its `wall_ms`, for the stage to draw the
+  window’s frame from.
 - **The snapshot camera** (`film`) calls `WKWebView.takeSnapshot` on a cadence.
   Each snapshot is drawn by the page’s own web process, which slows the page, so it is
   the fallback; it needs no ScreenCaptureKit.
@@ -149,6 +155,8 @@ Each writes a frame only when its pixels differ from the frame before.
 
 A host of your own speaks this protocol from its first line: it writes the ready event,
 answers every command above, and ends when its standard input closes.
+A scenario names it in `macos.host` (the encoding guide’s macOS Host row), and the
+take’s privacy check counts the requests its pid and its web content process make.
 It may hold any web view class and configuration, and should keep the generic host’s
 input and camera behaviour, since the take relies on trusted events and on frames timed
 on the wall clock.
