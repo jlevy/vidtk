@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { CliError } from '../core/errors.js';
 import type { PublishFallback } from '../core/settings.js';
 import { formatBytes } from '../verify/budget.js';
-import { ROLE_NAMES, type Role } from './declaration.js';
+import { EXTENSIONS, ROLE_NAMES, type Role } from './manifest.js';
 
 export interface LocalFile {
   role: Role;
@@ -126,4 +126,45 @@ export function chooseFallback(
     return { role: 'still', reason: `the GIF is ${overText}`, warning: null };
   }
   return { role: 'gif', reason: 'the GIF is within its budget', warning: null };
+}
+
+/** The settings a delivery set is chosen by. */
+export interface SetChoice {
+  fallback: PublishFallback;
+  /** `video.gif.max_bytes`, which an `auto` fallback holds the GIF to. */
+  gifBudget: number | null;
+}
+
+/** One member of the set to prepare: its role and where `make` left it. */
+export interface SetSource {
+  role: Role;
+  path: string;
+  /** How messages name it: relative to the repository. */
+  shown: string;
+}
+
+/**
+ * The members of a demo's delivery set, and why the `<img>` shows what it shows: the
+ * still, the WebP, the MP4, and the GIF unless the fallback is the still. This is the one
+ * place a set's members are chosen; a channel profile that needs other members changes
+ * this function.
+ */
+export function deliverySet(
+  outDir: string,
+  stem: string,
+  choice: SetChoice,
+  shown: (path: string) => string,
+): { members: SetSource[]; fallback: FallbackChoice } {
+  const at = (role: Role): string => `${outDir}/${stem}${EXTENSIONS[role]}`;
+  const fallback = chooseFallback(choice.fallback, at('gif'), choice.gifBudget, shown(at('gif')));
+  const roles: Role[] = [
+    'webp',
+    ...(fallback.role === 'gif' ? (['gif'] as const) : []),
+    'still',
+    'video',
+  ];
+  return {
+    members: roles.map((role) => ({ role, path: at(role), shown: shown(at(role)) })),
+    fallback,
+  };
 }

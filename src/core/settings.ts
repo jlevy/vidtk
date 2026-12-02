@@ -3,7 +3,7 @@
  *
  * `DEFAULTS` holds each default once, keyed by the setting's path, with the reason or
  * measurement beside it. The schema below reads its defaults from there, the scenario
- * schema extends it, and `docs/encoding-guide.md` lists every path with its default
+ * schema extends it, and `docs/guide/encoding.md` lists every path with its default
  * (`tests/encoding-guide.test.ts` pins that table to this object).
  *
  * A value resolves in this order: a command-line flag (`--set <path>=<value>`, or a named
@@ -130,27 +130,29 @@ export const DEFAULTS = {
       width: null as number | null,
     },
   },
-  /** How `vidtk publish` hosts the README images and the MP4, and how it embeds them. */
+  /**
+   * How `vidtk prepare` names a demo's delivery set, and how `embed` and `check` place
+   * it in a README. No value names a host: a set is served from any base URL.
+   */
   publish: {
-    /**
-     * A tagged release ties the media to a version and takes no repository space; only
-     * attachments are served with an `image/*` type, which pypi-camo requires.
-     */
-    host: 'release' as PublishHost,
-    /** The repository, as OWNER/REPO; null is the one `gh` resolves for this directory. */
-    repo: null as string | null,
-    /** The issue `--host attachments` comments on; it has no default. */
-    issue: null as number | null,
-    /** The asset files' base name; null is the scenario file's name without its extension. */
+    /** The set's base name; null is the scenario file's name without its extension. */
     name: null as string | null,
+    /**
+     * Hex characters of the set id: 12 is 48 bits, so two of a demo's handful of sets
+     * collide with odds under 1 in 10^13, and a name stays short enough to read.
+     */
+    set_id_length: 12,
     /** Relative to the repository root. */
     readme: 'README.md',
-    /** The committed declaration, relative to the repository root; `{name}` is the name. */
-    declaration: 'docs/demos/{name}.yaml',
+    /**
+     * The committed declaration, relative to the repository root: the set's manifest plus
+     * where it is served. `{name}` is the name.
+     */
+    declaration: 'docs/demos/{name}.json',
     /** The comment pair around the embed: `<!-- vidtk:demo -->` … `<!-- /vidtk:demo -->`. */
     marker: 'vidtk:{name}',
-    /** CSS pixels: a 1200 px image is then about 1.5× in an 838 px README column. */
-    width: 800 as number | null,
+    /** CSS pixels for the `<img>`; null leaves it to the page, which fits its column. */
+    width: null as number | null,
     /** The image's alt text; null is the scenario's `title`. */
     alt: null as string | null,
     /**
@@ -159,14 +161,12 @@ export const DEFAULTS = {
      */
     fallback: 'auto' as PublishFallback,
     /** The text of the link to the MP4 under the image. */
-    link_text: 'Watch at full resolution',
-    /** Seconds each `gh` command or download may take; uploads run as long as the link needs. */
-    timeout: 900,
+    link_text: 'Watch the demo as an MP4 video',
+    /** Seconds `check` waits for each file it reads from a base URL. */
+    timeout: 120,
   },
 };
 
-export const PUBLISH_HOSTS = ['release', 'attachments'] as const;
-export type PublishHost = (typeof PUBLISH_HOSTS)[number];
 export const PUBLISH_FALLBACKS = ['auto', 'gif', 'still'] as const;
 export type PublishFallback = (typeof PUBLISH_FALLBACKS)[number];
 
@@ -363,23 +363,17 @@ export const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 const Publish = z
   .strictObject({
-    host: z.enum(PUBLISH_HOSTS).default(D.publish.host),
-    repo: z
-      .string()
-      .regex(/^[\w.-]+\/[\w.-]+$/, 'OWNER/REPO')
-      .nullable()
-      .default(D.publish.repo),
-    issue: z.number().int().positive().nullable().default(D.publish.issue),
     name: z
       .string()
       .regex(NAME_PATTERN, 'letters, digits, `.`, `_`, and `-`')
       .nullable()
       .default(D.publish.name),
+    set_id_length: z.number().int().min(8).max(64).default(D.publish.set_id_length),
     readme: repoPath.default(D.publish.readme),
     declaration: repoPath
       .refine(
-        (path) => /\.ya?ml$/.test(path) && !path.split('/').slice(0, -1).join('/').includes('{'),
-        'a .yaml path, with `{name}` only in the file name',
+        (path) => path.endsWith('.json') && !path.split('/').slice(0, -1).join('/').includes('{'),
+        'a .json path, with `{name}` only in the file name',
       )
       .default(D.publish.declaration),
     marker: z

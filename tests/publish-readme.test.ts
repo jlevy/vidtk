@@ -1,176 +1,187 @@
 /**
- * The declaration and the README embed, without a network: what `vidtk publish` writes
- * and `vidtk check` accepts. Ported from Metabrowser's tests/test_demo_video.py (#1012).
+ * The manifest, the declaration, and the README embed, without a network: what
+ * `vidtk prepare` and `vidtk embed` write and `vidtk check` accepts. The README cases are
+ * ported from Metabrowser's tests/test_demo_video.py (#1012).
  */
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { describe, it } from 'vitest';
-import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import {
-  type Declaration,
-  type DeclaredAsset,
   declarationText,
-  parseDeclaration,
-  releaseAssetUrl,
-} from '../src/publish/declaration.js';
-import { embedBlock, readmeProblems, replaceBlock, visibleText } from '../src/publish/readme.js';
+  declare,
+  type Manifest,
+  manifestText,
+  memberName,
+  memberUrl,
+  parseSetFile,
+  type Role,
+  ROLES,
+  setId,
+} from '../src/publish/manifest.js';
+import {
+  embedBlock,
+  type EmbeddedSet,
+  readmeProblems,
+  replaceBlock,
+  visibleText,
+} from '../src/publish/readme.js';
 
-const REPO = 'owner/demo';
-const TAG = 'v1.0.0';
-const WHERE = 'docs/demos/demo.yaml';
+const BASE = 'https://github.com/owner/demo/releases/download/demos/';
+const WHERE = 'docs/demos/demo.json';
 
-function asset(name: string, tag = TAG): DeclaredAsset {
+/** A set of the demo `demo` whose members' bytes are `take` and the role. */
+function manifestOf(take: string, roles: readonly Role[] = ROLES): Manifest {
+  const digest = (role: Role): string =>
+    createHash('sha256').update(`${take}:${role}`).digest('hex');
+  const set = setId(
+    roles.map((role) => digest(role)),
+    12,
+  );
   return {
-    name,
-    url: releaseAssetUrl(REPO, tag, name),
-    size: name.length * 100,
-    sha256: createHash('sha256').update(name).digest('hex'),
+    set,
+    assets: Object.fromEntries(
+      roles.map((role) => [
+        role,
+        { name: memberName('demo', set, role), size: 100 + role.length, sha256: digest(role) },
+      ]),
+    ) as Manifest['assets'],
   };
 }
 
-/** A release declaration whose fallback is the GIF, so its GIF is always there. */
-type ReleaseDemo = Extract<Declaration, { host: 'release' }> & {
-  assets: { gif: DeclaredAsset };
+const MANIFEST = manifestOf('take-1');
+const SET: EmbeddedSet = { manifest: MANIFEST, baseUrl: BASE, marker: 'vidtk:demo' };
+const OPTIONS = {
+  alt: 'demo: a first look',
+  width: 800,
+  linkText: 'Watch the demo as an MP4 video',
 };
+const EMBED = embedBlock(SET, OPTIONS);
+const url = (role: Role, set: EmbeddedSet = SET): string =>
+  memberUrl(set.baseUrl, set.manifest.assets[role]!.name);
+const problems = (readme: string, set: EmbeddedSet = SET): string[] =>
+  readmeProblems(readme, set, 'README.md', WHERE);
 
-/** A declaration as text holds it, loose enough to break in every way a test needs. */
-interface RawAsset {
-  name: string;
-  url: string;
-  size: unknown;
-  sha256: string;
-  label?: string;
-}
-interface Raw {
-  host: string;
-  release?: string;
-  issue?: number;
-  note?: string;
-  fallback: string;
-  assets: { still: RawAsset; webp: RawAsset; gif?: RawAsset; video: RawAsset; image?: RawAsset };
-}
-
-function on(tag: string): ReleaseDemo {
-  return {
-    host: 'release',
-    release: tag,
-    repo: REPO,
-    readme: 'README.md',
-    marker: 'vidtk:demo',
-    fallback: 'gif',
-    assets: {
-      still: asset('demo.png', tag),
-      webp: asset('demo.webp', tag),
-      gif: asset('demo.gif', tag),
-      video: asset('demo.mp4', tag),
-    },
-  };
-}
-
-const DEMO = on(TAG);
-const OPTIONS = { alt: 'demo: a first look', width: 800, linkText: 'Watch at full resolution' };
-const EMBED = embedBlock(DEMO, OPTIONS);
-const problems = (readme: string, declaration: Declaration = DEMO): string[] =>
-  readmeProblems(readme, declaration, WHERE);
-
-describe('declaration', () => {
-  it('round-trips through its text, with a header comment and sorted keys', () => {
-    const text = declarationText(DEMO);
-    assert.deepEqual(parseDeclaration(text, WHERE), DEMO);
-    assert.match(text, /^# The README demo/);
-    const keys = Object.keys(parseYaml(text) as object);
-    assert.deepEqual(keys, [...keys].sort());
+describe('set id', () => {
+  it('is the hash of the members’ digests in role order, cut to the length asked', () => {
+    const digests = ['a', 'b'].map((x) => createHash('sha256').update(x).digest('hex'));
+    const whole = createHash('sha256')
+      .update(digests.map((d) => `${d}\n`).join(''))
+      .digest('hex');
+    assert.equal(setId(digests, 12), whole.slice(0, 12));
+    assert.equal(setId(digests, 64), whole);
+    assert.notEqual(setId([...digests].reverse(), 12), setId(digests, 12));
   });
 
+  it('names every member with one stem', () => {
+    assert.deepEqual(
+      ROLES.map((role) => MANIFEST.assets[role]!.name),
+      ['webp', 'gif', 'png', 'mp4'].map((ext) => `demo-${MANIFEST.set}.${ext}`),
+    );
+  });
+});
+
+describe('manifest and declaration', () => {
+  it('round-trip through their text, with sorted keys', () => {
+    assert.deepEqual(parseSetFile(manifestText(MANIFEST), 'm'), {
+      manifest: MANIFEST,
+      baseUrl: null,
+      release: null,
+    });
+    const declared = declare(MANIFEST, BASE, 'demos');
+    const text = declarationText(declared);
+    assert.deepEqual(parseSetFile(text, WHERE), {
+      manifest: MANIFEST,
+      baseUrl: BASE,
+      release: 'demos',
+    });
+    const keys = Object.keys(JSON.parse(text) as object);
+    assert.deepEqual(keys, [...keys].sort());
+    assert.deepEqual(Object.keys((JSON.parse(text) as { assets: object }).assets), [
+      'gif',
+      'still',
+      'video',
+      'webp',
+    ]);
+  });
+
+  it('takes a set with no GIF', () => {
+    const still = manifestOf('take-1', ['webp', 'still', 'video']);
+    assert.deepEqual(parseSetFile(manifestText(still), 'm').manifest, still);
+  });
+
+  interface Raw {
+    set: string;
+    base_url?: string;
+    release?: string;
+    note?: string;
+    assets: Record<string, { name: string; size: unknown; sha256: string; label?: string }>;
+  }
   const cases: [string, (d: Raw) => void, RegExp][] = [
-    ['a missing release', (d) => delete d.release, /release:/],
     ['an extra field', (d) => (d.note = 'x'), /Unrecognized key: "note"/],
+    ['an extra role', (d) => (d.assets.image = d.assets.webp!), /Unrecognized key: "image"/],
+    ['a missing still', (d) => delete d.assets.still, /assets\.still/],
+    ['a set id that is not its digests’', (d) => (d.set = '0'.repeat(12)), /is not the set id/],
     [
-      'a tag a URL cannot hold',
-      (d) => (d.release = 'releases/v1'),
-      /a release tag such as v1\.0\.0/,
+      'a name of another set',
+      (d) => (d.assets.webp!.name = `demo-${'0'.repeat(12)}.webp`),
+      /every name must be <demo>-/,
     ],
-    ['a GIF fallback with no GIF', (d) => delete d.assets.gif, /present exactly when/],
-    ['a still fallback with a GIF', (d) => (d.fallback = 'still'), /present exactly when/],
-    ['an extra role', (d) => (d.assets.image = d.assets.webp), /Unrecognized key: "image"/],
-    ['a name of the wrong kind', (d) => (d.assets.webp.name = 'demo.gif'), /ends with \.webp/],
-    ['a size that is not a count', (d) => (d.assets.video.size = true), /assets\.video\.size/],
-    ['a zero size', (d) => (d.assets.video.size = 0), /assets\.video\.size/],
+    [
+      'a name of the wrong kind',
+      (d) => (d.assets.webp!.name = `demo-${MANIFEST.set}.gif`),
+      /every name must be/,
+    ],
+    ['two demos', (d) => (d.assets.gif!.name = `other-${MANIFEST.set}.gif`), /one <demo>/],
+    ['a size that is not a count', (d) => (d.assets.video!.size = true), /assets\.video\.size/],
+    ['a zero size', (d) => (d.assets.video!.size = 0), /assets\.video\.size/],
     ['an upper-case digest', (d) => (d.assets.gif!.sha256 = 'ABC'), /64 lowercase hex/],
-    ['an extra asset field', (d) => (d.assets.webp.label = 'x'), /Unrecognized key: "label"/],
-    [
-      'a URL on another release',
-      (d) => (d.assets.webp.url = releaseAssetUrl(REPO, 'v0.9.0', 'demo.webp')),
-      /the release's URL for demo\.webp/,
-    ],
-    [
-      'an attachment that is not an attachment URL',
-      (d) => {
-        d.host = 'attachments';
-        d.issue = 12;
-        delete d.release;
-      },
-      /user-attachments/,
-    ],
-    ['an unknown host', (d) => (d.host = 'pages'), /host/],
+    ['an extra asset field', (d) => (d.assets.webp!.label = 'x'), /Unrecognized key: "label"/],
+    ['a base URL with no slash', (d) => (d.base_url = BASE.slice(0, -1)), /ending in \//],
+    ['a relative base URL', (d) => (d.base_url = 'demos/'), /absolute http/],
+    ['an empty release', (d) => (d.release = ' '), /release/],
   ];
   for (const [what, change, message] of cases) {
     it(`refuses ${what}`, () => {
-      const raw: Raw = structuredClone(DEMO);
+      const raw = structuredClone(declare(MANIFEST, BASE, 'demos')) as unknown as Raw;
       change(raw);
-      assert.throws(() => parseDeclaration(stringifyYaml(raw), WHERE), message);
+      assert.throws(() => parseSetFile(JSON.stringify(raw), WHERE), message);
     });
   }
 
-  it('refuses text that is not a declaration, naming the remedy', () => {
-    assert.throws(() => parseDeclaration('assets: [\n', WHERE), /not valid YAML/);
+  it('refuses text that is not a set, naming the remedy', () => {
+    assert.throws(() => parseSetFile('{\n', WHERE), /not valid JSON/);
+    const text = manifestText(MANIFEST);
     assert.throws(
-      () => parseDeclaration(`<<<<<<< HEAD\n${declarationText(DEMO)}=======\n>>>>>>> x\n`, WHERE),
+      () => parseSetFile(`<<<<<<< HEAD\n${text}=======\n>>>>>>> x\n`, WHERE),
       /merge conflict/,
     );
-    assert.throws(() => parseDeclaration('[]', WHERE), /Rerun `vidtk publish`/);
-  });
-
-  it('takes attachment URLs on the attachments host', () => {
-    const { release: _, ...rest } = DEMO;
-    const attached: Declaration = {
-      ...rest,
-      host: 'attachments',
-      issue: 12,
-      assets: {
-        still: { ...DEMO.assets.still, url: 'https://github.com/user-attachments/assets/a1' },
-        webp: { ...DEMO.assets.webp, url: 'https://github.com/user-attachments/assets/a2' },
-        gif: { ...DEMO.assets.gif, url: 'https://github.com/user-attachments/assets/a3' },
-        video: { ...DEMO.assets.video, url: 'https://github.com/user-attachments/assets/a4' },
-      },
-    };
-    assert.deepEqual(parseDeclaration(declarationText(attached), WHERE), attached);
+    assert.throws(() => parseSetFile('[]', WHERE), /vidtk prepare/);
   });
 });
 
 describe('README embed', () => {
-  it('passes the block publish writes, between other text', () => {
+  it('passes the block embed writes, between other text', () => {
     assert.deepEqual(problems(`# Demo\n\n${EMBED}\n\nMore.\n`), []);
   });
 
-  it('writes the reduced-motion still first, the WebP next, and no link around the picture', () => {
-    const order = ['prefers-reduced-motion', 'image/webp', '<img', '</picture>', 'demo.mp4'];
-    const at = order.map((s) => EMBED.indexOf(s));
-    assert.deepEqual(
-      at,
-      [...at].sort((a, b) => a - b),
-    );
+  it('is one picture: the reduced-motion still, the WebP, the GIF, then the MP4 link', () => {
+    const lines = EMBED.split('\n');
+    assert.deepEqual(lines, [
+      '<!-- vidtk:demo -->',
+      `<picture><source media="(prefers-reduced-motion: reduce)" srcset="${url('still')}">` +
+        `<source srcset="${url('webp')}" type="image/webp">` +
+        `<img src="${url('gif')}" width="800" alt="demo: a first look"></picture>`,
+      '',
+      `[Watch the demo as an MP4 video](${url('video')})`,
+      '',
+      '<!-- /vidtk:demo -->',
+    ]);
     assert.ok(!/<a\b/.test(EMBED));
-    assert.match(EMBED, /width="800" alt="demo: a first look">/);
   });
 
   it('escapes alt text and link text, and leaves out a width set to null', () => {
-    const block = embedBlock(DEMO, {
-      alt: 'a "quoted" <b> & c',
-      width: null,
-      linkText: 'see [it]',
-    });
+    const block = embedBlock(SET, { alt: 'a "quoted" <b> & c', width: null, linkText: 'see [it]' });
     assert.match(block, /alt="a &quot;quoted&quot; &lt;b> &amp; c"/);
     assert.ok(!block.includes('width='));
     assert.match(block, /\[see \\\[it\\\]\]\(/);
@@ -178,44 +189,47 @@ describe('README embed', () => {
   });
 
   it('accepts the same embed with other whitespace, quoting, and attribute order', () => {
-    const { still, webp, gif, video } = DEMO.assets;
     const readme = [
       '<!--   vidtk:demo   -->',
       '<picture >',
-      `<source srcset='${still.url}' media="(prefers-reduced-motion:  reduce)" />`,
-      `<source srcset="${webp.url}" type="image/webp"/>`,
-      `<img alt="Its own words" src="${gif.url}">`,
+      `<source srcset='${url('still')}' media="(prefers-reduced-motion:  reduce)" />`,
+      `<source type="image/webp" srcset="${url('webp')}"/>`,
+      `<img alt="Its own words" src="${url('gif')}">`,
       '</picture>',
-      `<p><a href="${video.url}">the video</a></p>`,
+      `<p><a href="${url('video')}">the video</a></p>`,
       '<!-- /vidtk:demo -->',
     ].join('\n');
     assert.deepEqual(problems(readme), []);
   });
 
-  it('accepts a still fallback, whose URL the picture names twice', () => {
-    const { gif: _, ...assets } = DEMO.assets;
-    const still: Declaration = { ...DEMO, fallback: 'still', assets };
-    assert.deepEqual(problems(embedBlock(still, OPTIONS), still), []);
+  it('shows the still in the <img> of a set with no GIF', () => {
+    const still: EmbeddedSet = {
+      ...SET,
+      manifest: manifestOf('take-1', ['webp', 'still', 'video']),
+    };
+    const block = embedBlock(still, OPTIONS);
+    assert.match(block, new RegExp(`<img src="${url('still', still)}"`));
+    assert.deepEqual(problems(block, still), []);
   });
 
-  const { webp, gif, video } = DEMO.assets;
+  const older: EmbeddedSet = { ...SET, manifest: manifestOf('take-0') };
   const failing: [string, string, RegExp][] = [
     ['no block', '# Demo\n', /has no <!-- vidtk:demo --> … <!-- \/vidtk:demo --> block/],
-    ['a Markdown image', `![demo](${gif.url})\n`, /has no <!-- vidtk:demo -->/],
+    ['a Markdown image', `![demo](${url('gif')})\n`, /has no <!-- vidtk:demo -->/],
     ['an end before its begin', '<!-- /vidtk:demo -->\n<!-- vidtk:demo -->\n', /the end first/],
     ['two blocks', `${EMBED}\n${EMBED}\n`, /holds 2 and 2/],
     ['a block with no picture', '<!-- vidtk:demo -->\n<!-- /vidtk:demo -->\n', /holds 0/],
     ['two pictures', EMBED.replace('</picture>', '</picture>\n<picture></picture>'), /holds 2/],
-    ['an older release', embedBlock(on('v0.9.0'), OPTIONS), /v0\.9\.0\/demo\.webp, which/],
     [
-      'a WebP source without its type',
-      EMBED.replace(' type="image/webp"', ''),
-      /must hold, in order/,
+      'an older set',
+      embedBlock(older, OPTIONS),
+      new RegExp(`names ${url('webp', older).replaceAll('.', '\\.')}, which`),
     ],
+    ['a WebP source without its type', EMBED.replace(' type="image/webp"', ''), /must hold/],
     [
       'the WebP before the reduced-motion still',
       EMBED.replace(
-        /( {2}<source media[^\n]*\n)( {2}<source type[^\n]*\n)/,
+        /(<source media[^>]*>)(<source srcset[^>]*>)/,
         (_, reduced: string, animated: string) => animated + reduced,
       ),
       /must hold, in order/,
@@ -223,7 +237,7 @@ describe('README embed', () => {
     ['no alt text', EMBED.replace(/ alt="[^"]*"/, ' alt=" "'), /with alt text/],
     [
       'a picture inside a link',
-      EMBED.replace('<picture>', `<a href="${video.url}">\n<picture>`).replace(
+      EMBED.replace('<picture>', `<a href="${url('video')}">\n<picture>`).replace(
         '</picture>',
         '</picture></a>',
       ),
@@ -232,26 +246,26 @@ describe('README embed', () => {
     ['no MP4 link', EMBED.replace(/\[Watch[^\n]*\n/, ''), /it does 0 times/],
     [
       'the MP4 linked twice',
-      EMBED.replace('\n\n<!-- /', `\n[again](${video.url})\n\n<!-- /`),
+      EMBED.replace('\n\n<!-- /', `\n[again](${url('video')})\n\n<!-- /`),
       /it does 2 times/,
     ],
     [
-      'an http URL',
-      EMBED.replace(`srcset="${webp.url}"`, `srcset="${webp.url.replace('https:', 'http:')}"`),
+      'another base URL',
+      EMBED.replace(
+        `srcset="${url('webp')}"`,
+        `srcset="${url('webp').replace('https:', 'http:')}"`,
+      ),
       /http:\/\/github/,
     ],
     [
-      'latest/download',
-      `${EMBED}\n`.replace(
-        `(${video.url})`,
-        `(${video.url.replace(`download/${TAG}`, 'latest/download')})`,
-      ),
-      /releases\/latest\/download\/demo\.mp4/,
+      'a set file outside the block',
+      `${EMBED}\n\n![still](images/demo-${MANIFEST.set}.png)\n`,
+      /names images\/demo-[0-9a-f]{12}\.png outside/,
     ],
     [
-      'a declared file outside the block',
-      `${EMBED}\n\n![still](images/demo.gif)\n`,
-      /names images\/demo\.gif outside/,
+      'a plain demo file outside the block',
+      `${EMBED}\n\nsee demo.gif\n`,
+      /names demo\.gif outside/,
     ],
     [
       'the block in a comment',
@@ -272,46 +286,42 @@ describe('README embed', () => {
   }
 
   it('ignores references no reader sees, outside and inside the block', () => {
-    const hidden = `<!-- ${webp.url} -->\n\n\`\`\`\nimages/demo.gif\n\`\`\`\n`;
-    const inside = EMBED.replace(
-      '<picture>',
-      `<!-- ${gif.url.replace(TAG, 'v0.1.0')} -->\n<picture>`,
-    );
+    const hidden = `<!-- ${url('webp')} -->\n\n\`\`\`\nimages/demo.gif\n\`\`\`\n`;
+    const inside = EMBED.replace('<picture>', `<!-- ${url('gif', older)} -->\n<picture>`);
     assert.deepEqual(problems(`${hidden}\n${inside}\n`), []);
     assert.ok(!visibleText(hidden).includes('demo'));
   });
 
-  it('does not take another file whose name ends in a declared one', () => {
+  it('does not take another file whose name ends in a demo file’s', () => {
     assert.deepEqual(problems(`${EMBED}\n\n![other](images/mydemo.gif) and demo.gif.json\n`), []);
   });
 });
 
 describe('README update', () => {
-  const block = EMBED;
   it('replaces only what is between the markers', () => {
     const before = '# Demo\n\n<!-- vidtk:demo -->\nold\n<!-- /vidtk:demo -->\n\nMore.\n';
-    const { text, status } = replaceBlock(before, 'vidtk:demo', block, 'README.md');
+    const { text, status } = replaceBlock(before, 'vidtk:demo', EMBED, 'README.md');
     assert.equal(status, 'updated');
-    assert.equal(text, `# Demo\n\n${block}\n\nMore.\n`);
-    assert.deepEqual(replaceBlock(text, 'vidtk:demo', block, 'README.md'), {
+    assert.equal(text, `# Demo\n\n${EMBED}\n\nMore.\n`);
+    assert.deepEqual(replaceBlock(text, 'vidtk:demo', EMBED, 'README.md'), {
       text,
       status: 'unchanged',
     });
   });
 
   it('leaves a README without markers to its author, and refuses a broken pair', () => {
-    assert.deepEqual(replaceBlock('# Demo\n', 'vidtk:demo', block, 'README.md'), {
+    assert.deepEqual(replaceBlock('# Demo\n', 'vidtk:demo', EMBED, 'README.md'), {
       text: '# Demo\n',
       status: 'no-markers',
     });
     assert.throws(
-      () => replaceBlock('<!-- vidtk:demo -->\n', 'vidtk:demo', block, 'README.md'),
+      () => replaceBlock('<!-- vidtk:demo -->\n', 'vidtk:demo', EMBED, 'README.md'),
       /holds 1 and 0/,
     );
   });
 
   it('never takes markers shown in a code fence', () => {
     const doc = '```\n<!-- vidtk:demo -->\n<!-- /vidtk:demo -->\n```\n';
-    assert.equal(replaceBlock(doc, 'vidtk:demo', block, 'README.md').status, 'no-markers');
+    assert.equal(replaceBlock(doc, 'vidtk:demo', EMBED, 'README.md').status, 'no-markers');
   });
 });

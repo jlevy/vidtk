@@ -1,7 +1,7 @@
 /**
  * Delivery profiles. `render` captures once, to a lossless RGB master, and derives every
  * other delivery from the master, so `verify` and every delivery see the same frames.
- * Each delivery's knobs are settings (src/core/settings.ts); `docs/encoding-guide.md`
+ * Each delivery's knobs are settings (src/core/settings.ts); `docs/guide/encoding.md`
  * says how to choose them.
  *
  * - The master keeps the screenshots exactly (RGB, lossless) and is tagged sRGB. It has

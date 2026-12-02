@@ -1,3 +1,0 @@
-#!/bin/sh
-# Small deliveries with receipts, for the publishing tests (fake-deliveries.mjs).
-exec node "$(dirname "$0")/fake-deliveries.mjs" "$@"

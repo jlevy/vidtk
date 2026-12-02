@@ -1,29 +1,33 @@
 /**
- * The README side of a published demo: the embed `vidtk publish` writes between two
- * marker comments, and the check that the README embeds exactly the declared assets.
- *
- * The embed is a `<picture>`, never inside a link (GitHub's render outside a repository
- * page, as on npm, wraps an `<img>` in a link and moves it out of a linked `<picture>`,
- * orphaning the WebP source):
+ * The README side of a delivery set: the `<picture>` embed, the github-readme channel's
+ * embed, which `vidtk embed` renders for a base URL and writes between two marker
+ * comments, and the check that a README embeds exactly one declared set:
  *
  *     <!-- vidtk:demo -->
- *     <picture>
- *       <source media="(prefers-reduced-motion: reduce)" srcset="…/demo.png">
- *       <source type="image/webp" srcset="…/demo.webp">
- *       <img src="…/demo.gif" width="800" alt="…">
- *     </picture>
+ *     <picture><source media="(prefers-reduced-motion: reduce)" srcset="…/demo-<id>.png"><source srcset="…/demo-<id>.webp" type="image/webp"><img src="…/demo-<id>.gif" alt="…"></picture>
  *
- *     [Watch at full resolution](…/demo.mp4)
+ *     [Watch the demo as an MP4 video](…/demo-<id>.mp4)
  *
  *     <!-- /vidtk:demo -->
  *
- * A browser takes the first `<source>` that matches, so the reduced-motion still comes
- * first. What no reader sees, HTML comments and fenced code blocks (an unclosed fence
- * runs to the end, as CommonMark has it), never counts as an embed or a reference.
+ * This is the form Metabrowser's #1012 writes. A browser takes the first `<source>` that
+ * matches, so the reduced-motion still comes first. Nothing links the picture: GitHub's
+ * Markdown API, given no repository, moves the `<img>` out of a linked `<picture>` into a
+ * link of its own, which orphans the WebP source (checked 2026-12-02). The MP4 is linked
+ * on its own line instead. What no reader sees, HTML comments and fenced code blocks (an
+ * unclosed fence runs to the end, as CommonMark has it), never counts as an embed or a
+ * reference.
  */
 
 import { CliError } from '../core/errors.js';
-import { type Declaration, declaredAssets, fallbackAsset } from './declaration.js';
+import {
+  EXTENSIONS,
+  type Manifest,
+  memberUrl,
+  type Role,
+  type SetAsset,
+  setMembers,
+} from './manifest.js';
 
 /** A stretch of a README: text a reader sees, or a comment or fenced block nobody sees. */
 interface Segment {
@@ -118,24 +122,36 @@ const attribute = (value: string): string =>
   value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 const linkText = (value: string): string => value.replace(/[[\]\\]/g, '\\$&');
 
-/** The README's demo block, markers included. */
-export function embedBlock(declaration: Declaration, options: EmbedOptions): string {
-  const { begin, end } = markerComments(declaration.marker);
-  const { still, webp, video } = declaration.assets;
+/** A set as a README embeds it: its manifest, where it is served, and its marker. */
+export interface EmbeddedSet {
+  manifest: Manifest;
+  baseUrl: string;
+  marker: string;
+}
+
+/** The member the `<img>` shows: the GIF, or the still when the set has no GIF. */
+export const fallbackRole = (manifest: Manifest): Role =>
+  manifest.assets.gif === undefined ? 'still' : 'gif';
+
+const urlOf = (set: EmbeddedSet, asset: SetAsset): string => memberUrl(set.baseUrl, asset.name);
+
+/** The demo block, markers included, for the set served from its base URL. */
+export function embedBlock(set: EmbeddedSet, options: EmbedOptions): string {
+  const { begin, end } = markerComments(set.marker);
+  const { still, webp, video } = set.manifest.assets;
+  const fallback = set.manifest.assets[fallbackRole(set.manifest)]!;
   const img = [
-    `src="${fallbackAsset(declaration).url}"`,
+    `src="${urlOf(set, fallback)}"`,
     ...(options.width === null ? [] : [`width="${options.width}"`]),
     `alt="${attribute(options.alt)}"`,
   ];
   return [
     begin,
-    '<picture>',
-    `  <source media="(prefers-reduced-motion: reduce)" srcset="${still.url}">`,
-    `  <source type="image/webp" srcset="${webp.url}">`,
-    `  <img ${img.join(' ')}>`,
-    '</picture>',
+    `<picture><source media="(prefers-reduced-motion: reduce)" srcset="${urlOf(set, still)}">` +
+      `<source srcset="${urlOf(set, webp)}" type="image/webp">` +
+      `<img ${img.join(' ')}></picture>`,
     '',
-    `[${linkText(options.linkText)}](${video.url})`,
+    `[${linkText(options.linkText)}](${urlOf(set, video)})`,
     '',
     end,
   ].join('\n');
@@ -164,17 +180,17 @@ export function replaceBlock(
   return { text: next, status: next === text ? 'unchanged' : 'updated' };
 }
 
-/** Whether the README's demo block can be replaced; a broken pair is refused up front. */
-export function requireReplaceable(text: string, marker: string, readme: string): void {
-  replaceBlock(text, marker, '', readme);
-}
-
 const NAME_CHAR = 'A-Za-z0-9._-';
-/** Every reference to the file `name`: a URL or path ending in it, as the text spells it. */
-function references(text: string, name: string): string[] {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Every reference to a file of the demo `demo`, any set's or none: a URL or path ending
+ * in `<demo>.<ext>` or `<demo>-<hex>.<ext>`, as the text spells it.
+ */
+function demoReferences(text: string, demo: string): string[] {
+  const extensions = [...Object.values(EXTENSIONS), '.json'].map((e) => escapeRegex(e)).join('|');
   const pattern = new RegExp(
-    `[^\\s()\\[\\]"'<>\`]*(?<![${NAME_CHAR}])${escaped}(?![${NAME_CHAR}])`,
+    `[^\\s()\\[\\]"'<>\`]*(?<![${NAME_CHAR}])${escapeRegex(demo)}(?:-[0-9a-f]{8,64})?(?:${extensions})(?![${NAME_CHAR}])`,
     'g',
   );
   return [...text.matchAll(pattern)].map((m) => m[0]);
@@ -190,12 +206,12 @@ function attributes(tag: string): Map<string, string> {
 }
 
 /** Problems with the one `<picture>` of a demo block, given its visible text. */
-function pictureProblems(shown: string, declaration: Declaration, readme: string): string[] {
+function pictureProblems(shown: string, set: EmbeddedSet, readme: string): string[] {
   const pictures = [...shown.matchAll(/<picture\b[^>]*>([\s\S]*?)<\/picture\s*>/gi)];
   if (pictures.length !== 1) {
     return [
       `${readme}'s demo block must hold exactly one <picture>; it holds ${pictures.length}. ` +
-        'Rerun `vidtk publish` to write the embed again',
+        'Write the embed again with vidtk embed --write',
     ];
   }
   const picture = pictures[0]!;
@@ -203,18 +219,19 @@ function pictureProblems(shown: string, declaration: Declaration, readme: string
   const before = shown.slice(0, picture.index);
   if ((before.match(/<a\b/gi)?.length ?? 0) > (before.match(/<\/a\s*>/gi)?.length ?? 0)) {
     problems.push(
-      `${readme}'s demo <picture> is inside a link: on npm GitHub moves its <img> out of the ` +
-        '<picture>, which orphans the WebP source. Link the MP4 on its own line instead',
+      `${readme}'s demo <picture> is inside a link: GitHub's render outside a repository moves ` +
+        'its <img> out of the <picture>, which orphans the WebP source. Link the MP4 on its own ' +
+        'line instead',
     );
   }
   const tags = [...picture[1]!.matchAll(/<(source|img)\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)].map(
     (m) => ({ kind: m[1]!.toLowerCase(), attrs: attributes(m[2]!) }),
   );
-  const { still, webp } = declaration.assets;
-  const fallback = fallbackAsset(declaration);
+  const { still, webp } = set.manifest.assets;
+  const fallback = urlOf(set, set.manifest.assets[fallbackRole(set.manifest)]!);
   const expected =
-    `a <source media="(prefers-reduced-motion: reduce)" srcset="${still.url}">, then a ` +
-    `<source type="image/webp" srcset="${webp.url}">, then an <img src="${fallback.url}"> ` +
+    `a <source media="(prefers-reduced-motion: reduce)" srcset="${urlOf(set, still)}">, then a ` +
+    `<source srcset="${urlOf(set, webp)}" type="image/webp">, then an <img src="${fallback}"> ` +
     'with alt text';
   const [reduced, animated, img] = tags;
   const media = reduced?.attrs.get('media')?.replace(/\s+/g, ' ').trim();
@@ -222,12 +239,12 @@ function pictureProblems(shown: string, declaration: Declaration, readme: string
     tags.length === 3 &&
     reduced?.kind === 'source' &&
     media === '(prefers-reduced-motion: reduce)' &&
-    reduced.attrs.get('srcset') === still.url &&
+    reduced.attrs.get('srcset') === urlOf(set, still) &&
     animated?.kind === 'source' &&
     animated.attrs.get('type') === 'image/webp' &&
-    animated.attrs.get('srcset') === webp.url &&
+    animated.attrs.get('srcset') === urlOf(set, webp) &&
     img?.kind === 'img' &&
-    img.attrs.get('src') === fallback.url &&
+    img.attrs.get('src') === fallback &&
     (img.attrs.get('alt')?.trim() ?? '') !== '';
   if (!ok) {
     problems.push(`${readme}'s demo <picture> must hold, in order, ${expected}`);
@@ -235,7 +252,7 @@ function pictureProblems(shown: string, declaration: Declaration, readme: string
   return problems;
 }
 
-/** How many times the README links `url`, as a Markdown link or an `href`. */
+/** How many times the text links `url`, as a Markdown link or an `href`. */
 function linksTo(text: string, url: string): number {
   return [
     ...text.matchAll(/\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)|\bhref\s*=\s*"([^"]*)"/g),
@@ -243,22 +260,22 @@ function linksTo(text: string, url: string): number {
 }
 
 /**
- * What is wrong with the README's embed of a declared demo: the block is missing or
- * broken, the `<picture>` is not the declared one or sits in a link, the MP4 is not
- * linked exactly once, or a declared file is named by another URL or outside the block.
+ * What is wrong with `readme`'s embed of a declared set: the block is missing or broken,
+ * the `<picture>` is not the set's or sits in a link, the MP4 is not linked exactly once,
+ * or a reader sees any other reference to the demo's files, of this set or another.
  */
 export function readmeProblems(
   text: string,
-  declaration: Declaration,
-  declarationPath: string,
+  set: EmbeddedSet,
+  readme: string,
+  declaration: string,
 ): string[] {
-  const readme = declaration.readme;
-  const { begin, end } = markerComments(declaration.marker);
-  const found = findBlock(text, declaration.marker, readme);
+  const { begin, end } = markerComments(set.marker);
+  const found = findBlock(text, set.marker, readme);
   if (found.kind === 'absent') {
     return [
-      `${readme} has no ${begin} … ${end} block: put the embed \`vidtk publish\` printed ` +
-        'where the demo goes, or rerun it once the markers are there',
+      `${readme} has no ${begin} … ${end} block: put the markers where the demo goes, then ` +
+        'run vidtk embed --write',
     ];
   }
   if (found.kind === 'broken') {
@@ -266,29 +283,26 @@ export function readmeProblems(
   }
   const shown = visibleText(text.slice(found.begin.end, found.end.start));
   const outside = visibleText(text.slice(0, found.begin.start) + '\n' + text.slice(found.end.end));
-  const problems = pictureProblems(shown, declaration, readme);
-  const video = declaration.assets.video.url;
+  const problems = pictureProblems(shown, set, readme);
+  const video = urlOf(set, set.manifest.assets.video);
   const linked = linksTo(shown, video);
   if (linked !== 1) {
     problems.push(
       `${readme}'s demo block must link the MP4 once, as [text](${video}); it does ${linked} times`,
     );
   }
-  for (const [, asset] of declaredAssets(declaration)) {
-    for (const ref of new Set(references(shown, asset.name))) {
-      if (ref !== asset.url) {
-        problems.push(
-          `${readme} names ${ref}, which ${declarationPath} does not declare; ` +
-            `it declares ${asset.url}`,
-        );
-      }
+  const demo = set.manifest.assets.video.name.slice(0, -`-${set.manifest.set}.mp4`.length);
+  const declared = new Set(setMembers(set.manifest.assets).map(([, asset]) => urlOf(set, asset)));
+  for (const ref of new Set(demoReferences(shown, demo))) {
+    if (!declared.has(ref)) {
+      problems.push(`${readme} names ${ref}, which ${declaration} does not declare`);
     }
-    for (const ref of new Set(references(outside, asset.name))) {
-      problems.push(
-        `${readme} names ${ref} outside its ${begin} block; \`vidtk publish\` keeps only the ` +
-          'block current, so name the demo only there',
-      );
-    }
+  }
+  for (const ref of new Set(demoReferences(outside, demo))) {
+    problems.push(
+      `${readme} names ${ref} outside its ${begin} block; name the demo only there, where ` +
+        'vidtk embed --write keeps it current',
+    );
   }
   return problems;
 }

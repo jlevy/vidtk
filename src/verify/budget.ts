@@ -40,7 +40,7 @@ export function overBudgetAdvice(
   const [rate, width, quality] = SIZE_KNOBS[profile];
   return (
     `${formatBytes(bytes)} is over its ${formatBytes(maxBytes)} budget: lower ${rate} first, ` +
-    `then ${width}, then shorten the take, and ${quality} last (docs/encoding-guide.md)`
+    `then ${width}, then shorten the take, and ${quality} last (vidtk guide encoding)`
   );
 }
 

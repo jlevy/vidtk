@@ -14,7 +14,7 @@ A setting is a dotted path, such as `video.gif.fps`. It resolves in this order:
 2. The scenario file, where settings sit at the top level beside `steps`, or the file
    `render`, `deliver`, and `serve` read with `--settings` (a scenario file works there
    too).
-3. The default, from `DEFAULTS` in [`src/core/settings.ts`](../src/core/settings.ts),
+3. The default, from `DEFAULTS` in [`src/core/settings.ts`](../../src/core/settings.ts),
    where each default has its reason beside it.
 
 A `--set` value is read as YAML, so `--set video.webp.lossless=true` is a boolean and
@@ -51,7 +51,7 @@ default shown matches `DEFAULTS`, so the tables cannot drift from the code.
 
 | Setting | Default | Typical | Controls, and how to choose |
 | --- | --- | --- | --- |
-| `typing.wpm` | `220` | 120–250 | Typing speed, as a fast typist’s burst rate. Slower than about 150 makes viewers wait for the command; the model is in [`src/core/typing.ts`](../src/core/typing.ts). |
+| `typing.wpm` | `220` | 120–250 | Typing speed, as a fast typist’s burst rate. Slower than about 150 makes viewers wait for the command; the model is in [`src/core/typing.ts`](../../src/core/typing.ts). |
 | `typing.seed` | `1` | | Fixes the random typing rhythm. Change it to get a different rhythm, and keep it fixed to remake a demo identically. |
 | `typing.jitter` | `0.3` | 0.15–0.4 | Spread of each key interval (log-normal sigma). 0 types like a metronome, which reads as fake; a larger spread reads as hesitation. |
 | `lead_in` | `0.6` | 0.3–1.0 | Seconds of prompt before the first keystroke, so a viewer’s eye lands first. |
@@ -125,23 +125,22 @@ Homebrew’s `ffmpeg` has none; `ffmpeg-full` does.
 
 ### Publishing (`publish`)
 
-These shape what `vidtk publish` uploads and the embed it writes; see
-[Publishing a Demo](../README.md#publishing-a-demo).
+These shape the delivery set `vidtk prepare` makes and the embed `vidtk embed` writes;
+`vidtk guide github` walks through the loop, and
+[Publishing a Demo](../../README.md#publishing-a-demo) has the short version.
 
 | Setting | Default | Typical | Controls, and how to choose |
 | --- | --- | --- | --- |
-| `publish.host` | `release` | | Where the files go (`--host`). `release` attaches them to a tagged release: the demo belongs to a version and takes no repository space. `attachments` attaches them to an issue comment, served with an image type: use it when the README is also a PyPI page. See [Hosting](#hosting). |
-| `publish.repo` | `null` | | OWNER/REPO (`--repo`); `null` asks `gh` for the repository of the working directory. Set it when that is a fork. |
-| `publish.issue` | `null` | | The issue whose comment takes the attachments (`--issue`); `--host attachments` needs one. A long-lived tracking issue keeps every recording in one place. |
-| `publish.name` | `null` | | The files' base name (`demo` gives `demo.webp`, `demo.png`, `demo.gif`, `demo.mp4`); `null` is the scenario file’s name. Give each demo in a repository its own. |
-| `publish.readme` | `README.md` | | The README `publish` updates and `check` reads, relative to the repository root. |
-| `publish.declaration` | `docs/demos/{name}.yaml` | | Where the declaration goes, relative to the repository root. `check` with no arguments reads every file this pattern matches, so give declarations a directory of their own. |
-| `publish.marker` | `vidtk:{name}` | | The comment pair around the embed, `<!-- vidtk:demo -->` and `<!-- /vidtk:demo -->`. `publish` replaces only what is between them, and prints the block when the README has neither. |
-| `publish.width` | `800` | 600–900 | The `<img>`’s `width` in CSS pixels; `null` leaves it out. 800 shows a 1200 px image at about 1.5× in the 838 px README column. GitHub turns a `height` into `max-height`, so none is written. |
-| `publish.alt` | `null` | | The image’s alt text; `null` is the scenario’s `title`, and `publish` refuses an image with neither. Say what the demo shows. |
-| `publish.fallback` | `auto` | | What the `<img>` shows, which is what npm and PyPI readers see. `auto` is the GIF unless it is missing or over `video.gif.max_bytes`, then the still; `gif` or `still` picks one. Only the files the embed names are uploaded. |
-| `publish.link_text` | `Watch at full resolution` | | The link to the MP4 under the image. GitHub never plays a release asset inline, so the MP4 is a link, not a `<video>`. |
-| `publish.timeout` | `900` | 60–3600 | Seconds each `gh` command or download may take. Raise it to upload a large MP4 over a slow link. |
+| `publish.name` | `null` | | The demo's name in its files (`demo` gives `demo-<set id>.webp` and so on); `null` is the scenario file’s name. Give each demo in a repository its own. |
+| `publish.set_id_length` | `12` | 12–16 | Hex characters of the set id, the hash of the members' bytes that names every file. 12 is 48 bits: a demo's few sets collide with odds under 1 in 10^13, and the names stay readable. |
+| `publish.readme` | `README.md` | | The README `embed --write` updates and `check` reads, relative to the repository root. |
+| `publish.declaration` | `docs/demos/{name}.json` | | Where `embed --write` writes the declaration: the set's manifest plus `base_url`. `check` with no arguments reads every file this pattern matches, so give declarations a directory of their own. |
+| `publish.marker` | `vidtk:{name}` | | The comment pair around the embed, `<!-- vidtk:demo -->` and `<!-- /vidtk:demo -->`. `embed --write` replaces only what is between them, and refuses a README with neither. |
+| `publish.width` | `null` | 600–900 | The `<img>`’s `width` in CSS pixels; `null` leaves it out and the image shows at its own width, up to the column. GitHub turns a `height` into `max-height`, so none is written. |
+| `publish.alt` | `null` | | The image’s alt text; `null` is the scenario’s `title`, and `embed` refuses an image with neither. Say what the demo shows. |
+| `publish.fallback` | `auto` | | What the `<img>` shows, which is what npm and PyPI readers see. `auto` is the GIF unless it is missing or over `video.gif.max_bytes`, then the still; `gif` or `still` picks one. A set has a GIF only when the `<img>` shows it. |
+| `publish.link_text` | `Watch the demo as an MP4 video` | | The link to the MP4 under the image. GitHub never plays a release asset inline, so the MP4 is a link, not a `<video>`. |
+| `publish.timeout` | `120` | 30–900 | Seconds `check` waits for each file it reads back. Raise it to read a large MP4 over a slow link. |
 
 ## Size Budgets
 
@@ -240,95 +239,6 @@ A second encode of the same take (25.8 s, 1200 px, duplicate frames dropped firs
 
 Dropping duplicate frames first saved only 3%, since `libwebp_anim` already merges
 identical frames, and it made the 50 fps GIF slightly larger (15.8 MB against 15.4 MB).
-
-## Delivering to a GitHub README
-
-A README image is seen in three places: on github.com, on npm, and on PyPI.
-The defaults aim at all three.
-These facts were checked on 2026-12-01; the
-[shared demo toolkit plan](https://github.com/jlevy/metabrowser/pull/1014) records how.
-
-### What to Deliver
-
-```sh
-vidtk make demo.yaml --gif --webp --still
-```
-
-- **Animated WebP as the image.** It is a third of the GIF’s size at the same rate on
-  the terminal sample, and about 40% on the window sample, and every current browser
-  plays it.
-- **A GIF as the fallback `<img>`.** github.com never downloads it, but npm and PyPI
-  always show the fallback, so it is what package-page readers see.
-  When the GIF is over its budget, use the still as the fallback instead.
-- **A still for reduced motion.** GitHub’s own pause control reaches only a bare GIF,
-  never WebP or anything inside `<picture>`, so readers who prefer reduced motion get
-  the still.
-- **The MP4 as a link.** GitHub removes a `<video>` that points at a release asset and
-  never plays video inline, so link the 2× MP4 under the image for readers who want full
-  resolution.
-- **Dark and light** are off by default.
-  A `prefers-color-scheme` pair of sources doubles the media, so make one only when the
-  app has both themes.
-
-When one frame shows the value, as with search output or a diff, embed the still alone.
-When a walkthrough runs over about 30 s, link the MP4 rather than animate it.
-
-### Width, Rate, and Length
-
-- **Width.** The README column is 838 CSS pixels on a desktop and 294–364 on phones.
-  Deliver about 1.5 times the shown width and set `width="800"` in the markup: a
-  1200 px image is then sharp on a desktop and over 3× on a phone.
-  The 1× width of a terminal take follows from `terminal.cols` and `font_size`; set
-  `video.webp.width` and `video.gif.width` when it is far from that.
-  Use 1600 px only for loops of about 12 s or less.
-- **Frame rate.** 25 fps; 50 only for scroll- or animation-heavy UI.
-  Most surveyed README loops run at 10–25 fps.
-- **Length.** 6–20 s keeps the image within its budget at 25 fps.
-- **Budget.** Aim for 3 MB; the default budget warns over 5 MiB, camo’s limit on a
-  proxied image. The median of 18 surveyed animated README demos was about 1.35 MB, and
-  only 3 were over 5 MB. 15 of 37 surveyed repositories lead with a still screenshot.
-
-### Hosting
-
-Host the files as assets of a published GitHub release, by default, or as attachments
-when the README is also a PyPI page.
-`vidtk publish` uploads them, reads each back, and writes the declaration and the
-markup below; [Publishing a Demo](../README.md#publishing-a-demo) has the steps, and
-`publish.host` chooses where.
-
-- **A release** ties the media to a version and takes no repository space.
-  github.com and npm render its asset URLs unproxied, and Chromium, WebKit, and Firefox
-  play WebP and GIF from them inside `<img>`.
-  A draft release’s assets are not public, so publish the release first.
-- **Attachments** (`gh issue comment --attach`, gh 2.99 or later, or the web editor) are
-  served with their real `image/*` type.
-  PyPI proxies every README image through pypi-camo, which refuses any response not
-  typed `image/*`; release assets are typed `application/octet-stream`, so on PyPI only
-  attachments work. Images are capped at 10 MB.
-
-### Markup
-
-`vidtk publish` writes this between the `publish.marker` comments, and `vidtk check`
-fails a README whose embed strays from it:
-
-```html
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/OWNER/REPO/releases/download/v1.0.0/demo.png">
-  <source type="image/webp" srcset="https://github.com/OWNER/REPO/releases/download/v1.0.0/demo.webp">
-  <img src="https://github.com/OWNER/REPO/releases/download/v1.0.0/demo.gif" width="800" alt="What the demo shows">
-</picture>
-
-[Watch at full resolution](https://github.com/OWNER/REPO/releases/download/v1.0.0/demo.mp4)
-```
-
-- Put the reduced-motion source first: a browser takes the first source that matches.
-- Use absolute URLs: npm and PyPI render the README away from the repository.
-- Never wrap `<picture>` in `<a>`. Outside a repository page, as on npm, GitHub’s render
-  wraps the `<img>` in a link of its own and moves it out of the `<picture>`, which
-  orphans the WebP source.
-- Leave out `height`, `srcset` descriptors, `sizes`, `loading`, and `style`: GitHub strips
-  them or turns `height` into `max-height`.
-- PyPI keeps `<picture>` but strips `<source>`, so it always shows the `<img>`.
 
 <!-- This document follows common-doc-guidelines.md.
 See github.com/jlevy/practical-prose and review guidelines before editing.

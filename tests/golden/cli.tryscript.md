@@ -46,25 +46,110 @@ Viewing:
                                     localhost
 
 Publishing:
-  publish [options] <scenario>      attach the README images and MP4 to a
-                                    release or an issue, then write the
-                                    declaration and the README embed
-  check [options] [declaration...]  check that the README embeds the declared
-                                    demos and Git tracks no demo media;
-                                    --release also reads each host
+  prepare [options] <scenario>      copy a demo’s deliveries to a
+                                    content-addressed set with its manifest, and
+                                    print the steps that publish it
+  embed [options] <base-url>        print the README embed of a prepared set;
+                                    --write puts it in the README’s demo block
+                                    and writes the declaration
+  check [options] [base-url]        check the README embeds the declared demo
+                                    sets and Git tracks no demo media; with a
+                                    base URL or --remote, read each set from its
+                                    host, all or none
+  referenced [options] <file...>    list the demo sets the files name where a
+                                    reader sees them; --unreferenced lists the
+                                    files of known sets none of them names, to
+                                    prune
 
 Setup:
   settings [options] [file]         list every setting with its value and source
                                     (flag, file, or default)
   doctor                            report the external programs and assets the
                                     pipeline needs
+  guide [topic]                     list the guides; `guide <topic>` prints one,
+                                    such as github or encoding
   fonts                             fetch the pinned terminal font and verify it
                                     by SHA-256
   skill                             print the agent skill (SKILL.md); `skill
                                     install` installs it for agents
 
 Pipeline: take → render a lossless master → verify → deliver; `make` runs it all.
+Publishing loop: prepare → upload the set to any host → check <base-url> →
+embed --write → commit; later, `referenced --unreferenced` lists old sets to
+prune. vidtk talks to no host: prepare prints each step as a command, and
+`vidtk guide github` gives the gh ones.
+Guides: `vidtk guide` lists them, such as `vidtk guide github`.
 Agents: `vidtk skill` prints the workflow; `vidtk skill install` installs it.
+? 0
+```
+
+# Test: prepare’s help states the publishing loop
+
+```console
+$ vidtk prepare --help
+Usage: vidtk prepare [options] <scenario>
+
+copy a demo’s deliveries to a content-addressed set with its manifest, and print
+the steps that publish it
+
+Arguments:
+  scenario             the scenario `make` delivered from; it names the files
+                       and holds settings
+
+Options:
+  --out <dir>          where `make` wrote the deliveries; the set goes in its
+                       sets/ (default: "out")
+  --base-url <url>     where the set will be served, for the printed steps
+  --release-url <url>  a GitHub release’s page, for gh steps
+                       (https://github.com/<owner>/<repo>/releases/tag/<tag>)
+  --repo <owner/repo>  with --tag: the GitHub release, for gh steps
+  --tag <tag>          with --repo: the release’s tag
+  --release <label>    a label the declaration keeps, such as a tag (default:
+                       the tag)
+  --set <path=value>   set any setting, repeatable (`vidtk settings` lists them)
+                       (default: [])
+  -h, --help           display help for command
+
+Publishing loop: prepare → upload the set to any host → check <base-url> →
+embed --write → commit; later, `referenced --unreferenced` lists old sets to
+prune. vidtk talks to no host: prepare prints each step as a command, and
+`vidtk guide github` gives the gh ones.
+? 0
+```
+
+# Test: guide lists the topics shipped with the package, and prints one
+
+```console
+$ vidtk guide
+  encoding  Encoding Guide
+  github    Publishing a Demo to a GitHub README
+
+Print one with `vidtk guide <topic>`.
+? 0
+```
+
+```console
+$ vidtk guide --json
+[
+  {
+    "topic": "encoding",
+    "title": "Encoding Guide"
+  },
+  {
+    "topic": "github",
+    "title": "Publishing a Demo to a GitHub README"
+  }
+]
+? 0
+```
+
+```console
+$ vidtk guide github | head -3; vidtk guide nope; echo "exit $?"
+# Publishing a Demo to a GitHub README
+
+A README image is seen in three places: on github.com, on npm, and on PyPI.
+✗ error: no guide named nope; the guides are encoding, github
+exit 2
 ? 0
 ```
 

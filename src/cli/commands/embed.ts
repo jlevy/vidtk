@@ -1,0 +1,90 @@
+/** `vidtk embed`: the README embed of a prepared set, and with --write the README and declaration. */
+
+import { readFileSync } from 'node:fs';
+import type { Command } from 'commander';
+import { CliError } from '../../core/errors.js';
+import { resolveSettings } from '../../core/settings.js';
+import { type EmbedResult, embedSet } from '../../publish/embed.js';
+import { repositoryRoot } from '../../publish/git.js';
+import { isBaseUrl } from '../../publish/manifest.js';
+import { context } from '../lib/context.js';
+import type { Output } from '../lib/output.js';
+import {
+  addSettingsOptions,
+  flagOverrides,
+  readSettingsFile,
+  type SettingsFlags,
+} from '../lib/settings.js';
+
+interface EmbedOptions extends SettingsFlags {
+  manifest: string;
+  write?: boolean;
+  release?: string;
+}
+
+/** A scenario's `title`, the default alt text, or empty. */
+export function scenarioTitle(raw: unknown): string {
+  return typeof raw === 'object' && raw !== null && 'title' in raw && typeof raw.title === 'string'
+    ? raw.title
+    : '';
+}
+
+function summary(out: Output, result: EmbedResult): string {
+  if (result.readme === null || result.declaration === null) {
+    return result.embed;
+  }
+  const path = out.colors.path;
+  return [
+    result.readme.status === 'updated'
+      ? `${out.colors.success('embedded')} set ${result.set} of ${result.name} in ${path(result.readme.path)}`
+      : `${path(result.readme.path)} already embeds set ${result.set} of ${result.name}`,
+    result.declaration.status === 'written'
+      ? `wrote ${path(result.declaration.path)}`
+      : `${path(result.declaration.path)} is unchanged`,
+  ].join('\n');
+}
+
+export function registerEmbed(program: Command): void {
+  const command = program
+    .command('embed')
+    .description(
+      'print the README embed of a prepared set; --write puts it in the README’s demo block and writes the declaration',
+    )
+    .argument('<base-url>', 'where the set is served: each file’s name is appended to it')
+    .requiredOption('--manifest <file>', 'the set’s manifest from prepare, or a declaration')
+    .option(
+      '--write',
+      'replace the README’s demo block and write the declaration; run `vidtk check <base-url> --manifest <file> &&` first',
+    )
+    .option('--release <label>', 'a label the declaration keeps, such as a release tag');
+  addSettingsOptions(command, { file: true, dryRun: false }).action(
+    (baseUrl: string, opts: EmbedOptions, cmd: Command) => {
+      const manifestFile = opts.manifest;
+      const { out } = context(cmd);
+      if (!isBaseUrl(baseUrl)) {
+        throw new CliError(
+          `<base-url> is an absolute http(s) URL ending in /, which each file's name is appended to; got ${baseUrl}`,
+        );
+      }
+      const raw = readSettingsFile(opts.settings);
+      const { settings } = resolveSettings(raw, flagOverrides(opts), opts.settings);
+      let text: string;
+      try {
+        text = readFileSync(manifestFile, 'utf8');
+      } catch {
+        throw new CliError(`cannot read ${manifestFile}`);
+      }
+      const result = embedSet({
+        root: opts.write ? repositoryRoot(process.cwd()) : process.cwd(),
+        settings: settings.publish,
+        manifestText: text,
+        manifestShown: manifestFile,
+        baseUrl,
+        release: opts.release ?? null,
+        title: scenarioTitle(raw),
+        write: opts.write ?? false,
+      });
+      out.result(result, summary(out, result));
+    },
+  );
+}

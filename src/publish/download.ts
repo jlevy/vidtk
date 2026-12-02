@@ -1,17 +1,19 @@
 /**
- * Reading an attached file back as a README's reader gets it: anonymously, following
- * redirects, as pypi-camo does. Its status, content type, size, and SHA-256 are what
- * `publish` and `check --release` compare with the declaration.
+ * Reading a served file as a reader gets it: anonymously, following redirects, as a
+ * browser and pypi-camo do. Its status, content type, size, SHA-256, and where the
+ * redirects ended are what `check <base-url>` compares with the set's manifest.
  */
 
 import { createHash } from 'node:crypto';
 
 export interface Downloaded {
   status: number;
-  /** The response's media type, without parameters; empty when it sends none. */
+  /** The response's media type, lowercased, without parameters; empty when it sends none. */
   contentType: string;
   size: number;
   sha256: string;
+  /** The URL the redirects ended at, or null when there was none. */
+  redirectedTo: string | null;
 }
 
 /** Fetch `url`, reading at most `maxBytes` of its body (a larger body is cut short). */
@@ -22,7 +24,11 @@ export const download: Download = async (url, maxBytes, timeoutMs) => {
     redirect: 'follow',
     signal: AbortSignal.timeout(timeoutMs),
   });
-  const contentType = (response.headers.get('content-type') ?? '').split(';')[0]!.trim();
+  // Lowercased, as pypi-camo compares it (tests/camo.test.ts).
+  const contentType = (response.headers.get('content-type') ?? '')
+    .split(';')[0]!
+    .trim()
+    .toLowerCase();
   const digest = createHash('sha256');
   let size = 0;
   const reader = response.body?.getReader();
@@ -38,5 +44,11 @@ export const download: Download = async (url, maxBytes, timeoutMs) => {
       break;
     }
   }
-  return { status: response.status, contentType, size, sha256: digest.digest('hex') };
+  return {
+    status: response.status,
+    contentType,
+    size,
+    sha256: digest.digest('hex'),
+    redirectedTo: response.redirected ? response.url : null,
+  };
 };

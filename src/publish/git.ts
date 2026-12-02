@@ -21,7 +21,7 @@ export function repositoryRoot(dir: string): string {
   const result = git(dir, ['rev-parse', '--show-toplevel']);
   if (result.status !== 0) {
     throw new CliError(
-      `${dir} is not inside a Git repository: run vidtk publish and check in the repository ` +
+      `${dir} is not inside a Git repository: run vidtk embed --write and check in the repository ` +
         'whose README shows the demo',
     );
   }

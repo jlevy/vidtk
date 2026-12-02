@@ -12,7 +12,7 @@ import { describe, it } from 'vitest';
 import { PACKAGE_ROOT } from '../src/core/paths.js';
 import { DEFAULTS, getPath, settingKeys } from '../src/core/settings.js';
 
-const guide = readFileSync(join(PACKAGE_ROOT, 'docs/encoding-guide.md'), 'utf8');
+const guide = readFileSync(join(PACKAGE_ROOT, 'docs/guide/encoding.md'), 'utf8');
 const rows = [...guide.matchAll(/^\| `([\w.]+)` \| ([^|]*) \|/gm)].map((m) => ({
   key: m[1]!,
   shown: m[2]!.trim(),

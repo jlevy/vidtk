@@ -1,49 +1,61 @@
 /**
- * `vidtk check`: whether a repository's README and its declared demos agree.
+ * `vidtk check`: whether a repository's README and its declared delivery sets agree, and
+ * whether a host serves a set whole.
  *
- * Offline, for a repository's lint: each declaration is well formed; its README embeds
- * exactly the declared images by their tagged URLs and links the declared MP4 (embeds in
- * HTML comments or fenced code do not count); every demo block in the README has a
- * declaration; and Git tracks no demo media. With `online`, the host is read too: the
- * release is published, not a draft, and holds every declared asset with its size and
- * digest, or each attachment downloads with its type, size, and digest.
+ * - With no `--manifest`, the committed declarations (`publish.declaration`): each is well
+ *   formed; the README embeds exactly its set, by the set's URLs under its base URL, and
+ *   links the MP4 once, with no other reference to the demo's files a reader can see
+ *   (HTML comments and fenced code do not count); every demo block in the README has a
+ *   declaration; and Git tracks no demo media. This needs no network, for a lint.
+ * - With a base URL, or `--remote`, each set is also read from its host (`remote.ts`):
+ *   every file, all or none, by size and SHA-256.
+ * - With `--manifest`, the named manifests or declarations only, read from the host: the step
+ *   between uploading a prepared set and pointing the README at it.
  *
- * Ported from Metabrowser's `devtools/demo_video.py check` (#1012) and fdu's `demo_check`.
+ * Ported from Metabrowser's `devtools/demo_video.py check` (#1012) and fdu's `demo_check`,
+ * without their host lookups: the host is whatever serves the base URL.
  */
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { posix } from 'node:path';
+import { posix, resolve } from 'node:path';
 import { CliError } from '../core/errors.js';
 import type { PublishSettings } from '../core/settings.js';
-import { downloadProblem, releaseAssetProblem } from './compare.js';
-import { type Declaration, declaredAssets, parseDeclaration } from './declaration.js';
 import type { Download } from './download.js';
-import { type Gh, GhCommandError, readRelease } from './gh.js';
 import { trackedFiles } from './git.js';
+import {
+  demoName,
+  EXTENSIONS,
+  markerName,
+  parseSetFile,
+  type SetFile,
+  setMembers,
+} from './manifest.js';
 import { markerComments, markersIn, readmeProblems } from './readme.js';
+import { checkRemote, type RemoteResult } from './remote.js';
 
 export interface CheckRequest {
   root: string;
-  /** For finding declarations and blocks: `declaration`, `readme`, `marker`, `timeout`. */
   settings: PublishSettings;
-  /** Declarations to check, relative to the root; null finds every one. */
-  paths: string[] | null;
-  /** Also read each declared host. */
-  online: boolean;
+  /** Manifests to read from their host, relative to the root or absolute; null checks the committed declarations. */
+  sets: string[] | null;
+  /** The base URL to read sets from; null is each declaration's own. */
+  baseUrl: string | null;
+  /** Read each set from its host. */
+  remote: boolean;
 }
 
 export interface CheckDeps {
-  gh: Gh;
   download: Download;
   onProgress?: (message: string) => void;
 }
 
 export interface CheckResult {
   ok: boolean;
-  online: boolean;
-  /** The declarations checked, relative to the root. */
-  declarations: string[];
+  /** The manifests and declarations checked, relative to the root. */
+  checked: string[];
+  remote: (RemoteResult & { path: string })[];
   problems: string[];
+  notes: string[];
 }
 
 const NAME_GROUP = '[A-Za-z0-9][A-Za-z0-9._-]*';
@@ -71,63 +83,15 @@ export function findDeclarations(root: string, template: string): string[] {
 
 function readText(root: string, path: string): string | null {
   try {
-    return readFileSync(posix.join(root, path), 'utf8');
+    return readFileSync(resolve(root, path), 'utf8');
   } catch {
     return null;
   }
 }
 
-async function hostProblems(
-  path: string,
-  declaration: Declaration,
-  timeoutMs: number,
-  deps: CheckDeps,
-): Promise<string[]> {
-  if (declaration.host === 'release') {
-    const tag = declaration.release;
-    deps.onProgress?.(`reading release ${tag} of ${declaration.repo}`);
-    let release;
-    try {
-      release = readRelease(deps.gh, declaration.repo, tag, timeoutMs);
-    } catch (error) {
-      if (error instanceof GhCommandError) {
-        return [`${path}: ${error.message}`];
-      }
-      throw error;
-    }
-    const held = new Map(release.assets.map((asset) => [asset.name, asset]));
-    const problems = declaredAssets(declaration).flatMap(
-      ([, asset]) => releaseAssetProblem(asset, held.get(asset.name)) ?? [],
-    );
-    return [
-      ...(release.isDraft
-        ? [`${path}: ${tag} is a draft, so its assets are not public: publish the release`]
-        : []),
-      ...problems.map((problem) => `${path}: ${tag}: ${problem}`),
-    ];
-  }
-  const problems: string[] = [];
-  for (const [role, asset] of declaredAssets(declaration)) {
-    deps.onProgress?.(`downloading ${asset.url}`);
-    try {
-      const got = await deps.download(asset.url, asset.size, timeoutMs);
-      const problem = downloadProblem(role, asset, got);
-      if (problem !== null) {
-        problems.push(`${path}: ${problem}`);
-      }
-    } catch (error) {
-      problems.push(`${path}: cannot download ${asset.url}: ${(error as Error).message}`);
-    }
-  }
-  return problems;
-}
-
-/** Check the declared demos; see the module comment. The engine prints nothing. */
-export async function checkDemos(request: CheckRequest, deps: CheckDeps): Promise<CheckResult> {
-  const { root, settings } = request;
-  const paths = request.paths ?? findDeclarations(root, settings.declaration);
-  const problems: string[] = [];
-  const declarations: [string, Declaration][] = [];
+/** Every set file that parses, with its demo name; a problem for each one that does not. */
+function readSets(root: string, paths: string[], problems: string[]): [string, SetFile, string][] {
+  const sets: [string, SetFile, string][] = [];
   for (const path of paths) {
     const text = readText(root, path);
     if (text === null) {
@@ -135,7 +99,8 @@ export async function checkDemos(request: CheckRequest, deps: CheckDeps): Promis
       continue;
     }
     try {
-      declarations.push([path, parseDeclaration(text, path)]);
+      const parsed = parseSetFile(text, path);
+      sets.push([path, parsed, demoName(parsed.manifest)!]);
     } catch (error) {
       if (!(error instanceof CliError)) {
         throw error;
@@ -143,50 +108,99 @@ export async function checkDemos(request: CheckRequest, deps: CheckDeps): Promis
       problems.push(error.message);
     }
   }
-  for (const [path, declaration] of declarations) {
-    const readme = readText(root, declaration.readme);
-    if (readme === null) {
-      problems.push(`${path} names ${declaration.readme}, which cannot be read`);
-    } else {
-      problems.push(...readmeProblems(readme, declaration, path));
-    }
-  }
-  if (request.paths === null) {
+  return sets;
+}
+
+/** Check the sets; see the module comment. The engine prints nothing. */
+export async function checkSets(request: CheckRequest, deps: CheckDeps): Promise<CheckResult> {
+  const { root, settings } = request;
+  const problems: string[] = [];
+  const notes: string[] = [];
+  const committed = request.sets === null;
+  const paths = request.sets ?? findDeclarations(root, settings.declaration);
+  const sets = readSets(root, paths, problems);
+
+  if (committed) {
     const readme = readText(root, settings.readme);
+    for (const [path, parsed, demo] of sets) {
+      if (parsed.baseUrl === null) {
+        problems.push(
+          `${path} is a manifest, not a declaration: it has no base_url, so the README cannot ` +
+            'embed it. Write the declaration with vidtk embed --write',
+        );
+        continue;
+      }
+      if (readme === null) {
+        problems.push(`${settings.readme} (publish.readme) cannot be read`);
+        continue;
+      }
+      problems.push(
+        ...readmeProblems(
+          readme,
+          {
+            manifest: parsed.manifest,
+            baseUrl: parsed.baseUrl,
+            marker: markerName(settings.marker, demo),
+          },
+          settings.readme,
+          path,
+        ),
+      );
+    }
     const pattern = templatePattern(settings.marker);
-    const declared = new Set(
-      declarations.filter(([, d]) => d.readme === settings.readme).map(([, d]) => d.marker),
-    );
+    const declared = new Set(sets.map(([, , demo]) => markerName(settings.marker, demo)));
     for (const marker of readme === null ? [] : markersIn(readme)) {
       if (pattern.test(marker) && !declared.has(marker)) {
         problems.push(
           `${settings.readme} has a ${markerComments(marker).begin} block, but no declaration ` +
-            `(${settings.declaration}) names it: publish the demo, or remove the block`,
+            `(${settings.declaration}) names it: run vidtk embed --write, or remove the block`,
         );
       }
     }
+    if (sets.length > 0) {
+      const tracked = trackedFiles(root);
+      for (const [path, parsed, demo] of sets) {
+        const extensions = Object.values(EXTENSIONS).map(escapeRegex).join('|');
+        const media = new RegExp(`^${escapeRegex(demo)}(?:-[0-9a-f]{8,64})?(?:${extensions})$`);
+        const names = new Set(setMembers(parsed.manifest.assets).map(([, asset]) => asset.name));
+        for (const file of tracked) {
+          const base = posix.basename(file);
+          if (names.has(base) || media.test(base)) {
+            problems.push(
+              `${file} is tracked by Git, but ${path} serves the demo from its host: keep demo ` +
+                `media out of the repository (\`git rm --cached ${file}\`)`,
+            );
+          }
+        }
+      }
+    }
   }
-  if (declarations.length > 0) {
-    const tracked = trackedFiles(root);
-    for (const [path, declaration] of declarations) {
-      const names = new Set(declaredAssets(declaration).map(([, asset]) => asset.name));
-      for (const file of tracked.filter((f) => names.has(posix.basename(f)))) {
+
+  const remote: CheckResult['remote'] = [];
+  if (request.remote || request.baseUrl !== null || !committed) {
+    for (const [path, parsed, demo] of sets) {
+      const base = request.baseUrl ?? parsed.baseUrl;
+      if (base === null) {
         problems.push(
-          `${file} is tracked by Git, but ${path} hosts it on ${declaration.host === 'release' ? 'a release' : 'an issue'}: ` +
-            `keep demo media out of the repository (\`git rm --cached ${file}\`)`,
+          `${path} is a manifest with no base URL: name where it is served (vidtk check <base-url> --manifest ${path})`,
         );
+        continue;
       }
-    }
-  }
-  if (request.online) {
-    for (const [path, declaration] of declarations) {
-      problems.push(...(await hostProblems(path, declaration, settings.timeout * 1000, deps)));
+      const result = await checkRemote(demo, parsed.manifest, base, {
+        download: deps.download,
+        timeoutMs: settings.timeout * 1000,
+        ...(deps.onProgress === undefined ? {} : { onProgress: deps.onProgress }),
+      });
+      remote.push({ path, ...result });
+      problems.push(...result.problems.map((p) => `${path}: ${p}`));
+      notes.push(...result.notes.map((n) => `${path}: ${n}`));
     }
   }
   return {
     ok: problems.length === 0,
-    online: request.online,
-    declarations: declarations.map(([path]) => path),
+    checked: sets.map(([path]) => path),
+    remote,
     problems,
+    notes,
   };
 }
