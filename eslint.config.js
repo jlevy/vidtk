@@ -37,6 +37,21 @@ const atomicWrites = ['node:fs', 'fs', 'node:fs/promises', 'fs/promises'].map((n
   importNames: ['writeFile', 'writeFileSync', 'appendFile', 'appendFileSync', 'promises'],
   message: ATOMIC,
 }));
+// Every program vidtk runs starts through src/core/commands.ts, which announces it for
+// --verbose and --debug, so none can start unannounced.
+const announcedSpawns = ['node:child_process', 'child_process'].map((name) => ({
+  name,
+  importNames: ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork'],
+  message: 'Start programs with spawn or spawnSync from src/core/commands.ts.',
+}));
+// Every YAML vidtk reads is parsed by src/core/yaml.ts, which refuses merge conflicts.
+const sharedYaml = [
+  {
+    name: 'yaml',
+    importNames: ['parse', 'parseDocument', 'parseAllDocuments', 'default'],
+    message: 'Parse YAML with parseYamlFile or parseYamlValue from src/core/yaml.ts.',
+  },
+];
 const atomicCall = {
   selector:
     'CallExpression[callee.property.name=/^(writeFile|writeFileSync|appendFile|appendFileSync)$/]',
@@ -114,6 +129,27 @@ export default [
     },
   },
   {
+    files: ['src/**/*.ts', 'src/**/*.cts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        { paths: [...atomicWrites, ...announcedSpawns, ...sharedYaml] },
+      ],
+    },
+  },
+  {
+    // Deliberate exception: under verbatimModuleSyntax a CommonJS module imports with
+    // `import x = require()`, and the bin must be CommonJS to enable the compile cache
+    // before the ES module graph loads.
+    files: ['src/cli/bin.cts'],
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
+    // The announcing spawn and the YAML reader themselves.
+    files: ['src/core/commands.ts', 'src/core/yaml.ts'],
+    rules: { '@typescript-eslint/no-restricted-imports': ['error', { paths: atomicWrites }] },
+  },
+  {
     // Deliberate exception, not debt: terminal control sequences are what these files
     // read and write.
     files: [
@@ -129,7 +165,10 @@ export default [
     // writes a staged directory that is published whole by rename.
     files: ['src/core/fsutil.ts', 'src/core/skill.ts'],
     rules: {
-      '@typescript-eslint/no-restricted-imports': 'off',
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        { paths: [...announcedSpawns, ...sharedYaml] },
+      ],
       'no-restricted-syntax': [
         'error',
         { selector: 'TSImportType', message: 'Import the type at the top of the file instead.' },

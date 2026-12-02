@@ -1,6 +1,6 @@
 /** Locating the external programs this tool drives, and asking them their versions. */
 
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './commands.js';
 import { accessSync, constants } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { CliError } from './errors.js';

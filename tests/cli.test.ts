@@ -63,4 +63,13 @@ describe('command line', () => {
     assert.equal(code, 0);
     assert.equal(stderr, '');
   });
+
+  it('keeps a failing exit code when the reader closes stderr early', async () => {
+    const child = spawn(process.execPath, [CLI_MAIN, 'verify', 'missing.cast', 'missing.mp4'], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    child.stderr.destroy();
+    const code = await new Promise<number | null>((done) => child.on('close', done));
+    assert.equal(code, 2);
+  });
 });

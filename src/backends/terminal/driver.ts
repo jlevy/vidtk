@@ -7,7 +7,7 @@
  * file that `record` folds into the receipt.
  */
 
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from '../../core/commands.js';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pc from 'picocolors';
 import { markerSequence } from './cast.js';

@@ -11,7 +11,8 @@
  * `verify`, which reads the master, checks the same frames every delivery shows.
  */
 
-import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { spawn, spawnSync } from '../core/commands.js';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { CliError } from '../core/errors.js';

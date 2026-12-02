@@ -8,7 +8,7 @@ path:
 # vidtk command line
 
 The contract every command keeps: grouped help, exit 0 for success, 1 for a failed
-check, and 2 for a usage or environment error, with errors on stderr (as JSON with
+check or an unexpected error, and 2 for a usage or environment error, with errors on stderr (as JSON with
 `--json`) and stdout left clean.
 
 # Test: help groups the commands and hides the in-PTY driver
@@ -24,7 +24,8 @@ Options:
   -V, --version                     output the version number
   --json                            print results as JSON on stdout
   --quiet                           print only results and errors
-  --verbose                         print more detail
+  --verbose                         print more detail, and each program run
+  --debug                           as --verbose, and how each program ended
   --color <when>                    colorize output (choices: "auto", "always",
                                     "never", default: "auto")
   -h, --help                        display help for command
@@ -251,6 +252,30 @@ error: option '--fps <n>' argument 'x' is invalid. expected a positive integer, 
 ```console
 $ vidtk --json verify missing.cast missing.mp4 2>&1 >/dev/null
 {"error":"cast not found: missing.cast"}
+? 2
+```
+
+# Test: deliver refuses a master that is not there, before any program is needed
+
+```console
+$ vidtk deliver missing.mp4 -o out.mp4 --profile gif
+✗ error: master not found: missing.mp4
+? 2
+```
+
+# Test: a file that is not an asciicast is input to fix, not a crash
+
+Only an error vidtk did not expect exits 1, the code a failed check uses
+(`tests/cli-core.test.ts` pins each case); `--verbose` adds the stack and every cause.
+
+```console
+$ printf 'not json\n' > bad.cast && printf 'x' > bad.mp4
+? 0
+```
+
+```console
+$ vidtk verify bad.cast bad.mp4 2>&1
+✗ error: not an asciicast: line 1 is not JSON
 ? 2
 ```
 

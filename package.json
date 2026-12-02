@@ -32,7 +32,7 @@
   "author": "Joshua Levy",
   "type": "module",
   "bin": {
-    "vidtk": "dist/src/cli/main.js"
+    "vidtk": "dist/src/cli/bin.cjs"
   },
   "exports": {
     "./package.json": "./package.json"

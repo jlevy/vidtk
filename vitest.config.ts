@@ -11,12 +11,13 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.ts'],
       reporter: ['text', 'json-summary', 'lcov'],
-      // A ratchet, not a target: set just below the unit run measured on 2026-12-02, with
-      // the in-process publishing command tests and members' own URLs (64.1% statements,
-      // 63.7% lines, 67.8% functions, 59.2% branches). The take, capture, and delivery
-      // paths need asciinema, Chrome, and ffmpeg, so only the e2e job reaches them. Raise
-      // these as tests are added; never lower them.
-      thresholds: { statements: 64, branches: 59, functions: 67, lines: 63 },
+      // A ratchet, not a target: set just below the unit run measured on 2026-12-02 with
+      // the command-reporting and YAML tests, the same on every CI leg (65.8% statements,
+      // 65.5% lines, 68.9% functions, 62.3% branches). The guideline's starting floor is
+      // 70/65/70/70 (vt-ogve). The take, capture, and delivery paths need asciinema,
+      // Chrome, and ffmpeg, so only the e2e job reaches them. Raise these as tests are
+      // added; never lower them.
+      thresholds: { statements: 65, branches: 62, functions: 68, lines: 65 },
     },
   },
 });

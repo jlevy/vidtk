@@ -11,7 +11,7 @@
  * commit refers to, or by its file name alone outside a repository. Paths use `/`.
  */
 
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './commands.js';
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, relative, sep } from 'node:path';

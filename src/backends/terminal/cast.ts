@@ -6,6 +6,8 @@
  * `extractMarkers` turns those into asciicast `m` events after recording.
  */
 
+import { CliError, EXIT_USAGE } from '../../core/errors.js';
+
 export type EventCode = 'o' | 'i' | 'm' | 'r' | 'x';
 
 export interface CastEvent {
@@ -36,16 +38,30 @@ export function markerSequence(label: string): string {
   return `${MARKER_PREFIX}${label.replace(/[\u0000-\u001f]/g, ' ')}\u0007`;
 }
 
-/** Parse an asciicast v2 or v3 file into absolute-time events and a v3 header. */
+/** One line of a cast as JSON, or a usage error naming the line, keeping the parser's. */
+function castLine(line: string, number: number): unknown {
+  try {
+    return JSON.parse(line) as unknown;
+  } catch (error) {
+    throw new CliError(`not an asciicast: line ${number} is not JSON`, EXIT_USAGE, {
+      cause: error,
+    });
+  }
+}
+
+/**
+ * Parse an asciicast v2 or v3 file into absolute-time events and a v3 header. A file
+ * that is not one is the user's input to fix, so it fails as a usage error.
+ */
 export function parseCast(text: string): Cast {
   const lines = text.split('\n').filter((line) => line.trim() !== '');
   if (lines.length === 0) {
-    throw new Error('empty cast file');
+    throw new CliError('not an asciicast: the file is empty', EXIT_USAGE);
   }
-  const raw = JSON.parse(lines[0]!) as Record<string, unknown>;
+  const raw = castLine(lines[0]!, 1) as Record<string, unknown>;
   const version = raw.version;
   if (version !== 2 && version !== 3) {
-    throw new Error(`unsupported asciicast version ${String(version)}`);
+    throw new CliError(`unsupported asciicast version ${String(version)}`, EXIT_USAGE);
   }
   const header: CastHeader =
     version === 3
@@ -57,9 +73,12 @@ export function parseCast(text: string): Cast {
         };
   let time = 0;
   const events = lines.slice(1).map((line, index) => {
-    const event = JSON.parse(line) as unknown;
+    const event = castLine(line, index + 2);
     if (!Array.isArray(event) || event.length < 3) {
-      throw new Error(`event ${index + 1} is not [time, code, data]`);
+      throw new CliError(
+        `not an asciicast: event ${index + 1} is not [time, code, data]`,
+        EXIT_USAGE,
+      );
     }
     const [t, code, data] = event as [number, EventCode, unknown];
     time = version === 3 ? time + t : t;

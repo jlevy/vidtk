@@ -1,6 +1,6 @@
 /** The repository a demo is published from: its root, and the files Git tracks in it. */
 
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../core/commands.js';
 import { CliError, EXIT_USAGE } from '../core/errors.js';
 import { gitEnvironment } from '../core/tools.js';
 

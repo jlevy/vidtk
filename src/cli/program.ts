@@ -5,7 +5,7 @@
  */
 
 import { Command, CommanderError, Option } from 'commander';
-import { CliError, EXIT_USAGE } from '../core/errors.js';
+import { CliError, describeError, EXIT_USAGE, exitCodeFor } from '../core/errors.js';
 import { VERSION } from '../core/package.js';
 import { registerChannels } from './commands/channels.js';
 import { registerCheck } from './commands/check.js';
@@ -24,7 +24,7 @@ import { registerServe } from './commands/serve.js';
 import { registerSettings } from './commands/settings.js';
 import { registerSkill } from './commands/skill.js';
 import { registerVerify } from './commands/verify.js';
-import { createOutput, type GlobalOptions } from './lib/output.js';
+import { createOutput, type GlobalOptions, reportCommands } from './lib/output.js';
 
 const version = VERSION;
 
@@ -36,7 +36,8 @@ export function program(): Command {
     .version(version)
     .option('--json', 'print results as JSON on stdout')
     .option('--quiet', 'print only results and errors')
-    .option('--verbose', 'print more detail')
+    .option('--verbose', 'print more detail, and each program run')
+    .option('--debug', 'as --verbose, and how each program ended')
     .addOption(
       new Option('--color <when>', 'colorize output')
         .choices(['auto', 'always', 'never'])
@@ -80,18 +81,24 @@ export function program(): Command {
   return cli;
 }
 
-function globalsFromArgv(argv: string[]): GlobalOptions {
-  const color = argv.find((a) => a.startsWith('--color='))?.slice('--color='.length);
+/** The global options in `argv`, read before Commander has parsed it (or after it failed). */
+export function globalsFromArgv(argv: string[]): GlobalOptions {
+  const at = argv.indexOf('--color');
+  const color =
+    at >= 0 ? argv[at + 1] : argv.find((a) => a.startsWith('--color='))?.slice('--color='.length);
   return {
     json: argv.includes('--json'),
     quiet: argv.includes('--quiet'),
-    verbose: argv.includes('--verbose'),
+    verbose: argv.includes('--verbose') || argv.includes('--debug'),
+    debug: argv.includes('--debug'),
     color: color === 'always' || color === 'never' ? color : 'auto',
   };
 }
 
 /** Parse and run `argv` (as `process.argv` holds it), setting `process.exitCode`. */
 export async function runCli(argv: string[]): Promise<void> {
+  // Before Commander parses: a program the parse itself leads to is reported too.
+  const stopReporting = reportCommands(globalsFromArgv(argv));
   try {
     await program().parseAsync(argv);
   } catch (error) {
@@ -102,14 +109,16 @@ export async function runCli(argv: string[]): Promise<void> {
     }
     const globals = globalsFromArgv(argv);
     const out = createOutput(globals);
-    if (error instanceof CliError) {
-      out.error(error.message);
-      process.exitCode = error.exitCode;
-    } else {
-      // A missing input or a failed program: its message, and the stack only with --verbose.
-      const err = error as NodeJS.ErrnoException;
-      out.error(globals.verbose ? (err.stack ?? String(err)) : err.message);
-      process.exitCode = EXIT_USAGE;
-    }
+    // One line; with --verbose, the stack and every cause. A CliError chose its code; a
+    // path the user named that cannot be read is input to fix (2); anything else is
+    // unexpected (1).
+    out.error(
+      error instanceof CliError && !globals.verbose
+        ? error.message
+        : describeError(error, globals.verbose),
+    );
+    process.exitCode = exitCodeFor(error);
+  } finally {
+    stopReporting();
   }
 }

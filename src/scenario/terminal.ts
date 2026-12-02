@@ -8,9 +8,9 @@
 
 import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
-import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { CliError } from '../core/errors.js';
+import { parseYamlFile } from '../core/yaml.js';
 import {
   issueLines,
   type Override,
@@ -82,12 +82,7 @@ export function parseScenario(
   env: NodeJS.ProcessEnv = process.env,
   overrides: readonly Override[] = [],
 ): Scenario {
-  let data: unknown;
-  try {
-    data = parseYaml(text);
-  } catch (error) {
-    throw new CliError(`${file}: not valid YAML: ${(error as Error).message}`);
-  }
+  const data = parseYamlFile(text, file);
   const result = ScenarioSchema.safeParse(withOverrides(data, overrides));
   if (!result.success) {
     throw new CliError(`${file}: invalid scenario\n${issueLines(result.error)}`);

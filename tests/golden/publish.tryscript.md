@@ -75,6 +75,18 @@ the <img> shows the gif: the GIF is within its budget
 ? 0
 ```
 
+# Test: --debug prints each program vidtk runs, ready to paste, and how it ended
+
+`referenced` runs Git to find the repository the README is in.
+
+```console
+$ vidtk --debug referenced README.md --unreferenced out/sets 2>&1 >/dev/null
++ git -C [CWD] rev-parse --show-toplevel
+  → exit 0
+warning: README.md name no demo set, so every known set is listed: check that these are the files that embed the demo
+? 0
+```
+
 # Test: with any other host, the steps vidtk cannot know are left to the caller
 
 ```console

@@ -3,7 +3,7 @@
  * as an asciicast with chapter markers, plus a receipt of what ran and how long it took.
  */
 
-import { spawnSync } from 'node:child_process';
+import { shellQuote, spawnSync } from '../../core/commands.js';
 import { readFileSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { extractMarkers, formatCast, markerTimes, parseCast } from './cast.js';
@@ -39,11 +39,6 @@ export interface TakeReceipt {
   steps: (StepTiming & { cast_seconds: number | null })[];
   tools: Record<string, string>;
   provenance: Provenance;
-}
-
-/** Quote one argument for a POSIX shell. */
-export function shellQuote(arg: string): string {
-  return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
 export function receiptPath(castPath: string): string {

@@ -39,8 +39,10 @@ export function packProblems(
   for (const entry of manifest.files) {
     if (entry === 'dist/src') {
       tracked
-        .filter((path) => /^src\/.*\.ts$/.test(path) && !path.endsWith('.d.ts'))
-        .forEach((path) => expected.add(`dist/${path.replace(/\.ts$/, '.js')}`));
+        .filter((path) => /^src\/.*\.c?ts$/.test(path) && !path.endsWith('.d.ts'))
+        .forEach((path) =>
+          expected.add(`dist/${path.replace(/\.ts$/, '.js').replace(/\.cts$/, '.cjs')}`),
+        );
     } else {
       const under = tracked.filter((path) => path === entry || path.startsWith(`${entry}/`));
       if (under.length === 0) {

@@ -6,7 +6,7 @@
  * encode refreshes the picture at each keyframe, which reads as change.
  */
 
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../core/commands.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { parseCast } from '../backends/terminal/cast.js';
 import { CliError } from '../core/errors.js';

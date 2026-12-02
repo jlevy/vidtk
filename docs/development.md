@@ -98,6 +98,9 @@ tests/                  unit tests, golden sessions, fixtures, the browser and p
 
 The engine reports through return values and callbacks; the command line owns all
 output. The in-PTY driver is the exception: it is the recorded session itself.
+Every program vidtk runs starts through `src/core/commands.ts`, which announces it on a
+diagnostics channel; `--verbose` prints each command line and `--debug` how each ended
+(`src/cli/lib/output.ts`), and ESLint refuses a spawn from anywhere else in `src/`.
 
 ## Conventions
 
@@ -148,6 +151,8 @@ a property, and a check enforces it.
 | pnpm-monorepo-patterns and release-eng: check a package with publint | The packed file list is derived from the sources and tracked files, and the installed bin runs | Equivalent while vidtk exposes no library entry point; it also refuses a stray file and checks the installed bin and `exports` | `scripts/check-package.ts` |
 | release-notes: one section per release | One fragment per change in `changelog.d/`, assembled at release | No two pull requests edit the same changelog lines, and each fragment’s form is checked | `scripts/changelog.ts check` |
 | cli-agent-skill-patterns: the CLI documents itself | No command may spawn a host’s CLI (`gh`, `glab`); it prints the steps instead | The core works for every host, and a test fails on any new spawn | `tests/no-host-cli.test.ts` |
+| typescript-cli-tool: log each external command with `output.command()` at `--verbose` and `--debug` | One spawn wrapper announces every program on a diagnostics channel; the command line prints the command at `--verbose` and its exit at `--debug` | No call site can forget to log, and the engine stays free of output | ESLint (`eslint.config.js`), `tests/cli-core.test.ts`, the `--debug` golden in `tests/golden/publish.tryscript.md` |
+| golden-testing: golden sessions for the CLI | Every registered command has a golden that runs it, or a named test and a reason a golden cannot | A new command cannot ship without a transcript, and a stale exemption fails | `tests/parity.test.ts` |
 
 <!-- This document follows common-doc-guidelines.md.
 See github.com/jlevy/practical-prose and review guidelines before editing.

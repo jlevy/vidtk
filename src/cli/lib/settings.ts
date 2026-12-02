@@ -3,8 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { type Command, Option } from 'commander';
 import { CHANNEL_NAMES } from '../../core/channels.js';
-import { parse as parseYaml } from 'yaml';
 import { CliError } from '../../core/errors.js';
+import { parseYamlFile } from '../../core/yaml.js';
 import { type Override, parseOverride, type ResolvedSetting } from '../../core/settings.js';
 import { integer, nonNegativeInteger, positive } from './context.js';
 import type { Output } from './output.js';
@@ -114,11 +114,7 @@ export function readSettingsFile(file: string | undefined): unknown {
   } catch {
     throw new CliError(`cannot read settings ${file}`);
   }
-  try {
-    return parseYaml(text) as unknown;
-  } catch (error) {
-    throw new CliError(`${file}: not valid YAML: ${(error as Error).message}`);
-  }
+  return parseYamlFile(text, file);
 }
 
 const show = (value: unknown): string =>

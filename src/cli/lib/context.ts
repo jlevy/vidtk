@@ -15,7 +15,8 @@ export function context(command: Command): Context {
   const options: GlobalOptions = {
     json: o.json ?? false,
     quiet: o.quiet ?? false,
-    verbose: o.verbose ?? false,
+    verbose: (o.verbose ?? false) || (o.debug ?? false),
+    debug: o.debug ?? false,
     color: o.color ?? 'auto',
   };
   return { options, out: createOutput(options) };

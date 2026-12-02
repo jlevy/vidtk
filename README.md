@@ -99,12 +99,13 @@ It never writes into its own package, so it runs the same from a read-only `npx`
 | `fonts` | Fetch the pinned Planetaire Mono fonts into the cache, verified by SHA-256 |
 | `skill` / `skill install [--user] [--dry-run]` | Print the agent skill, or install it |
 
-Every command takes `--json`, `--quiet`, `--verbose`, and `--color <when>`. The pipeline
-commands take `--channel <name>`, `--set <path>=<value>` for any setting, and
-`--dry-run` to print the resolved settings without running anything.
+Every command takes `--json`, `--quiet`, `--verbose`, `--debug`, and `--color <when>`;
+`--verbose` prints each program vidtk runs, and `--debug` how each one ended.
+The pipeline commands take `--channel <name>`, `--set <path>=<value>` for any setting,
+and `--dry-run` to print the resolved settings without running anything.
 Results go to standard output and progress to standard error.
-The exit status is 0 for success, 1 for a failed check, and 2 for a usage or environment
-error.
+The exit status is 0 for success, 1 for a failed check or an unexpected error, and 2 for
+a usage or environment error.
 
 ## Scenarios
 

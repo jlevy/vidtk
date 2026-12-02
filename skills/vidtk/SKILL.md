@@ -64,7 +64,8 @@ install what is missing.
    Those change what people can see, so get the user’s yes first.
 
 Add `--json` to any command for machine-readable results.
-Exit 1 means a check failed; 2, a usage or environment error.
+Exit 1 means a check failed or something unexpected went wrong (rerun with `--verbose`
+for the cause); 2, a usage or environment error.
 
 ## Done When
 

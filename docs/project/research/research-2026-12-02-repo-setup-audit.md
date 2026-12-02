@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-02
 
-**Status:** Audit complete; fixes tracked under the epic vt-xblh
+**Status:** Audit complete; most fixes are in #8, and the rest are tracked under the
+epic vt-xblh
 
 A read-only audit of vidtk against the tbd guidelines, by the repository-setup agent.
 It covers the six areas: packages, the CLI, release engineering, repository setup,
@@ -64,6 +65,33 @@ test, the tsconfig and lint floors 2–5, global CLI flags, data on stdout and d
 on stderr, command groups, the e2e tier, the pinned and local-first skill install, the
 npm cool-off and lockfile, OIDC with provenance and promoting the same bytes, ESM and
 `engines`, the `files` allowlist, LICENSE, and the comment style.
+
+## Status of the Fixes
+
+As of pull request #8 (`repo-setup`); a bead closes when that pull request is green.
+
+- **Done in #8:** vt-fs14, vt-2d31, vt-t25d, vt-spbt, vt-coe2, vt-1pb8, vt-2wqe,
+  vt-bcni, vt-1znz, vt-4d23, vt-zzd6, vt-been, vt-s28s, vt-5x8v, vt-1310, vt-t9yp,
+  vt-vhs8, vt-fcb8, vt-202k, vt-77xo, vt-mi5t, vt-1nut, vt-b1c3, vt-8232, vt-dqt9,
+  vt-l45u, vt-4sfj, vt-51bv, and vt-wqyf.
+- **Partly done, open:**
+  - vt-ogve: coverage is 65.8/62.3/68.9/65.5 (statements, branches, functions, lines),
+    and the ratchet is raised to 65/62/68/65; the starting floor 70/65/70/70 is not yet
+    reached.
+  - vt-ijsd: three advisories in development tools are reported, not failed, until the
+    maintainer accepts each or vt-s8r0 updates the tools.
+  - vt-o2ju: every YAML read in this branch goes through `src/core/yaml.ts`; the GUI
+    line’s scenario envelope is routed when it merges in.
+  - vt-hm1j: the cast reader and the YAML reader keep causes; the rest of the call sites
+    belong to the GUI and publish agents.
+  - vt-nesm: only `prepare` reads a receipt digest, the delivered video’s
+    (`src/publish/files.ts`). The take receipt’s scenario and cast digests, and the
+    render receipt’s cast and master digests, have no reader.
+    Dropping them changes the receipt format, so the receipt’s owners decide.
+- **Deferred:** vt-sqxi (BaseCommand) touches every command module, so it waits for the
+  GUI line to merge in.
+- **Other agents:** vt-g205 and vt-atk4 (GUI).
+- **The maintainer:** vt-1k9t, vt-tx6t, vt-5ffz, vt-1tp8, vt-j129, and vt-u6qx.
 
 ## Deliberate Improvements (recorded in docs/development.md, vt-fcb8)
 

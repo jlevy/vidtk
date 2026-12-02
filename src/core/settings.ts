@@ -12,12 +12,12 @@
  * reports which of the four each value came from.
  */
 
-import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { CHANNEL_NAMES, CHANNELS, type ChannelName, isChannelName } from './channels.js';
 import { CliError } from './errors.js';
 import { DELIVERY_NAMES, type DeliveryName } from './profiles.js';
 import { DEFAULT_PROFILE } from './typing.js';
+import { parseYamlValue } from './yaml.js';
 
 /** The stage's dark theme: ANSI colours 0–15, chosen for contrast on its background. */
 const THEME = {
@@ -525,7 +525,7 @@ export function parseOverride(text: string): Override {
         '(`vidtk settings` lists them)',
     );
   }
-  return { key, value: parseYaml(text.slice(at + 1)) };
+  return { key, value: parseYamlValue(text.slice(at + 1), `--set ${key}`) };
 }
 
 /** `over` laid on `under`: records merge key by key; any other value replaces. */
