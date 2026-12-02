@@ -6,6 +6,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { closeSync, fsyncSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from 'node:fs';
+import { mkdir, open, rename, rm } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 
 /** A sibling temporary name for `path` that keeps its extension (ffmpeg picks a muxer by it). */
@@ -33,6 +34,31 @@ export function writeFileAtomic(path: string, data: string | Uint8Array): void {
   }
   closeSync(descriptor);
   publish(temporary, path);
+}
+
+/**
+ * `writeFileAtomic` without blocking: for a camera that writes each frame as it arrives,
+ * while the page it films keeps sending more.
+ */
+export async function writeFileAtomicAsync(path: string, data: Uint8Array): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  const temporary = temporarySibling(path);
+  const handle = await open(temporary, 'wx', 0o644);
+  try {
+    await handle.writeFile(data);
+    await handle.sync();
+  } catch (error) {
+    await handle.close();
+    await rm(temporary, { force: true });
+    throw error;
+  }
+  await handle.close();
+  try {
+    await rename(temporary, path);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
 }
 
 export function writeJsonAtomic(path: string, value: unknown): void {

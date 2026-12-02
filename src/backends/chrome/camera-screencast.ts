@@ -10,9 +10,9 @@
  */
 
 import { mkdirSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { writeFileAtomicAsync } from '../../core/fsutil.js';
 import type { Camera, CapturedFrame } from '../camera.js';
 import type { ChromeSession } from './session.js';
 
@@ -83,7 +83,7 @@ export function screencastCamera(options: {
           file,
           bytes: image.length,
         });
-        writes.push(writeFile(join(framesDir, file), image));
+        writes.push(writeFileAtomicAsync(join(framesDir, file), image));
       });
       const { window } = session;
       await session.call('Page.startScreencast', {
