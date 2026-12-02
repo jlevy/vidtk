@@ -8,7 +8,7 @@ const video = (overrides: { key: string; value: unknown }[] = []) =>
 const arg = (args: string[], flag: string): string | undefined => args[args.indexOf(flag) + 1];
 
 describe('profiles', () => {
-  const info = { width: 2972, height: 1792, fps: 60, scale: 2 };
+  const info = { width: 2972, height: 1792, fps: 60, scale: 2, frames: 900 };
 
   it('pins the lowest legal H.264 level', () => {
     assert.equal(h264Level(1920, 1080, 60), '4.2');
@@ -90,5 +90,14 @@ describe('profiles', () => {
     assert.equal(arg(webp, '-lossless'), '1');
     assert.match(arg(webp, '-vf') ?? '', /scale=800:-1/);
     assert.equal(deliveryWidth(info, null), info.width / info.scale);
+  });
+
+  it('takes the still from the last frame by default, or at a time within the take', () => {
+    const at = (value: unknown) =>
+      arg(PROFILES.still.deriveArgs(info, video([{ key: 'video.still.at', value }])), '-vf');
+    assert.match(arg(PROFILES.still.deriveArgs(info, video()), '-vf') ?? '', /eq\(n\\,899\)/);
+    assert.match(at(2) ?? '', /eq\(n\\,120\)/);
+    assert.match(at(999) ?? '', /eq\(n\\,899\)/, 'past the end is the last frame');
+    assert.match(at(null) ?? '', /scale=1486:-1/);
   });
 });

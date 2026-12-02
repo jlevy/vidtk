@@ -52,3 +52,31 @@ export function programOutput(program: string, args: string[]): string {
 export function programVersion(program: string, args: string[]): string {
   return programOutput(program, args).split('\n')[0]!.trim();
 }
+
+/** Encoders a delivery needs beyond libx264, with how to get one that has it. */
+export const OPTIONAL_ENCODERS: Record<string, { profile: string; remedy: string }> = {
+  libwebp_anim: {
+    profile: 'webp',
+    remedy:
+      'on macOS, `brew install ffmpeg-full` and put "$(brew --prefix ffmpeg-full)/bin" ' +
+      "first on PATH (Homebrew's ffmpeg has no libwebp); Debian and Ubuntu's ffmpeg has it",
+  },
+};
+
+/** Whether this ffmpeg has `encoder`. */
+export function hasEncoder(ffmpeg: string, encoder: string): boolean {
+  return new RegExp(`^\\s*\\S+\\s+${encoder}\\s`, 'm').test(
+    programOutput(ffmpeg, ['-hide_banner', '-encoders']),
+  );
+}
+
+/** Refuse, naming the remedy, when this ffmpeg cannot make `profile`. */
+export function requireEncoderFor(ffmpeg: string, profile: string): void {
+  for (const [encoder, { profile: needs, remedy }] of Object.entries(OPTIONAL_ENCODERS)) {
+    if (needs === profile && !hasEncoder(ffmpeg, encoder)) {
+      throw new CliError(
+        `${ffmpeg} has no ${encoder} encoder, so it cannot make ${profile}: ${remedy}`,
+      );
+    }
+  }
+}

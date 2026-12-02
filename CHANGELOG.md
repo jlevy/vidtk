@@ -20,7 +20,8 @@ First release of vidtk, extracted from fdu’s `cli-animate`.
   default in that order; `vidtk settings` and `--dry-run` show each value and its
   source, and receipts record them.
   The [encoding guide](docs/encoding-guide.md) covers how to choose each one.
-- Animated WebP delivery (`--webp`, `--profile webp`).
+- Animated WebP delivery (`--webp`, `--profile webp`), and a still PNG (`--still`) for
+  reduced motion and fallbacks; the encoding guide covers delivering to a README.
 - Size budgets: `--max-bytes` warns when a delivery is over and names what to lower.
 - Terminal font family, line height, and colour theme are settable.
 

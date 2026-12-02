@@ -25,10 +25,11 @@ variants=(
   "gif|gif-50.gif|video.gif.fps=50"
   "gif|gif-25-128c.gif|video.gif.colors=128"
   "gif|gif-25-dither.gif|video.gif.dither=sierra2_4a"
-  "webp|webp-50-q80.webp|"
-  "webp|webp-50-q90.webp|video.webp.quality=90"
-  "webp|webp-25-q80.webp|video.webp.fps=25"
-  "webp|webp-50-lossless.webp|video.webp.lossless=true"
+  "webp|webp-25-q80.webp|"
+  "webp|webp-25-q90.webp|video.webp.quality=90"
+  "webp|webp-50-q80.webp|video.webp.fps=50"
+  "webp|webp-25-lossless.webp|video.webp.lossless=true"
+  "still|still.png|"
 )
 
 echo "| Delivery | Settings changed from the defaults | Size |"

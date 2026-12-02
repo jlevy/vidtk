@@ -74,7 +74,8 @@ Every capture and encoding value is a setting: put it in the scenario (`video: {
 default. `vidtk settings demo.yaml` and `vidtk make demo.yaml --dry-run` print each
 value and where it came from, without running anything.
 
-- For a README, add `--webp`: animated WebP is a fraction of a GIF’s size.
+- For a README, add `--gif --webp --still`: WebP as the image, the GIF as the fallback
+  that npm and PyPI show, and the still for reduced motion; the guide has the markup.
   A GIF rate must be 100/n (50, 33.333, 25, 20).
 - `--max-bytes 5MB` warns when a delivery is larger and names the knob to turn first:
   frame rate, then width, then quality.

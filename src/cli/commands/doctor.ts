@@ -4,7 +4,13 @@ import type { Command } from 'commander';
 import { EXIT_CHECK_FAILED } from '../../core/errors.js';
 import { findChrome } from '../../render/chrome.js';
 import { fontsDir, missingFaces } from '../../render/fonts.js';
-import { programOutput, programVersion, whichProgram } from '../../core/tools.js';
+import {
+  hasEncoder,
+  OPTIONAL_ENCODERS,
+  programOutput,
+  programVersion,
+  whichProgram,
+} from '../../core/tools.js';
 import { context } from '../lib/context.js';
 import { ICONS } from '../lib/output.js';
 
@@ -30,6 +36,16 @@ function checks(): Record<string, Check> {
         ffmpeg !== undefined &&
         programOutput(ffmpeg, ['-hide_banner', '-encoders']).includes('libx264'),
       detail: ffmpeg ? programVersion(ffmpeg, ['-version']) : 'not on PATH (needs libx264)',
+    },
+    // WebP is an optional delivery, so an ffmpeg without it is reported, not a failure.
+    webp: {
+      ok: true,
+      detail:
+        ffmpeg === undefined
+          ? 'needs ffmpeg'
+          : hasEncoder(ffmpeg, 'libwebp_anim')
+            ? 'ffmpeg has libwebp_anim'
+            : `unavailable: ${OPTIONAL_ENCODERS.libwebp_anim!.remedy}`,
     },
     chrome:
       chrome === undefined

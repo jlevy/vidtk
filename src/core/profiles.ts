@@ -18,10 +18,10 @@
 
 import type { VideoSettings } from './settings.js';
 
-export const PROFILE_NAMES = ['web', 'master', 'gif', 'webp'] as const;
+export const PROFILE_NAMES = ['web', 'master', 'gif', 'webp', 'still'] as const;
 export type ProfileName = (typeof PROFILE_NAMES)[number];
 /** The profiles derived from a master, as opposed to the master itself. */
-export const DELIVERY_NAMES = ['web', 'gif', 'webp'] as const;
+export const DELIVERY_NAMES = ['web', 'gif', 'webp', 'still'] as const;
 export type DeliveryName = (typeof DELIVERY_NAMES)[number];
 
 export interface CaptureInfo {
@@ -30,13 +30,15 @@ export interface CaptureInfo {
   height: number;
   fps: number;
   scale: number;
+  /** How many frames the master holds. */
+  frames: number;
 }
 
 export interface Profile {
   name: ProfileName;
-  extension: '.mp4' | '.gif' | '.webp';
+  extension: '.mp4' | '.gif' | '.webp' | '.png';
   description: string;
-  /** ffmpeg output arguments to make this profile from the master. */
+  /** ffmpeg output arguments to make this profile from the master; each names its format, so any file name works. */
   deriveArgs(info: CaptureInfo, video: VideoSettings): string[];
 }
 
@@ -145,6 +147,8 @@ export const PROFILES: Record<ProfileName, Profile> = {
         '-an',
         '-movflags',
         '+faststart',
+        '-f',
+        'mp4',
       ];
     },
   },
@@ -166,6 +170,8 @@ export const PROFILES: Record<ProfileName, Profile> = {
         (gif.stats_mode === 'single' ? ':new=1' : ''),
       '-loop',
       String(gif.loop),
+      '-f',
+      'gif',
     ],
   },
   webp: {
@@ -186,7 +192,30 @@ export const PROFILES: Record<ProfileName, Profile> = {
       '-loop',
       String(webp.loop),
       '-an',
+      '-f',
+      'webp',
     ],
+  },
+  still: {
+    name: 'still',
+    extension: '.png',
+    description: 'one frame as PNG, the last by default; for reduced motion and fallbacks',
+    deriveArgs: (info, { still }) => {
+      const last = Math.max(0, info.frames - 1);
+      const frame = still.at === null ? last : Math.min(last, Math.round(still.at * info.fps));
+      return [
+        '-vf',
+        `select=eq(n\\,${String(frame)}),scale=${String(deliveryWidth(info, still.width))}:-1:flags=lanczos`,
+        '-frames:v',
+        '1',
+        '-c:v',
+        'png',
+        '-update',
+        '1',
+        '-f',
+        'image2',
+      ];
+    },
   },
 };
 

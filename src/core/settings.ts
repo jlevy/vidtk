@@ -40,6 +40,9 @@ const THEME = {
   ],
 };
 
+/** Bytes: camo's limit on a proxied README image, above which GitHub shows it broken. */
+const README_BUDGET = 5 * 1024 ** 2;
+
 export const DEFAULTS = {
   terminal: {
     cols: 100,
@@ -103,11 +106,15 @@ export const DEFAULTS = {
       dither: 'none' as Dither,
       /** 0 loops forever; -1 plays once; n repeats n more times. */
       loop: 0,
-      max_bytes: null as number | null,
+      /** 5 MiB is camo's limit on a proxied README image; npm and PyPI show this file. */
+      max_bytes: README_BUDGET as number | null,
     },
     webp: {
-      /** Durations are milliseconds, so rates dividing 1000 keep every frame the same length. */
-      fps: 50,
+      /**
+       * 25 costs two thirds of 50 (6.0 to 4.0 MB on a 25.8 s window demo); use 50 for
+       * scroll- or animation-heavy UI. Rates dividing 1000 keep every frame the same length.
+       */
+      fps: 25,
       /** 80 and 90 showed no visible fringing on UI text in one sample take. */
       quality: 80,
       lossless: false,
@@ -115,7 +122,12 @@ export const DEFAULTS = {
       compression_level: 6,
       width: null as number | null,
       loop: 0,
-      max_bytes: null as number | null,
+      max_bytes: README_BUDGET as number | null,
+    },
+    still: {
+      /** Seconds into the take; null is the last frame, which shows the outcome. */
+      at: null as number | null,
+      width: null as number | null,
     },
   },
 };
@@ -280,6 +292,13 @@ const Webp = z
   })
   .prefault({});
 
+const Still = z
+  .strictObject({
+    at: z.number().nonnegative().nullable().default(D.video.still.at),
+    width: width.default(D.video.still.width),
+  })
+  .prefault({});
+
 const Video = z
   .strictObject({
     fps: z.number().int().min(1).max(120).default(D.video.fps),
@@ -289,6 +308,7 @@ const Video = z
     web: Web,
     gif: Gif,
     webp: Webp,
+    still: Still,
   })
   .prefault({});
 

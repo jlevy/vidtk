@@ -28,7 +28,7 @@ video.gif.colors              128  (flag)
 video.gif.stats_mode          full
 video.gif.dither              none
 video.gif.loop                0
-video.gif.max_bytes           null
+video.gif.max_bytes           5242880
 ? 0
 ```
 
@@ -65,4 +65,31 @@ $ vidtk make demo.yaml --set video.gif.fps=30 2>&1
 ✗ error: demo.yaml: invalid scenario
   video.gif.fps: a GIF rate must be 100/n: 50, 33.333, 25, 20, ...
 ? 2
+```
+
+# Test: a delivery this ffmpeg cannot make is refused before the take
+
+Homebrew's `ffmpeg` has no WebP encoder; this one stands in for it.
+
+```console
+$ mkdir -p fake && printf '#!/bin/sh\necho " V....D libx264  H.264"\n' > fake/ffmpeg && chmod +x fake/ffmpeg
+? 0
+```
+
+```console
+$ PATH="$PWD/fake:$PATH" vidtk make demo.yaml --webp 2> err.txt; echo "exit $?"
+exit 2
+? 0
+```
+
+```console
+$ sed "s|$PWD|SANDBOX|" err.txt
+✗ error: SANDBOX/fake/ffmpeg has no libwebp_anim encoder, so it cannot make webp: on macOS, `brew install ffmpeg-full` and put "$(brew --prefix ffmpeg-full)/bin" first on PATH (Homebrew's ffmpeg has no libwebp); Debian and Ubuntu's ffmpeg has it
+? 0
+```
+
+```console
+$ test -e out && echo 'out exists' || echo 'nothing written'
+nothing written
+? 0
 ```

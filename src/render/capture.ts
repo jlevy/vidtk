@@ -27,7 +27,7 @@ import {
 import type { ResolvedSetting, Settings, Source, VideoSettings } from '../core/settings.js';
 import { type ChromePage, findChrome, launchChrome } from './chrome.js';
 import { stageAddress, startStageServer } from './server.js';
-import { findProgram, programVersion, whichProgram } from '../core/tools.js';
+import { findProgram, programVersion, requireEncoderFor, whichProgram } from '../core/tools.js';
 import { type Budget, budget } from '../verify/budget.js';
 
 export interface RenderOptions {
@@ -406,8 +406,15 @@ export async function deliver(
   video: VideoSettings,
 ): Promise<string[]> {
   const ffmpeg = findProgram('ffmpeg');
+  requireEncoderFor(ffmpeg, profileName);
   const args = getProfile(profileName).deriveArgs(
-    { width: captured.width, height: captured.height, fps: captured.fps, scale: captured.scale },
+    {
+      width: captured.width,
+      height: captured.height,
+      fps: captured.fps,
+      scale: captured.scale,
+      frames: captured.frames,
+    },
     video,
   );
   mkdirSync(dirname(videoPath), { recursive: true });
@@ -492,6 +499,7 @@ export async function render(
   options: RenderOptions,
 ): Promise<RenderReceipt> {
   const chosen = getProfile(options.profile ?? 'web');
+  requireEncoderFor(findProgram('ffmpeg'), chosen.name); // before the capture, not after
   const keepMaster = chosen.name === 'master' ? videoPath : options.masterPath;
   const masterPath = keepMaster ?? temporarySibling(`${videoPath}.master.mp4`);
   try {

@@ -14,6 +14,7 @@ import { parseCast } from '../src/backends/terminal/cast.js';
 import { take } from '../src/backends/terminal/take.js';
 import { deliver, masterInfo, render, writeRenderReceipt } from '../src/render/capture.js';
 import { resolveSettings } from '../src/core/settings.js';
+import { findProgram, hasEncoder } from '../src/core/tools.js';
 import { fetchFonts } from '../src/render/fonts.js';
 import { verify } from '../src/verify/verify.js';
 
@@ -92,7 +93,17 @@ describe.skipIf(!enabled)('take, render, verify (VIDTK_E2E=1)', () => {
 
       // Every other delivery derives from the kept master; a budget it cannot meet warns.
       const info = masterInfo(master, settings.video.scale);
-      for (const name of ['gif', 'webp'] as const) {
+      // Homebrew's ffmpeg has no WebP encoder: there, the delivery must refuse by name.
+      if (!hasEncoder(findProgram('ffmpeg'), 'libwebp_anim')) {
+        await assert.rejects(
+          deliver(info, join(dir, 'tiny.webp'), 'webp', settings.video),
+          /no libwebp_anim encoder, so it cannot make webp: on macOS/,
+        );
+      }
+      const deliverable = hasEncoder(findProgram('ffmpeg'), 'libwebp_anim')
+        ? (['gif', 'webp', 'still'] as const)
+        : (['gif', 'still'] as const);
+      for (const name of deliverable) {
         const out = join(dir, `tiny.${name}`);
         const receipt = writeRenderReceipt(
           cast,
@@ -103,8 +114,10 @@ describe.skipIf(!enabled)('take, render, verify (VIDTK_E2E=1)', () => {
           true,
           sources.map((s) => (s.key === `video.${name}.max_bytes` ? { ...s, value: 100 } : s)),
         );
-        assert.equal(receipt.stream.codec, name === 'gif' ? 'gif' : 'webp');
-        assert.match(receipt.size.advice ?? '', new RegExp(`lower video\\.${name}\\.fps first`));
+        assert.equal(receipt.stream.codec, { gif: 'gif', webp: 'webp', still: 'png' }[name]);
+        if (name !== 'still') {
+          assert.match(receipt.size.advice ?? '', new RegExp(`lower video\\.${name}\\.fps first`));
+        }
       }
     },
   );

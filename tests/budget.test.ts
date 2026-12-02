@@ -16,7 +16,7 @@ describe('size budgets', () => {
         knobs.every((k) => settingKeys().includes(k)),
         knobs.join(),
       );
-      assert.match(knobs[0]!, /\.fps$/);
+      assert.match(knobs[0], /\.fps$/);
     }
   });
 

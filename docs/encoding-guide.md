@@ -99,33 +99,45 @@ an intermediate: keep it to derive more deliveries later, and do not publish it.
 | `video.gif.stats_mode` | `full` | | How the palette is built: `full` from every frame, `diff` from the changing parts (better when a small area moves over a still UI), and `single` a palette per frame (best colour, larger). |
 | `video.gif.dither` | `none` | | Dithering. Off by default: it adds noise that makes flat UI capture larger and makes edges crawl between frames. Try `sierra2_4a` only for gradients. |
 | `video.gif.loop` | `0` | | 0 loops forever, -1 plays once, and n repeats n more times. |
-| `video.gif.max_bytes` | `null` | | Size budget; see [Size Budgets](#size-budgets). |
+| `video.gif.max_bytes` | `5242880` | 3–5 MB | Size budget (5 MiB): over it, a README on npm or PyPI shows the GIF broken or slow; see [Size Budgets](#size-budgets). |
 
 ### Animated WebP (`webp`)
 
+WebP needs an ffmpeg built with libwebp (`vidtk doctor` says whether yours has it).
+Homebrew’s `ffmpeg` has none; `ffmpeg-full` does.
+
 | Setting | Default | Typical | Controls, and how to choose |
 | --- | --- | --- | --- |
-| `video.webp.fps` | `50` | 25–60 | Frame rate. WebP delays are milliseconds, so any rate plays, but one that divides 1000 (50, 40, 25, 20) gives every frame the same length. |
-| `video.webp.quality` | `80` | 75–90 | Lossy quality; with `lossless`, encoder effort instead. On the window sample, 80 and 90 both showed no visible fringing on UI text, and 90 was 35% larger. |
-| `video.webp.lossless` | `false` | | Exact pixels. 3.3 times the size of quality 80 on the terminal sample and 4.2 times on the window sample; use it only when exact colour matters more than size. |
+| `video.webp.fps` | `25` | 25–50 | Frame rate. 25 cost two thirds of 50 on the window sample; use 50 for scroll- or animation-heavy UI. Delays are milliseconds, so any rate plays, but one that divides 1000 (50, 40, 25, 20) gives every frame the same length. |
+| `video.webp.quality` | `80` | 75–90 | Lossy quality; with `lossless`, encoder effort instead. On the window sample, 80 and 90 both showed no visible fringing on UI text, and 90 was 35% larger at 50 fps. |
+| `video.webp.lossless` | `false` | | Exact pixels. 3.2 times the size of quality 80 on the terminal sample and 4.2 times on the window sample; use it only when exact colour matters more than size. |
 | `video.webp.compression_level` | `6` | 4–6 | 0–6: higher is slower to encode and smaller. |
 | `video.webp.width` | `null` | 600–1200 | Pixels; `null` is the 1× width. |
 | `video.webp.loop` | `0` | | 0 loops forever; n plays n times. |
-| `video.webp.max_bytes` | `null` | | Size budget; see [Size Budgets](#size-budgets). |
+| `video.webp.max_bytes` | `5242880` | 3–5 MB | Size budget (5 MiB); see [Size Budgets](#size-budgets). |
+
+### Still Image (`still`)
+
+| Setting | Default | Typical | Controls, and how to choose |
+| --- | --- | --- | --- |
+| `video.still.at` | `null` | | Seconds into the take; `null` is the last frame, which usually shows the outcome. Pick the moment that explains the tool on its own: it is what readers who prefer reduced motion see, and the fallback when a GIF is over budget. |
+| `video.still.width` | `null` | | Pixels; `null` is the 1× width, which matches the animated image it stands in for. |
 
 ## Size Budgets
 
 `video.<profile>.max_bytes` (or `--max-bytes`, for every delivery a command makes) sets
-a size in bytes or with a unit, such as `5MB`, `800KB`, or `2MiB`. A delivery over its
-budget is still written, with a warning that names the knobs to turn in order, and the
-receipt records its size and the advice.
+a size in bytes or with a unit, such as `5MB`, `800KB`, or `2MiB`; `null` sets none.
+The README images have one by default, the MP4 none.
+A delivery over its budget is still written, with a warning that names what to change in
+order, and the receipt records its size and the advice.
 The order is cheapest first:
 
 1. **Frame rate.** A demo is mostly still frames, so a lower rate costs little
    smoothness.
 2. **Width.** Pixels are the next largest cost.
    Match the width the delivery will be shown at.
-3. **Quality.** CRF for `web`, colours for `gif`, quality for `webp`.
+3. **Length.** Shorten the take: drop a step or a hold.
+4. **Quality.** CRF for `web`, colours for `gif`, quality for `webp`.
 
 ## Overlays and Captions
 
@@ -171,12 +183,13 @@ can measure your own take the same way.
 | gif | `video.gif.fps=50` | 153 KB |
 | gif | `video.gif.colors=128` | 113 KB |
 | gif | `video.gif.dither=sierra2_4a` | 132 KB |
-| webp | (defaults) | 47 KB |
-| webp | `video.webp.quality=90` | 64 KB |
-| webp | `video.webp.fps=25` | 43 KB |
-| webp | `video.webp.lossless=true` | 156 KB |
+| webp | (defaults) | 43 KB |
+| webp | `video.webp.quality=90` | 58 KB |
+| webp | `video.webp.fps=50` | 47 KB |
+| webp | `video.webp.lossless=true` | 138 KB |
+| still | (defaults) | 79 KB |
 
-Animated WebP was about a third of the GIF’s size at twice its frame rate.
+Animated WebP was a third of the GIF’s size at the same frame rate.
 
 ### Window Sample
 
@@ -196,11 +209,101 @@ from.
 | Lossless master | 2×, 60 fps | 108.8 MB |
 
 On a crop of UI text, quality 80 and 90 both showed no visible fringing.
+A second encode of the same take (25.8 s, 1200 px, duplicate frames dropped first):
+
+| Animated WebP | Size |
+| --- | --- |
+| 25 fps, quality 80 | 4.0 MB |
+| 50 fps, quality 80 | 6.0 MB |
+| 50 fps, quality 90 | 8.1 MB |
+| 50 fps, quality 80, 1600 px | 8.8 MB |
+
+Dropping duplicate frames first saved only 3%, since `libwebp_anim` already merges
+identical frames, and it made the 50 fps GIF slightly larger (15.8 MB against 15.4 MB).
 
 ## Delivering to a GitHub README
 
-This section will cover format, width against the README column, size budgets,
-`<picture>` fallbacks, and dark mode.
+A README image is seen in three places: on github.com, on npm, and on PyPI.
+The defaults aim at all three.
+These facts were checked on 2026-12-01; the
+[shared demo toolkit plan](https://github.com/jlevy/metabrowser/pull/1014) records how.
+
+### What to Deliver
+
+```sh
+vidtk make demo.yaml --gif --webp --still
+```
+
+- **Animated WebP as the image.** It is a third of the GIF’s size at the same rate on
+  the terminal sample, and about 40% on the window sample, and every current browser
+  plays it.
+- **A GIF as the fallback `<img>`.** github.com never downloads it, but npm and PyPI
+  always show the fallback, so it is what package-page readers see.
+  When the GIF is over its budget, use the still as the fallback instead.
+- **A still for reduced motion.** GitHub’s own pause control reaches only a bare GIF,
+  never WebP or anything inside `<picture>`, so readers who prefer reduced motion get
+  the still.
+- **The MP4 as a link.** GitHub removes a `<video>` that points at a release asset and
+  never plays video inline, so link the 2× MP4 under the image for readers who want full
+  resolution.
+- **Dark and light** are off by default.
+  A `prefers-color-scheme` pair of sources doubles the media, so make one only when the
+  app has both themes.
+
+When one frame shows the value, as with search output or a diff, embed the still alone.
+When a walkthrough runs over about 30 s, link the MP4 rather than animate it.
+
+### Width, Rate, and Length
+
+- **Width.** The README column is 838 CSS pixels on a desktop and 294–364 on phones.
+  Deliver about 1.5 times the shown width and set `width="800"` in the markup: a
+  1200 px image is then sharp on a desktop and over 3× on a phone.
+  The 1× width of a terminal take follows from `terminal.cols` and `font_size`; set
+  `video.webp.width` and `video.gif.width` when it is far from that.
+  Use 1600 px only for loops of about 12 s or less.
+- **Frame rate.** 25 fps; 50 only for scroll- or animation-heavy UI.
+  Most surveyed README loops run at 10–25 fps.
+- **Length.** 6–20 s keeps the image within its budget at 25 fps.
+- **Budget.** Aim for 3 MB; the default budget warns over 5 MiB, camo’s limit on a
+  proxied image. The median of 18 surveyed animated README demos was about 1.35 MB, and
+  only 3 were over 5 MB. 15 of 37 surveyed repositories lead with a still screenshot.
+
+### Hosting
+
+Host the files as assets of a published GitHub release, by default, or as attachments
+when the README is also a PyPI page.
+Until `vidtk publish` arrives (phase 3 of the plan), upload them yourself.
+
+- **A release** ties the media to a version and takes no repository space.
+  github.com and npm render its asset URLs unproxied, and Chromium, WebKit, and Firefox
+  play WebP and GIF from them inside `<img>`.
+  A draft release’s assets are not public, so publish the release first.
+- **Attachments** (`gh issue comment --attach`, gh 2.99 or later, or the web editor) are
+  served with their real `image/*` type.
+  PyPI proxies every README image through pypi-camo, which refuses any response not
+  typed `image/*`; release assets are typed `application/octet-stream`, so on PyPI only
+  attachments work. Images are capped at 10 MB.
+
+### Markup
+
+```html
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/OWNER/REPO/releases/download/v1.0.0/demo.png">
+  <source type="image/webp" srcset="https://github.com/OWNER/REPO/releases/download/v1.0.0/demo.webp">
+  <img src="https://github.com/OWNER/REPO/releases/download/v1.0.0/demo.gif" width="800" alt="What the demo shows">
+</picture>
+
+[Watch at full resolution](https://github.com/OWNER/REPO/releases/download/v1.0.0/demo.mp4)
+```
+
+- Put the reduced-motion source first: a browser takes the first source that matches.
+- Use absolute URLs: npm and PyPI render the README away from the repository.
+- Never wrap `<picture>` in `<a>`. Outside a repository page, as on npm, GitHub’s render
+  wraps the `<img>` in a link of its own and moves it out of the `<picture>`, which
+  orphans the WebP source.
+- Leave out `height`, `srcset` descriptors, `sizes`, `loading`, and `style`: GitHub strips
+  them or turns `height` into `max-height`.
+- PyPI keeps `<picture>` but strips `<source>`, so it always shows the `<img>`.
 
 <!-- This document follows common-doc-guidelines.md.
 See github.com/jlevy/practical-prose and review guidelines before editing.

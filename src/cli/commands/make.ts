@@ -8,6 +8,7 @@ import { take } from '../../backends/terminal/take.js';
 import { loadScenario } from '../../scenario/terminal.js';
 import { capture, deliver, writeRenderReceipt } from '../../render/capture.js';
 import { verify } from '../../verify/verify.js';
+import { findProgram, requireEncoderFor } from '../../core/tools.js';
 import { context, ensureFonts, stem } from '../lib/context.js';
 import {
   addSettingsOptions,
@@ -20,6 +21,7 @@ interface MakeOptions extends SettingsFlags {
   out: string;
   gif?: boolean;
   webp?: boolean;
+  still?: boolean;
   chrome?: string;
 }
 
@@ -31,6 +33,7 @@ export function registerMake(program: Command): void {
     .option('--out <dir>', 'output directory', 'out')
     .option('--gif', 'also deliver a README GIF')
     .option('--webp', 'also deliver an animated WebP')
+    .option('--still', 'also deliver a still PNG (the last frame by default)')
     .option(
       '--chrome <path>',
       'Chrome executable (default: CHROME_PATH, then the usual install places)',
@@ -45,8 +48,16 @@ export function registerMake(program: Command): void {
         'web',
         ...(opts.gif ? (['gif'] as const) : []),
         ...(opts.webp ? (['webp'] as const) : []),
+        ...(opts.still ? (['still'] as const) : []),
       ];
       const name = stem(scenarioFile);
+      if (!opts.dryRun) {
+        // Refuse a delivery this ffmpeg cannot make before the take, not after it.
+        const ffmpeg = findProgram('ffmpeg');
+        for (const profileName of profiles) {
+          requireEncoderFor(ffmpeg, profileName);
+        }
+      }
       if (opts.dryRun) {
         printSettings(out, scenario.sources, {
           deliveries: profiles.map((p) => join(opts.out, `${name}${PROFILES[p].extension}`)),

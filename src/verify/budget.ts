@@ -1,19 +1,24 @@
 /**
  * Size budgets: `video.<profile>.max_bytes` caps a delivery. Going over warns rather than
  * fails, since only the user can trade smoothness, sharpness, or fidelity for size, and
- * names the knobs in the order that costs least: frame rate first (a demo of mostly
- * still UI loses little), then width, then quality.
+ * names what to change in the order that costs least: frame rate first (a demo of mostly
+ * still UI loses little), then width, then the take's length, and quality last.
  */
 
 import { statSync } from 'node:fs';
 import type { ProfileName } from '../core/profiles.js';
 
-/** Each delivery's knobs, cheapest first. */
-export const SIZE_KNOBS: Record<Exclude<ProfileName, 'master'>, readonly string[]> = {
+/** The deliveries a budget applies to. */
+export type BudgetedProfile = 'web' | 'gif' | 'webp';
+
+/** Each delivery's knobs: frame rate, width, and quality, the order to lower them. */
+export const SIZE_KNOBS: Record<BudgetedProfile, readonly [string, string, string]> = {
   web: ['video.web.fps', 'video.web.scale', 'video.web.crf'],
   gif: ['video.gif.fps', 'video.gif.width', 'video.gif.colors'],
   webp: ['video.webp.fps', 'video.webp.width', 'video.webp.quality'],
 };
+
+const budgeted = (profile: ProfileName): profile is BudgetedProfile => profile in SIZE_KNOBS;
 
 export interface Budget {
   bytes: number;
@@ -28,24 +33,26 @@ export function formatBytes(bytes: number): string {
 }
 
 export function overBudgetAdvice(
-  profile: Exclude<ProfileName, 'master'>,
+  profile: BudgetedProfile,
   bytes: number,
   maxBytes: number,
 ): string {
-  const [first, second, third] = SIZE_KNOBS[profile];
+  const [rate, width, quality] = SIZE_KNOBS[profile];
   return (
-    `${formatBytes(bytes)} is over its ${formatBytes(maxBytes)} budget: lower ${first!} first, ` +
-    `then ${second!}, then ${third!} (docs/encoding-guide.md)`
+    `${formatBytes(bytes)} is over its ${formatBytes(maxBytes)} budget: lower ${rate} first, ` +
+    `then ${width}, then shorten the take, and ${quality} last (docs/encoding-guide.md)`
   );
 }
 
 /** A delivery's size against its budget; `maxBytes` null means none is set. */
 export function budget(file: string, profile: ProfileName, maxBytes: number | null): Budget {
   const bytes = statSync(file).size;
-  const over = profile !== 'master' && maxBytes !== null && bytes > maxBytes;
   return {
     bytes,
     max_bytes: maxBytes,
-    advice: over ? overBudgetAdvice(profile, bytes, maxBytes) : null,
+    advice:
+      budgeted(profile) && maxBytes !== null && bytes > maxBytes
+        ? overBudgetAdvice(profile, bytes, maxBytes)
+        : null,
   };
 }

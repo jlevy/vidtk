@@ -47,7 +47,8 @@ vidtk composes asciinema, xterm.js, headless Chrome, and ffmpeg into one pipelin
 vidtk needs Node 22.12 or newer and these system tools; `vidtk doctor` checks them:
 
 - asciinema 3.x
-- ffmpeg built with libx264
+- ffmpeg built with libx264, and with libwebp for WebP (on macOS, Homebrew’s
+  `ffmpeg-full`: its plain `ffmpeg` has no WebP encoder)
 - Google Chrome or Chromium (found in the usual places, or named by `CHROME_PATH`)
 
 Run a pinned version with no install:
@@ -70,11 +71,11 @@ It never writes into its own package, so it runs the same from a read-only `npx`
 
 | Command | Does |
 | --- | --- |
-| `make <scenario> [--out dir] [--gif] [--webp]` | Take, render a lossless master, verify, and deliver the web MP4 (and GIF, WebP) |
+| `make <scenario> [--out dir] [--gif] [--webp] [--still]` | Take, render a lossless master, verify, and deliver the web MP4 (and GIF, WebP, still PNG) |
 | `take <scenario> [-o cast]` | Run the scenario for real; write the cast and `*.receipt.json` |
-| `render <cast> [-o video] [--profile web\|gif\|webp\|master] [--master path]` | Capture the cast and deliver one profile, with a `<video>.json` receipt |
+| `render <cast> [-o video] [--profile web\|gif\|webp\|still\|master] [--master path]` | Capture the cast and deliver one profile, with a `<video>.json` receipt |
 | `verify <cast> <master>` | Check the lossless master frame by frame against the cast |
-| `deliver <master> -o video [--profile web\|gif\|webp]` | Derive another delivery from a kept master |
+| `deliver <master> -o video [--profile web\|gif\|webp\|still]` | Derive another delivery from a kept master |
 | `serve <cast>` | Serve the replay page on localhost |
 | `settings [file]` | List every setting with its value and where it came from |
 | `doctor` | Report the programs and fonts the pipeline needs |
@@ -133,6 +134,7 @@ Typing comes in bursts, fast within a word with irregular pauses between words; 
 | `web` (default) | Sharing anywhere: H.264 that every player and hardware decoder accepts, tagged BT.709 |
 | `gif` | READMEs: a palette GIF at a rate GIF delays can express |
 | `webp` | READMEs and pages: animated WebP, a fraction of a GIF’s size |
+| `still` | Reduced motion and fallbacks: one frame as PNG, the last by default |
 
 Every value behind them, from frame rate and scale to CRF, palette, and quality, is a
 setting. The [encoding guide](docs/encoding-guide.md) gives each one’s default, a typical
