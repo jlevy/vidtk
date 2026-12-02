@@ -3,7 +3,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'vitest';
 import { CliError } from '../src/core/errors.js';
-import { expandVars, parseScenario, stepHold, stepLabel } from '../src/scenario/terminal.js';
+import { parseScenario, stepHold, stepLabel } from '../src/scenario/terminal.js';
+import { expandVars } from '../src/scenario/vars.js';
 import { DEFAULTS } from '../src/core/settings.js';
 import { DEFAULT_PROFILE } from '../src/core/typing.js';
 

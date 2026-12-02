@@ -13,7 +13,11 @@
 
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
+import { CAMERA_NAMES, type CameraName, GUI_BACKENDS } from '../backends/camera.js';
+import { CAPTION_SECONDS } from './composition.js';
 import { CliError } from './errors.js';
+import { LOOK } from './overlays.js';
+import { DEFAULT_POINTER } from './pointer.js';
 import { DEFAULT_PROFILE } from './typing.js';
 
 /** The stage's dark theme: ANSI colours 0–15, chosen for contrast on its background. */
@@ -40,6 +44,20 @@ const THEME = {
   ],
 };
 
+/** What films a take: asciinema's PTY, headless Chrome, or a WebKit view in the macOS host. */
+export const BACKENDS = ['terminal', ...GUI_BACKENDS] as const;
+export type Backend = (typeof BACKENDS)[number];
+export const THEMES = ['light', 'dark'] as const;
+export type Theme = (typeof THEMES)[number];
+export const FRAME_FORMATS = ['jpeg', 'png'] as const;
+export type FrameFormat = (typeof FRAME_FORMATS)[number];
+
+/** An exact string the hygiene check lets pass, and the reason a reviewer reads. */
+export interface Allowance {
+  text: string;
+  reason: string;
+}
+
 /** Bytes: camo's limit on a proxied README image, above which GitHub shows it broken. */
 const README_BUDGET = 5 * 1024 ** 2;
 
@@ -55,6 +73,14 @@ export const DEFAULTS = {
     line_height: 1.1,
     theme: THEME,
   },
+  /** The page a GUI take films; its scale is `video.scale`. */
+  window: {
+    /** CSS pixels: room for a desktop app's layout, and still legible at half size in a README. */
+    width: 1200,
+    height: 820,
+    /** The colour scheme the page is told the viewer prefers. */
+    theme: 'light' as Theme,
+  },
   typing: {
     /** Fitted to fast typists; see src/core/typing.ts. */
     wpm: DEFAULT_PROFILE.wpm,
@@ -62,13 +88,46 @@ export const DEFAULTS = {
     /** Log-normal sigma of each key interval: 0 types like a metronome. */
     jitter: DEFAULT_PROFILE.sigma,
   },
-  /** Seconds of prompt before the first step. */
+  /** The pointer of a GUI take; the model is in src/core/pointer.ts. */
+  pointer: {
+    seed: 1,
+    /** Seconds a move takes before distance counts. */
+    fitts_a: DEFAULT_POINTER.fittsA,
+    /** Seconds per bit of Fitts difficulty: inside the 0.1–0.2 s that studies of the mouse report. */
+    fitts_b: DEFAULT_POINTER.fittsB,
+    /** Log-normal spread of a move's duration: 0 makes every equal move take equal time. */
+    jitter: DEFAULT_POINTER.sigma,
+    /** Typical bow of a path to one side, as a fraction of its length. */
+    bow: DEFAULT_POINTER.bowSigma,
+    /** Where the pointer rests as a take starts, as fractions of the window: right of a sidebar. */
+    start: [0.6, 0.45] as [number, number],
+  },
+  /** Seconds before the first step: a terminal take's prompt, a GUI take's first page. */
   lead_in: 0.6,
-  /** Seconds each step holds after its prompt returns, unless the step sets `hold`. */
+  /** Seconds each step holds after its prompt returns or its wait resolves, unless it sets `hold`. */
   hold: 1.5,
   /** Seconds the take records after the last step. */
   tail: 2,
   video: {
+    /** `terminal` for a scenario that says nothing, so every terminal scenario keeps working. */
+    backend: 'terminal' as Backend,
+    /** The camera of a GUI take (src/backends/camera.ts). */
+    camera: {
+      /** `auto` is the backend's own: Chrome's screencast, or the macOS window camera. */
+      name: 'auto' as CameraName,
+      /** JPEG keeps a take's frames small; PNG is exact and several times larger. */
+      format: 'jpeg' as FrameFormat,
+      /** gui-demo's takes used 90; text edges showed no visible ringing at 2×. */
+      quality: 90,
+      /** The cadence a camera that keeps one is asked for: a 60 Hz display's. */
+      fps: 60,
+      /** macOS window camera only: also film the window's title bar. */
+      frame: false,
+      /** Stepping camera only: keep animations on Chrome's main thread, under virtual time. */
+      main_thread_animations: false,
+    },
+    /** Draw the margin, chapter, title, key badges, and captions around a GUI window. */
+    overlays: true,
     /** Capture rate; 60 shows each keystroke of 220 WPM typing (about 55 ms apart). */
     fps: 60,
     /** Device pixels per CSS pixel; 2 survives 4:2:0 chroma and halves cleanly to 1×. */
@@ -129,6 +188,46 @@ export const DEFAULTS = {
       at: null as number | null,
       width: null as number | null,
     },
+  },
+  /** GUI captions. */
+  captions: {
+    /** Seconds a caption stays at least: long enough to read a line. */
+    min_seconds: CAPTION_SECONDS,
+    /** Seconds a caption takes to fade in, and again to fade out. */
+    fade: LOOK.caption.fade,
+  },
+  /** GUI zoom steps. */
+  zoom: {
+    /** How far a `zoom` step magnifies when it names no scale. */
+    scale: 1.5,
+    /** Seconds a zoom takes to arrive, and again to leave. */
+    ramp: LOOK.zoom.ramp,
+  },
+  /** What no frame of a GUI take may show (the `hygiene` check). */
+  hygiene: {
+    /** Words denied besides the built-in rules: home directory, user, host, and paths. */
+    deny: [] as string[],
+    /** Exact strings the word rules let pass, each with its reason; never a path. */
+    allow: [] as Allowance[],
+  },
+  /** How a GUI step waits for the page. */
+  wait: {
+    /** Seconds one wait may take before the take fails; gui-demo's slowest real wait took 1.9 s. */
+    timeout: 20,
+    /**
+     * Frames the page must stay still for a wait to resolve: 67 ms at 60 Hz. Two resolved
+     * waits between the two halves of a view that arrives in parts; four did not in 25 takes.
+     */
+    still_frames: 4,
+    /** Seconds between reads of the page's visible text during a wait or the tail, for `hygiene`. */
+    scan_interval: 0.25,
+  },
+  /** Thresholds of the GUI checks. */
+  verify: {
+    /** CSS pixels a cursor may lie outside its target and still be on it: half a device pixel at 2×. */
+    cursor_slack: 0.5,
+    /** Seconds a busy state may show in a hold or anywhere filmed: any a viewer sees is a defect. */
+    busy_seconds: 0,
   },
 };
 
@@ -242,6 +341,75 @@ const Terminal = z
   })
   .prefault({});
 
+const Window = z
+  .strictObject({
+    width: z.number().int().min(160).max(3840).default(D.window.width),
+    height: z.number().int().min(120).max(2160).default(D.window.height),
+    theme: z.enum(THEMES).default(D.window.theme),
+  })
+  .prefault({});
+
+const fraction = z.number().min(0).max(1);
+const Pointer = z
+  .strictObject({
+    seed: z.number().int().default(D.pointer.seed),
+    fitts_a: z.number().min(0).max(1).default(D.pointer.fitts_a),
+    fitts_b: z.number().min(0).max(1).default(D.pointer.fitts_b),
+    jitter: z.number().min(0).max(1).default(D.pointer.jitter),
+    bow: z.number().min(0).max(0.5).default(D.pointer.bow),
+    start: z.tuple([fraction, fraction]).default(D.pointer.start),
+  })
+  .prefault({});
+
+const Camera = z
+  .strictObject({
+    name: z.enum(CAMERA_NAMES).default(D.video.camera.name),
+    format: z.enum(FRAME_FORMATS).default(D.video.camera.format),
+    quality: z.number().int().min(1).max(100).default(D.video.camera.quality),
+    fps: z.number().int().min(1).max(120).default(D.video.camera.fps),
+    frame: z.boolean().default(D.video.camera.frame),
+    main_thread_animations: z.boolean().default(D.video.camera.main_thread_animations),
+  })
+  .prefault({});
+
+const Captions = z
+  .strictObject({
+    min_seconds: z.number().positive().max(60).default(D.captions.min_seconds),
+    fade: z.number().min(0).max(5).default(D.captions.fade),
+  })
+  .prefault({});
+
+const Zoom = z
+  .strictObject({
+    scale: z.number().min(1).max(4).default(D.zoom.scale),
+    ramp: z.number().positive().max(5).default(D.zoom.ramp),
+  })
+  .prefault({});
+
+const Hygiene = z
+  .strictObject({
+    deny: z.array(z.string().min(1)).default(D.hygiene.deny),
+    allow: z
+      .array(z.strictObject({ text: z.string().min(1), reason: z.string().min(1) }))
+      .default(D.hygiene.allow),
+  })
+  .prefault({});
+
+const Wait = z
+  .strictObject({
+    timeout: z.number().positive().max(3600).default(D.wait.timeout),
+    still_frames: z.number().int().min(1).max(120).default(D.wait.still_frames),
+    scan_interval: z.number().min(0.01).max(10).default(D.wait.scan_interval),
+  })
+  .prefault({});
+
+const Verify = z
+  .strictObject({
+    cursor_slack: z.number().min(0).max(100).default(D.verify.cursor_slack),
+    busy_seconds: z.number().nonnegative().default(D.verify.busy_seconds),
+  })
+  .prefault({});
+
 const Typing = z
   .strictObject({
     wpm: z.number().min(20).max(250).default(D.typing.wpm),
@@ -299,27 +467,40 @@ const Still = z
   })
   .prefault({});
 
-const Video = z
-  .strictObject({
-    fps: z.number().int().min(1).max(120).default(D.video.fps),
-    scale: z.number().positive().max(4).default(D.video.scale),
-    margin: z.number().int().min(0).max(400).default(D.video.margin),
-    hold_end: z.number().nonnegative().default(D.video.hold_end),
-    web: Web,
-    gif: Gif,
-    webp: Webp,
-    still: Still,
-  })
-  .prefault({});
+/** The video fields, less the backend, so each scenario schema can constrain it. */
+const VIDEO_FIELDS = {
+  camera: Camera,
+  overlays: z.boolean().default(D.video.overlays),
+  fps: z.number().int().min(1).max(120).default(D.video.fps),
+  scale: z.number().positive().max(4).default(D.video.scale),
+  margin: z.number().int().min(0).max(400).default(D.video.margin),
+  hold_end: z.number().nonnegative().default(D.video.hold_end),
+  web: Web,
+  gif: Gif,
+  webp: Webp,
+  still: Still,
+};
+
+/** The `video` settings with the backend each scenario schema allows; a GUI scenario must name its backend. */
+export function videoSettings<B extends z.ZodType<Backend>>(backend: B) {
+  return z.strictObject({ backend, ...VIDEO_FIELDS });
+}
 
 /** The settings fields, which a scenario file holds at its top level. */
 export const SETTINGS_SHAPE = {
   terminal: Terminal,
+  window: Window,
   typing: Typing,
+  pointer: Pointer,
   lead_in: z.number().nonnegative().default(D.lead_in),
   hold: z.number().nonnegative().default(D.hold),
   tail: z.number().nonnegative().default(D.tail),
-  video: Video,
+  video: videoSettings(z.enum(BACKENDS).default(D.video.backend)).prefault({}),
+  captions: Captions,
+  zoom: Zoom,
+  hygiene: Hygiene,
+  wait: Wait,
+  verify: Verify,
 };
 const SettingsSchema = z.strictObject(SETTINGS_SHAPE);
 export type Settings = z.infer<typeof SettingsSchema>;

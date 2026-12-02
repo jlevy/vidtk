@@ -11,9 +11,9 @@ A setting is a dotted path, such as `video.gif.fps`. It resolves in this order:
 1. A command-line flag: `--set <path>=<value>` (repeatable), or a named flag such as
    `--fps` (`video.fps`), `--scale`, `--margin`, `--font-size`, or `--max-bytes`.
    A later `--set` wins over a named flag.
-2. The scenario file, where settings sit at the top level beside `steps`, or the file
-   `render`, `deliver`, and `serve` read with `--settings` (a scenario file works there
-   too).
+2. The scenario file (YAML, or the YAML front matter of a Markdown file), where settings
+   sit at the top level beside `steps`, or the file `render`, `deliver`, and `serve`
+   read with `--settings` (a scenario file works there too).
 3. The default, from `DEFAULTS` in [`src/core/settings.ts`](../src/core/settings.ts),
    where each default has its reason beside it.
 
@@ -47,6 +47,17 @@ default shown matches `DEFAULTS`, so the tables cannot drift from the code.
 | `terminal.theme.background` | `#0f1420` | | Window background; the window frame takes it too. |
 | `terminal.theme.palette` | see `THEME` | | The 16 ANSI colours, normal then bright. Choose colours that stay distinct after 4:2:0 chroma subsampling: saturated reds and blues on a dark background lose the most. |
 
+### GUI Window
+
+The page a GUI take (`video.backend` `chrome` or `macos`) films. Its device pixel
+ratio is `video.scale`.
+
+| Setting | Default | Typical | Controls, and how to choose |
+| --- | --- | --- | --- |
+| `window.width` | `1200` | 1000–1440 | CSS pixels. Room for a desktop app’s layout that still reads at half size in a README column. Wider shows more but shrinks everything when the video is shown at a fixed width. |
+| `window.height` | `820` | 600–900 | CSS pixels. The fewest that hold the tallest screen the demo shows. |
+| `window.theme` | `light` | | The colour scheme the page is told the viewer prefers (`light` or `dark`). Match the page a README sits on, or the one the app ships in. |
+
 ### Pacing
 
 | Setting | Default | Typical | Controls, and how to choose |
@@ -54,8 +65,14 @@ default shown matches `DEFAULTS`, so the tables cannot drift from the code.
 | `typing.wpm` | `220` | 120–250 | Typing speed, as a fast typist’s burst rate. Slower than about 150 makes viewers wait for the command; the model is in [`src/core/typing.ts`](../src/core/typing.ts). |
 | `typing.seed` | `1` | | Fixes the random typing rhythm. Change it to get a different rhythm, and keep it fixed to remake a demo identically. |
 | `typing.jitter` | `0.3` | 0.15–0.4 | Spread of each key interval (log-normal sigma). 0 types like a metronome, which reads as fake; a larger spread reads as hesitation. |
+| `pointer.seed` | `1` | | Fixes the random path and speed of every pointer move, as `typing.seed` fixes the typing. |
+| `pointer.fitts_a` | `0.12` | 0.05–0.2 | Seconds a GUI pointer move takes before distance counts. The model is in [`src/core/pointer.ts`](../src/core/pointer.ts). |
+| `pointer.fitts_b` | `0.13` | 0.1–0.2 | Seconds per bit of Fitts difficulty (distance over target width). Studies of the mouse report 0.1–0.2 s; lower moves faster than a person does. |
+| `pointer.jitter` | `0.12` | 0.05–0.2 | Spread of a move’s duration (log-normal sigma). 0 makes every equal move take equal time, which reads as a script. |
+| `pointer.bow` | `0.06` | 0–0.1 | Typical bow of a path to one side, as a fraction of its length. 0 moves in straight lines. |
+| `pointer.start` | `[0.6,0.45]` | | Where the pointer rests as a take starts, as fractions of the window’s width and height: right of a sidebar, so the first move reads. |
 | `lead_in` | `0.6` | 0.3–1.0 | Seconds of prompt before the first keystroke, so a viewer’s eye lands first. |
-| `hold` | `1.5` | 0.5–3 | Seconds each step stays on screen after its prompt returns; a step’s own `hold` overrides it. Allow about a second per line the viewer must read. |
+| `hold` | `1.5` | 0.5–3 | Seconds each step stays on screen after its prompt returns (terminal) or its wait resolves (GUI); a step’s own `hold` overrides it. Allow about a second per line the viewer must read. Set it to 0 for GUI scenarios that time every step themselves, as Metabrowser’s gui-demo did. |
 | `tail` | `2` | 1–3 | Seconds the take records after the last step: the final screen as the take ends. |
 
 ### Capture
@@ -66,6 +83,19 @@ default shown matches `DEFAULTS`, so the tables cannot drift from the code.
 | `video.scale` | `2` | 1–2 | Device pixels per CSS pixel. At 2× glyph edges survive 4:2:0 chroma subsampling, and a 1× delivery downscales cleanly from it. 1× masters are a quarter of the pixels but blur text in the MP4. |
 | `video.margin` | `32` | 0–64 | CSS pixels of background around the window. 0 crops to the window; some margin keeps rounded corners and the shadow, which read as a window rather than a screenshot. |
 | `video.hold_end` | `2` | 1–4 | Seconds the last frame is held after the cast ends, before a player loops: with `tail`, the pause a viewer gets on the final screen. |
+
+### GUI Camera and Overlays
+
+| Setting | Default | Typical | Controls, and how to choose |
+| --- | --- | --- | --- |
+| `video.backend` | `terminal` | | Which take the scenario is: `terminal` runs commands; `chrome` drives a page in headless Chrome; `macos` drives a page in the native window host. It picks the step schema, so it is set in the scenario. |
+| `video.camera.name` | `auto` | | What films a GUI take. `auto` is the backend’s own: `screencast` on Chrome, `window` on macOS. `stepped` steps Chrome’s virtual time so every frame lands exactly, at the cost of real-time behaviour; `snapshot` is the macOS web view’s own snapshot. `none` films nothing (a dry take). |
+| `video.camera.format` | `jpeg` | | Frame format. JPEG keeps a take’s frames small; PNG is exact and several times larger. |
+| `video.camera.quality` | `90` | 80–95 | JPEG quality. gui-demo’s takes used 90: text edges at 2× showed no visible ringing. |
+| `video.camera.fps` | `60` | 30–60 | The frame rate a camera that keeps a cadence is asked for. The screencast delivers frames as the page paints, so this is a ceiling, not a promise. |
+| `video.camera.frame` | `false` | | macOS `window` camera only: also film the window’s title bar and border. Any other camera refuses it. |
+| `video.camera.main_thread_animations` | `false` | | `stepped` camera only: keep animations on Chrome’s main thread, so virtual time steps them too. Leave it off unless a CSS animation runs off-thread and jumps. |
+| `video.overlays` | `true` | | Draw the margin around a GUI window with the chapter and title above it and the key badges and captions below. Off, the video is the window edge to edge, with only the cursor and its click ripples. |
 
 ### The Master
 
@@ -145,19 +175,43 @@ The terminal backend draws no overlays or captions.
 Its one decoration is the window frame, whose title is the scenario’s `title`; an empty
 title leaves the bar blank.
 
+A GUI take draws a cursor, click ripples, key badges, captions, chapters, and zooms over
+the filmed window (`video.overlays` turns the text off). The look of each is a constant,
+`LOOK` in [`src/core/overlays.ts`](../src/core/overlays.ts); the timings a scenario
+plausibly changes are settings.
+
+| Setting | Default | Typical | Controls, and how to choose |
+| --- | --- | --- | --- |
+| `captions.min_seconds` | `2.5` | 2–4 | Seconds a caption stays at least, though its step is shorter: long enough to read one line. The `captions` check fails a caption shown for less. |
+| `captions.fade` | `0.25` | 0.15–0.4 | Seconds a caption takes to fade in, and again to fade out. |
+| `zoom.scale` | `1.5` | 1.25–2 | How far a `zoom` step magnifies when it names no `scale`. Past 2 the filmed pixels show; film at a larger `video.scale` to zoom further. |
+| `zoom.ramp` | `0.6` | 0.4–1 | Seconds a zoom takes to arrive, and again to leave. Shorter reads as a jump cut. |
+
 ## Verification
 
 `verify` has no thresholds to tune for terminal takes.
 It checks a lossless master exactly, so any picture change on a frame without an event
 is a real fault, and a tolerance would hide one.
-The GUI backends will need tunable thresholds, such as a minimum duration and allowed
-busy states, and add them with their own `verify`.
+
+A GUI take waits on the page, so its waits and checks have thresholds.
+
+| Setting | Default | Typical | Controls, and how to choose |
+| --- | --- | --- | --- |
+| `wait.timeout` | `20` | 10–60 | Seconds one wait may take before the take fails. gui-demo’s slowest real wait took 1.9 s; raise it for an app that loads over a network. |
+| `wait.still_frames` | `4` | 3–8 | Frames the page must stand still (no DOM change, no region moving) for a wait to resolve: 67 ms at 60 Hz. Two resolved waits between the halves of a view that arrives in parts; four did not in 25 takes. |
+| `wait.scan_interval` | `0.25` | 0.1–0.5 | Seconds between reads of the page’s visible text during a wait or the tail, for the `hygiene` check. Shorter catches briefer text at more cost to the take. |
+| `hygiene.deny` | `[]` | | Words no frame may show, besides the built-in rules: your home directory, user name, host name, and absolute paths. Add account names, internal hostnames, or customer names. |
+| `hygiene.allow` | `[]` | | Exact strings the word rules let pass, each `{text, reason}`: public text that matches a rule, such as an author line. Never a path. The reason is what a reviewer reads to accept it. |
+| `verify.cursor_slack` | `0.5` | 0–2 | CSS pixels a drawn cursor may lie outside its target and still count as on it: half a device pixel at 2×. |
+| `verify.busy_seconds` | `0` | 0 | Seconds a busy state (a spinner or placeholder the target map lists) may be filmed. Any a viewer sees is a defect, so leave it at 0 unless the app cannot avoid one. |
 
 ## Not Yet Settable
 
-The GUI and native-window viewport size and the pointer’s move duration arrive with
-those backends, as the
-[shared demo toolkit plan](https://github.com/jlevy/metabrowser/pull/1014) describes.
+The look of the GUI overlays (margins, ripple and badge sizes and timings, the zoom’s
+pointer gap) is `LOOK` in [`src/core/overlays.ts`](../src/core/overlays.ts), kept
+constant so every vidtk GUI video reads the same.
+The pointer’s remaining model constants (its duration bounds, bow cap and lean, and
+sample rate) are `DEFAULT_POINTER` in [`src/core/pointer.ts`](../src/core/pointer.ts).
 
 ## Measurements
 

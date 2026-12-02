@@ -85,7 +85,12 @@ export interface CapturedFrame {
   bytes: number;
   /** The file's SHA-256, where the camera hashed it. */
   sha256?: string;
-  /** Its decoded pixels' hash, where the camera compared pictures (src/core/frames.ts). */
+  /**
+   * Its decoded pixels' hash. A camera need not set it: the shared take hashes every
+   * camera's frames after it stops (`pruneRepeatedFrames`, src/core/frames.ts), since
+   * JPEG frames that differ in bytes can decode alike. A camera may drop a frame whose
+   * bytes repeat the one before.
+   */
   picture?: string;
 }
 
@@ -127,6 +132,11 @@ export interface OpenOptions<S extends Session> {
   camera: Camera<S> | null;
   /** The engine to run when the user named one (`--chrome <path>`); else the backend's own. */
   executable?: string;
+  /**
+   * Progress of a slow open, such as the macOS host's first-use build, one line at a
+   * time; the CLI shows it on stderr. A backend that opens quickly need not call it.
+   */
+  onProgress?: (message: string) => void;
 }
 
 /**
