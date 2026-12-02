@@ -7,6 +7,7 @@ import { fontsDir, missingFaces } from '../../render/fonts.js';
 import {
   hasEncoder,
   OPTIONAL_ENCODERS,
+  probeProgram,
   programOutput,
   programVersion,
   whichProgram,
@@ -17,6 +18,42 @@ import { ICONS } from '../lib/output.js';
 interface Check {
   ok: boolean;
   detail: string;
+}
+
+/** How long each read-only `gh` probe may take: `gh auth status` asks the network. */
+const GH_PROBE_MS = 10_000;
+/** The first gh with `--attach` on `gh issue comment` (cli/cli v2.99.0, 2026-09-01). */
+const GH_ATTACH_VERSION = [2, 99] as const;
+
+/**
+ * gh is optional: vidtk never runs it, but `vidtk guide github` and `prepare`'s next
+ * steps use it. Read-only and time-bounded; a missing or signed-out gh is reported, never
+ * a failure.
+ */
+function ghCheck(): Check {
+  const gh = whichProgram('gh');
+  if (gh === undefined) {
+    return {
+      ok: true,
+      detail:
+        'optional, not on PATH: the GitHub guide’s commands use it; install it from https://cli.github.com',
+    };
+  }
+  const version = probeProgram(gh, ['--version'], GH_PROBE_MS).output.split('\n')[0]!.trim();
+  const [major = 0, minor = 0] = (/(\d+)\.(\d+)/.exec(version) ?? []).slice(1).map(Number);
+  const attach =
+    major > GH_ATTACH_VERSION[0] ||
+    (major === GH_ATTACH_VERSION[0] && minor >= GH_ATTACH_VERSION[1])
+      ? ''
+      : `; issue attachments (--attach) need ${GH_ATTACH_VERSION.join('.')} or later`;
+  const auth = probeProgram(gh, ['auth', 'status'], GH_PROBE_MS);
+  const signedIn =
+    auth.status === 0
+      ? 'signed in'
+      : auth.status === null
+        ? 'auth status timed out'
+        : 'not signed in: run gh auth login';
+  return { ok: true, detail: `${version || 'gh'}; ${signedIn}${attach}` };
 }
 
 function checks(): Record<string, Check> {
@@ -51,6 +88,7 @@ function checks(): Record<string, Check> {
       chrome === undefined
         ? { ok: false, detail: 'not found: install Google Chrome or Chromium, or set CHROME_PATH' }
         : { ok: true, detail: chrome },
+    gh: ghCheck(),
     // Missing fonts are not a fault: the first render fetches them into the cache.
     fonts: {
       ok: true,

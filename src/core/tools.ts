@@ -48,6 +48,26 @@ export function programOutput(program: string, args: string[]): string {
   return `${stdout ?? ''}${stderr ?? ''}`;
 }
 
+/**
+ * Run a program for at most `timeoutMs`, for a read-only probe that must not hang: its
+ * exit status (null when it timed out or could not start) and everything it printed.
+ */
+export function probeProgram(
+  program: string,
+  args: string[],
+  timeoutMs: number,
+): { status: number | null; output: string } {
+  const result = spawnSync(program, args, {
+    encoding: 'utf8',
+    timeout: timeoutMs,
+    maxBuffer: 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const stdout = result.stdout as string | null;
+  const stderr = result.stderr as string | null;
+  return { status: result.status, output: `${stdout ?? ''}${stderr ?? ''}` };
+}
+
 /** The first line a program prints for its version flag. */
 export function programVersion(program: string, args: string[]): string {
   return programOutput(program, args).split('\n')[0]!.trim();
