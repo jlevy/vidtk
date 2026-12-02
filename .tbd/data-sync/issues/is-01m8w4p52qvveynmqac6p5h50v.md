@@ -5,7 +5,7 @@ title: "Repository setup: audit vidtk against the tbd guidelines and close every
 kind: epic
 status: open
 priority: 2
-version: 53
+version: 54
 labels: []
 dependencies: []
 child_order_hints:
@@ -61,6 +61,7 @@ child_order_hints:
   - is-01m8whxwtss25183cn7ejbay24
   - is-01m8whxxmnhnd64gzq10f21mrn
   - is-01m8whyzr0b16bc81tm4dydd47
+  - is-01m8whzs65jz6nyp1g0en07ntc
 created_at: 2026-12-02T19:46:14.229Z
-updated_at: 2026-12-02T23:38:15.166Z
+updated_at: 2026-12-02T23:38:41.220Z
 ---
