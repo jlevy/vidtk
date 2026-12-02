@@ -1,7 +1,7 @@
 {
   "name": "vidtk",
   "version": "0.1.0",
-  "description": "Make verified demo videos of software from scripts: terminal sessions now, web GUIs and macOS windows next",
+  "description": "Make verified demo videos of software from scripts: terminal sessions and web GUIs, with macOS windows next",
   "keywords": [
     "demo",
     "video",
@@ -29,6 +29,7 @@
   },
   "files": [
     "dist/src",
+    "stage/gui.html",
     "stage/terminal.html",
     "schemas",
     "skills"
