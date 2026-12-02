@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { CliError } from './errors.js';
+import { NODE_FLOOR } from './package.js';
 
 /** The absolute path of `name` on PATH, or undefined. */
 export function whichProgram(
@@ -28,7 +29,7 @@ export function whichProgram(
 const INSTALL_HINTS: Record<string, string> = {
   asciinema: 'install asciinema 3.x (cargo install asciinema, or your package manager)',
   ffmpeg: 'install ffmpeg built with libx264',
-  node: 'install Node.js 22.12 or newer',
+  node: `install Node.js ${NODE_FLOOR.join('.')} or newer`,
 };
 
 export function findProgram(name: string): string {

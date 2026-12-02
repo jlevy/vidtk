@@ -2,6 +2,7 @@
 
 import type { Command } from 'commander';
 import { EXIT_CHECK_FAILED } from '../../core/errors.js';
+import { meetsFloor, NODE_FLOOR } from '../../core/package.js';
 import { findChrome } from '../../render/chrome.js';
 import { fontsDir, missingFaces } from '../../render/fonts.js';
 import {
@@ -64,7 +65,9 @@ function checks(): Record<string, Check> {
   const chrome = findChrome();
   const fontsMissing = missingFaces().length > 0;
   return {
-    node: { ok: Number(process.versions.node.split('.')[0]) >= 22, detail: process.version },
+    node: meetsFloor(process.versions.node)
+      ? { ok: true, detail: process.version }
+      : { ok: false, detail: `${process.version}; needs Node ${NODE_FLOOR.join('.')} or newer` },
     asciinema: {
       ok: /\b3\.\d+/.test(asciinemaVersion),
       detail: asciinema ? asciinemaVersion : 'not on PATH (needs 3.x)',
