@@ -4,7 +4,7 @@ import {
   expectedChangeFrames,
   firstFrameAtOrAfter,
   parseChangedFrames,
-} from '../src/verify/verify.js';
+} from '../src/core/frames.js';
 
 describe('frame mapping', () => {
   it('puts an event in the first frame at or after it, by the renderer’s comparison', () => {

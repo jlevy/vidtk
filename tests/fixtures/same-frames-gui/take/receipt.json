@@ -1,0 +1,447 @@
+{
+  "kind": "vidtk.gui-take",
+  "track_version": 1,
+  "ok": true,
+  "failures": [],
+  "title": "vidtk GUI same-frames fixture",
+  "scenario": "tests/fixtures/same-frames-gui/take.yaml",
+  "targets": "examples/chrome/targets.yaml",
+  "backend": "chrome",
+  "window": {
+    "width": 800,
+    "height": 500,
+    "scale": 1,
+    "theme": "light"
+  },
+  "overlays": true,
+  "seeds": {
+    "pointer": 5,
+    "typing": 5
+  },
+  "captions": {
+    "min_seconds": 1.5
+  },
+  "camera": {
+    "name": "screencast-jpeg-q90",
+    "real_time": true,
+    "frames": 18,
+    "width": 800,
+    "height": 500
+  },
+  "frames": {
+    "captured": 18,
+    "kept": 18,
+    "bytes_before": 506997,
+    "bytes_after": 506997
+  },
+  "clock": {
+    "epoch_ms": 1796242850916.4294,
+    "page_ahead_ms": 0.006,
+    "round_trip_ms": 0.263,
+    "wall_ahead_ms": 0
+  },
+  "duration_seconds": 6.599,
+  "settings": {
+    "terminal.cols": {
+      "value": 100,
+      "source": "default"
+    },
+    "terminal.rows": {
+      "value": 30,
+      "source": "default"
+    },
+    "terminal.font_size": {
+      "value": 22,
+      "source": "default"
+    },
+    "terminal.font_family": {
+      "value": "Planetaire Mono Text",
+      "source": "default"
+    },
+    "terminal.line_height": {
+      "value": 1.1,
+      "source": "default"
+    },
+    "terminal.theme.foreground": {
+      "value": "#d7dce6",
+      "source": "default"
+    },
+    "terminal.theme.background": {
+      "value": "#0f1420",
+      "source": "default"
+    },
+    "terminal.theme.palette": {
+      "value": [
+        "#1b2130",
+        "#ff6b6b",
+        "#7ee787",
+        "#f2cc60",
+        "#79c0ff",
+        "#d2a8ff",
+        "#56d4dd",
+        "#c9d1d9",
+        "#6e7681",
+        "#ffa198",
+        "#a5f3a0",
+        "#f8e3a1",
+        "#a5d6ff",
+        "#e2c5ff",
+        "#9ff0f5",
+        "#ffffff"
+      ],
+      "source": "default"
+    },
+    "window.width": {
+      "value": 800,
+      "source": "file"
+    },
+    "window.height": {
+      "value": 500,
+      "source": "file"
+    },
+    "window.theme": {
+      "value": "light",
+      "source": "default"
+    },
+    "typing.wpm": {
+      "value": 220,
+      "source": "default"
+    },
+    "typing.seed": {
+      "value": 5,
+      "source": "file"
+    },
+    "typing.jitter": {
+      "value": 0.3,
+      "source": "default"
+    },
+    "pointer.seed": {
+      "value": 5,
+      "source": "file"
+    },
+    "pointer.fitts_a": {
+      "value": 0.12,
+      "source": "default"
+    },
+    "pointer.fitts_b": {
+      "value": 0.13,
+      "source": "default"
+    },
+    "pointer.jitter": {
+      "value": 0.12,
+      "source": "default"
+    },
+    "pointer.bow": {
+      "value": 0.06,
+      "source": "default"
+    },
+    "pointer.start": {
+      "value": [
+        0.6,
+        0.45
+      ],
+      "source": "default"
+    },
+    "lead_in": {
+      "value": 0.3,
+      "source": "file"
+    },
+    "hold": {
+      "value": 0.6,
+      "source": "file"
+    },
+    "tail": {
+      "value": 0.5,
+      "source": "file"
+    },
+    "video.backend": {
+      "value": "chrome",
+      "source": "file"
+    },
+    "video.camera.name": {
+      "value": "auto",
+      "source": "default"
+    },
+    "video.camera.format": {
+      "value": "jpeg",
+      "source": "default"
+    },
+    "video.camera.quality": {
+      "value": 90,
+      "source": "default"
+    },
+    "video.camera.fps": {
+      "value": 60,
+      "source": "default"
+    },
+    "video.camera.frame": {
+      "value": false,
+      "source": "default"
+    },
+    "video.camera.main_thread_animations": {
+      "value": false,
+      "source": "default"
+    },
+    "video.overlays": {
+      "value": true,
+      "source": "default"
+    },
+    "video.fps": {
+      "value": 60,
+      "source": "default"
+    },
+    "video.scale": {
+      "value": 1,
+      "source": "file"
+    },
+    "video.margin": {
+      "value": 32,
+      "source": "default"
+    },
+    "video.hold_end": {
+      "value": 2,
+      "source": "default"
+    },
+    "video.web.fps": {
+      "value": null,
+      "source": "default"
+    },
+    "video.web.scale": {
+      "value": null,
+      "source": "default"
+    },
+    "video.web.crf": {
+      "value": 16,
+      "source": "default"
+    },
+    "video.web.preset": {
+      "value": "slow",
+      "source": "default"
+    },
+    "video.web.tune": {
+      "value": "animation",
+      "source": "default"
+    },
+    "video.web.level": {
+      "value": "auto",
+      "source": "default"
+    },
+    "video.web.bframes": {
+      "value": 0,
+      "source": "default"
+    },
+    "video.web.range": {
+      "value": "tv",
+      "source": "default"
+    },
+    "video.web.max_bytes": {
+      "value": null,
+      "source": "default"
+    },
+    "video.gif.fps": {
+      "value": 25,
+      "source": "default"
+    },
+    "video.gif.width": {
+      "value": null,
+      "source": "default"
+    },
+    "video.gif.colors": {
+      "value": 256,
+      "source": "default"
+    },
+    "video.gif.stats_mode": {
+      "value": "full",
+      "source": "default"
+    },
+    "video.gif.dither": {
+      "value": "none",
+      "source": "default"
+    },
+    "video.gif.loop": {
+      "value": 0,
+      "source": "default"
+    },
+    "video.gif.max_bytes": {
+      "value": 5242880,
+      "source": "default"
+    },
+    "video.webp.fps": {
+      "value": 25,
+      "source": "default"
+    },
+    "video.webp.quality": {
+      "value": 80,
+      "source": "default"
+    },
+    "video.webp.lossless": {
+      "value": false,
+      "source": "default"
+    },
+    "video.webp.compression_level": {
+      "value": 6,
+      "source": "default"
+    },
+    "video.webp.width": {
+      "value": null,
+      "source": "default"
+    },
+    "video.webp.loop": {
+      "value": 0,
+      "source": "default"
+    },
+    "video.webp.max_bytes": {
+      "value": 5242880,
+      "source": "default"
+    },
+    "video.still.at": {
+      "value": null,
+      "source": "default"
+    },
+    "video.still.width": {
+      "value": null,
+      "source": "default"
+    },
+    "captions.min_seconds": {
+      "value": 1.5,
+      "source": "file"
+    },
+    "captions.fade": {
+      "value": 0.25,
+      "source": "default"
+    },
+    "zoom.scale": {
+      "value": 1.5,
+      "source": "default"
+    },
+    "zoom.ramp": {
+      "value": 0.6,
+      "source": "default"
+    },
+    "hygiene.deny": {
+      "value": [],
+      "source": "default"
+    },
+    "hygiene.allow": {
+      "value": [],
+      "source": "default"
+    },
+    "wait.timeout": {
+      "value": 20,
+      "source": "default"
+    },
+    "wait.still_frames": {
+      "value": 4,
+      "source": "default"
+    },
+    "wait.scan_interval": {
+      "value": 0.25,
+      "source": "default"
+    },
+    "verify.cursor_slack": {
+      "value": 0.5,
+      "source": "default"
+    },
+    "verify.busy_seconds": {
+      "value": 0,
+      "source": "default"
+    }
+  },
+  "env_passed": [
+    "HOME",
+    "LOGNAME",
+    "PATH",
+    "SHELL",
+    "TMPDIR",
+    "USER"
+  ],
+  "tools": {
+    "chrome": "Chrome/152.0.7977.83",
+    "node": "v24.19.0"
+  },
+  "machine": {
+    "platform": "darwin arm64",
+    "cpus": 10,
+    "loadavg": [
+      11.42,
+      15.7,
+      20.89
+    ]
+  },
+  "steps": [
+    {
+      "step": 0,
+      "verb": "hover",
+      "argument": "nav(Notes)",
+      "wait": "tip(Notes)",
+      "ok": true,
+      "first_change_ms": null,
+      "ready_ms": null,
+      "still_ms": null,
+      "frames": 19
+    },
+    {
+      "step": 1,
+      "verb": "click",
+      "argument": "nav(Notes)",
+      "wait": "page(Notes)",
+      "ok": true,
+      "first_change_ms": 14,
+      "ready_ms": 32.8,
+      "still_ms": 97,
+      "frames": 6
+    },
+    {
+      "step": 2,
+      "verb": "wait",
+      "argument": "",
+      "wait": null,
+      "ok": true
+    },
+    {
+      "step": 3,
+      "verb": "click",
+      "argument": "search",
+      "wait": "settled",
+      "ok": true,
+      "first_change_ms": 28,
+      "ready_ms": 45.4,
+      "still_ms": 95.4,
+      "frames": 5
+    },
+    {
+      "step": 4,
+      "verb": "type",
+      "argument": "ab",
+      "wait": "settled",
+      "ok": true,
+      "first_change_ms": 2.1,
+      "ready_ms": 19,
+      "still_ms": 69.6,
+      "frames": 4
+    },
+    {
+      "step": 5,
+      "verb": "key",
+      "argument": "Escape",
+      "wait": "settled",
+      "ok": true,
+      "first_change_ms": 12.1,
+      "ready_ms": 28,
+      "still_ms": 78.5,
+      "frames": 5
+    }
+  ],
+  "provenance": {
+    "vidtk": "0.1.0",
+    "source": {
+      "commit": "2f9e24a7c5d50443aef342f0c94e053bf1205388",
+      "dirty": true
+    },
+    "sha256": {
+      "tests/fixtures/same-frames-gui/take.yaml": "ab4fbc1f98f574f3f593f3cd00cb1d9878040a0bdd5bacc36f2975d299592185",
+      "examples/chrome/targets.yaml": "8b6577526fe951e347c1da8af40448b3a8e8501f71be31c25d5cdd5a97e17555",
+      "track.jsonl": "1717e700b496a818adf7d24e92e66aa69d4c9c2c8f6052bc3d174136e69e85bf"
+    }
+  }
+}

@@ -61,6 +61,8 @@ export interface StreamInfo {
   codec?: string;
   profile?: string;
   level?: string;
+  /** What a `<source type>` names, as RFC 6381 has it, for the streams vidtk makes. */
+  codecs?: string;
   pix_fmt?: string;
   color_space?: string;
   color_transfer?: string;
@@ -307,6 +309,33 @@ export async function capture(
   }
 }
 
+/**
+ * A stream's level as people write it, and its RFC 6381 codecs string, from what ffprobe
+ * reports: H.264's `level_idc` (40 is 4.0), or AV1's `seq_level_idx` (9 is 4.1). The
+ * string is made only for what vidtk encodes: H.264 High, and AV1 Main, 8-bit 4:2:0, in
+ * the Main tier SVT-AV1 writes.
+ */
+export function levelAndCodecs(
+  codec: string | undefined,
+  profile: string | undefined,
+  level: number,
+  pixFmt: string | undefined,
+): { level?: string; codecs?: string } {
+  if (codec === 'av1' && level >= 0 && level < 24) {
+    const named = `${String(2 + Math.floor(level / 4))}.${String(level % 4)}`;
+    return profile === 'Main' && pixFmt === 'yuv420p'
+      ? { level: named, codecs: `av01.0.${String(level).padStart(2, '0')}M.08` }
+      : { level: named };
+  }
+  if (codec === 'h264' && level > 0) {
+    const named = (level / 10).toFixed(1);
+    return profile === 'High'
+      ? { level: named, codecs: `avc1.6400${level.toString(16).toUpperCase().padStart(2, '0')}` }
+      : { level: named };
+  }
+  return level > 0 ? { level: (level / 10).toFixed(1) } : {};
+}
+
 /** Codec, level, and colour tags of the first video stream, as ffprobe reports them. */
 export function probe(videoPath: string): StreamInfo {
   const ffprobe = whichProgram('ffprobe');
@@ -331,17 +360,20 @@ export function probe(videoPath: string): StreamInfo {
   const stream =
     (JSON.parse(result.stdout || '{}') as { streams?: Record<string, unknown>[] }).streams?.[0] ??
     {};
-  const level =
-    typeof stream.level === 'number' && stream.level > 0
-      ? (stream.level / 10).toFixed(1)
-      : undefined;
   const pick = (key: string): string | undefined =>
     typeof stream[key] === 'string' ? stream[key] : undefined;
+  const { level, codecs } = levelAndCodecs(
+    pick('codec_name'),
+    pick('profile'),
+    typeof stream.level === 'number' ? stream.level : -1,
+    pick('pix_fmt'),
+  );
   const info: StreamInfo = {};
   for (const [key, value] of [
     ['codec', pick('codec_name')],
     ['profile', pick('profile')],
     ['level', level],
+    ['codecs', codecs],
     ['pix_fmt', pick('pix_fmt')],
     ['color_space', pick('color_space')],
     ['color_transfer', pick('color_transfer')],
@@ -398,9 +430,9 @@ export function masterInfo(masterPath: string, scale: number): Capture {
   };
 }
 
-/** Derive a delivery from the master with ffmpeg. */
+/** Derive a delivery from a master, terminal or GUI, with ffmpeg. */
 export async function deliver(
-  captured: Capture,
+  captured: Pick<Capture, 'master' | 'width' | 'height' | 'fps' | 'scale' | 'frames'>,
   videoPath: string,
   profileName: DeliveryName,
   video: VideoSettings,
@@ -423,7 +455,8 @@ export async function deliver(
     const child = spawn(
       ffmpeg,
       ['-y', '-loglevel', 'error', '-i', captured.master, ...args, temporary],
-      { stdio: ['ignore', 'inherit', 'inherit'] },
+      // SVT-AV1 logs its configuration at info level on its own; keep its warnings.
+      { stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, SVT_LOG: '2' } },
     );
     await exited(child, 'ffmpeg');
     publish(temporary, videoPath);
@@ -434,9 +467,13 @@ export async function deliver(
   return args;
 }
 
-/** Whether a setting shaped a render in `profile`: capture and appearance, and its own knobs. */
+/**
+ * Whether a setting shaped a render in `profile`: the channel, capture and appearance,
+ * and the profile's own knobs.
+ */
 export function renderSettingFor(profile: ProfileName, key: string): boolean {
   return (
+    key === 'channel' ||
     /^video\.(fps|scale|margin|hold_end)$/.test(key) ||
     /^terminal\.(font_size|font_family|line_height|theme)/.test(key) ||
     key.startsWith(`video.${profile}.`)

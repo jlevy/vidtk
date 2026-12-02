@@ -20,15 +20,15 @@ $ printf 'video:\n  fps: 30\n  gif: {fps: 20, width: 640}\nsteps:\n  - run: ls\n
 
 ```console
 $ vidtk settings demo.yaml --fps 50 --set video.gif.colors=128 | grep -E '^video\.(fps|scale|gif)'
-video.fps                     50  (flag)
-video.scale                   2
-video.gif.fps                 20  (file)
-video.gif.width               640  (file)
-video.gif.colors              128  (flag)
-video.gif.stats_mode          full
-video.gif.dither              none
-video.gif.loop                0
-video.gif.max_bytes           5242880
+video.fps                            50  (flag)
+video.scale                          2
+video.gif.fps                        20  (file)
+video.gif.width                      640  (file)
+video.gif.colors                     128  (flag)
+video.gif.stats_mode                 full
+video.gif.dither                     none
+video.gif.loop                       0
+video.gif.max_bytes                  5242880
 ? 0
 ```
 
@@ -43,6 +43,7 @@ video.gif.fps 20 file
 video.gif.width 640 file
 video.gif.max_bytes 5000000 flag
 video.webp.max_bytes 5000000 flag
+video.webm.max_bytes 5000000 flag
 ? 0
 ```
 
@@ -56,7 +57,7 @@ nothing written
 
 ```console
 $ vidtk make demo.yaml --set video.crf=18 2>&1
-✗ error: unknown setting "video.crf"; did you mean video.web.crf? (`vidtk settings` lists them)
+✗ error: unknown setting "video.crf"; did you mean video.web.crf or video.webm.crf? (`vidtk settings` lists them)
 ? 2
 ```
 

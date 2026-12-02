@@ -1,15 +1,15 @@
 /** The settings flags the commands share, and how they print resolved settings. */
 
-import { readFileSync } from 'node:fs';
 import { type Command, Option } from 'commander';
-import { parse as parseYaml } from 'yaml';
-import { CliError } from '../../core/errors.js';
+import { CHANNEL_NAMES } from '../../core/channels.js';
 import { type Override, parseOverride, type ResolvedSetting } from '../../core/settings.js';
+import { readDocument } from '../../scenario/envelope.js';
 import { integer, nonNegativeInteger, positive } from './context.js';
 import type { Output } from './output.js';
 
 export interface SettingsFlags {
   set: string[];
+  channel?: string;
   settings?: string;
   fps?: number;
   scale?: number;
@@ -29,12 +29,19 @@ export function addSettingsOptions(
   command: Command,
   features: { file?: boolean; capture?: boolean; budget?: boolean; dryRun?: boolean } = {},
 ): Command {
-  command.option(
-    '--set <path=value>',
-    'set any setting, repeatable (`vidtk settings` lists them)',
-    collect,
-    [],
-  );
+  command
+    .option(
+      '--set <path=value>',
+      'set any setting, repeatable (`vidtk settings` lists them)',
+      collect,
+      [],
+    )
+    .addOption(
+      new Option(
+        '--channel <name>',
+        'apply a channel profile under the file and the flags (`vidtk channels` lists them)',
+      ).choices([...CHANNEL_NAMES]),
+    );
   if (features.file) {
     command.option(
       '--settings <file>',
@@ -83,42 +90,37 @@ export function flagOverrides(flags: SettingsFlags): Override[] {
       named.push({ key, value });
     }
   };
+  add('channel', flags.channel);
   add('video.fps', flags.fps);
   add('video.scale', flags.scale);
   add('video.margin', flags.margin);
   add('terminal.font_size', flags.fontSize);
-  for (const profile of ['web', 'gif', 'webp'] as const) {
+  for (const profile of ['web', 'gif', 'webp', 'webm'] as const) {
     add(`video.${profile}.max_bytes`, flags.maxBytes);
   }
   return [...named, ...flags.set.map(parseOverride)];
 }
 
-/** A settings file's contents, parsed but not yet validated; empty without a file. */
+/**
+ * A settings file's contents, parsed but not yet validated; empty without a file. YAML,
+ * or a Markdown scenario's front matter.
+ */
 export function readSettingsFile(file: string | undefined): unknown {
-  if (file === undefined) {
-    return {};
-  }
-  let text: string;
-  try {
-    text = readFileSync(file, 'utf8');
-  } catch {
-    throw new CliError(`cannot read settings ${file}`);
-  }
-  try {
-    return parseYaml(text) as unknown;
-  } catch (error) {
-    throw new CliError(`${file}: not valid YAML: ${(error as Error).message}`);
-  }
+  return file === undefined ? {} : readDocument(file, 'settings');
 }
 
 const show = (value: unknown): string =>
   typeof value === 'string' ? value : JSON.stringify(value);
 
-/** Print resolved settings: one line each, with the value and its source. */
+/**
+ * Print resolved settings: one line each, with the value and its source, then any
+ * `after` lines (the JSON result carries `extra` instead).
+ */
 export function printSettings(
   out: Output,
   sources: readonly ResolvedSetting[],
   extra: Record<string, unknown> = {},
+  after: readonly string[] = [],
 ): void {
   const width = Math.max(...sources.map((s) => s.key.length));
   out.result(
@@ -129,6 +131,7 @@ export function printSettings(
           `${s.key.padEnd(width)}  ${show(s.value)}` +
           (s.source === 'default' ? '' : `  ${out.colors.dim(`(${s.source})`)}`),
       )
+      .concat(after)
       .join('\n'),
   );
 }

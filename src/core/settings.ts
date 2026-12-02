@@ -3,17 +3,24 @@
  *
  * `DEFAULTS` holds each default once, keyed by the setting's path, with the reason or
  * measurement beside it. The schema below reads its defaults from there, the scenario
- * schema extends it, and `docs/encoding-guide.md` lists every path with its default
+ * schema extends it, and `docs/guide/encoding.md` lists every path with its default
  * (`tests/encoding-guide.test.ts` pins that table to this object).
  *
  * A value resolves in this order: a command-line flag (`--set <path>=<value>`, or a named
- * flag such as `--fps`), then the scenario or settings file, then `DEFAULTS`.
- * `resolveSettings` reports which of the three each value came from.
+ * flag such as `--fps`), then the scenario or settings file, then the channel profile the
+ * flags or the file name (src/core/channels.ts), then `DEFAULTS`. `resolveSettings`
+ * reports which of the four each value came from.
  */
 
-import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
+import { CAMERA_NAMES, type CameraName, GUI_BACKENDS } from '../backends/camera.js';
+import { CAPTION_SECONDS } from './composition.js';
+import { LOOK } from './overlays.js';
+import { DEFAULT_POINTER } from './pointer.js';
+import { CHANNEL_NAMES, CHANNELS, type ChannelName, isChannelName } from './channels.js';
 import { CliError } from './errors.js';
+import { DELIVERY_NAMES, type DeliveryName } from './profiles.js';
+import { parseYaml } from './yaml.js';
 import { DEFAULT_PROFILE } from './typing.js';
 
 /** The stage's dark theme: ANSI colours 0–15, chosen for contrast on its background. */
@@ -40,10 +47,38 @@ const THEME = {
   ],
 };
 
+/** What films a take: asciinema's PTY, headless Chrome, or a WebKit view in the macOS host. */
+export const BACKENDS = ['terminal', ...GUI_BACKENDS] as const;
+export type Backend = (typeof BACKENDS)[number];
+export const THEMES = ['light', 'dark'] as const;
+export type Theme = (typeof THEMES)[number];
+export const FRAME_FORMATS = ['jpeg', 'png'] as const;
+export type FrameFormat = (typeof FRAME_FORMATS)[number];
+
+/** An exact string the hygiene check lets pass, and the reason a reviewer reads. */
+export interface Allowance {
+  text: string;
+  reason: string;
+}
+
 /** Bytes: camo's limit on a proxied README image, above which GitHub shows it broken. */
 const README_BUDGET = 5 * 1024 ** 2;
 
 export const DEFAULTS = {
+  /**
+   * A channel profile (`vidtk channels`): the values for one place a video is shown,
+   * applied under the file's and the flags'. null applies none.
+   */
+  channel: null as ChannelName | null,
+  /** What `make` delivers; `--gif`, `--webp`, `--webm`, and `--still` add to it. */
+  deliveries: ['web'] as DeliveryName[],
+  /** What `make` and `deliver` check a video against, as a channel states it; null checks nothing. */
+  limits: {
+    /** Seconds the video may run. */
+    max_seconds: null as number | null,
+    /** Width over height, as [narrowest, widest]. */
+    aspect: null as [number, number] | null,
+  },
   terminal: {
     cols: 100,
     rows: 30,
@@ -55,6 +90,14 @@ export const DEFAULTS = {
     line_height: 1.1,
     theme: THEME,
   },
+  /** The page a GUI take films; its scale is `video.scale`. */
+  window: {
+    /** CSS pixels: room for a desktop app's layout, and still legible at half size in a README. */
+    width: 1200,
+    height: 820,
+    /** The colour scheme the page is told the viewer prefers. */
+    theme: 'light' as Theme,
+  },
   typing: {
     /** Fitted to fast typists; see src/core/typing.ts. */
     wpm: DEFAULT_PROFILE.wpm,
@@ -62,13 +105,46 @@ export const DEFAULTS = {
     /** Log-normal sigma of each key interval: 0 types like a metronome. */
     jitter: DEFAULT_PROFILE.sigma,
   },
-  /** Seconds of prompt before the first step. */
+  /** The pointer of a GUI take; the model is in src/core/pointer.ts. */
+  pointer: {
+    seed: 1,
+    /** Seconds a move takes before distance counts. */
+    fitts_a: DEFAULT_POINTER.fittsA,
+    /** Seconds per bit of Fitts difficulty: inside the 0.1–0.2 s that studies of the mouse report. */
+    fitts_b: DEFAULT_POINTER.fittsB,
+    /** Log-normal spread of a move's duration: 0 makes every equal move take equal time. */
+    jitter: DEFAULT_POINTER.sigma,
+    /** Typical bow of a path to one side, as a fraction of its length. */
+    bow: DEFAULT_POINTER.bowSigma,
+    /** Where the pointer rests as a take starts, as fractions of the window: right of a sidebar. */
+    start: [0.6, 0.45] as [number, number],
+  },
+  /** Seconds before the first step: a terminal take's prompt, a GUI take's first page. */
   lead_in: 0.6,
-  /** Seconds each step holds after its prompt returns, unless the step sets `hold`. */
+  /** Seconds each step holds after its prompt returns or its wait resolves, unless it sets `hold`. */
   hold: 1.5,
   /** Seconds the take records after the last step. */
   tail: 2,
   video: {
+    /** `terminal` for a scenario that says nothing, so every terminal scenario keeps working. */
+    backend: 'terminal' as Backend,
+    /** The camera of a GUI take (src/backends/camera.ts). */
+    camera: {
+      /** `auto` is the backend's own: Chrome's screencast, or the macOS window camera. */
+      name: 'auto' as CameraName,
+      /** JPEG keeps a take's frames small; PNG is exact and several times larger. */
+      format: 'jpeg' as FrameFormat,
+      /** gui-demo's takes used 90; text edges showed no visible ringing at 2×. */
+      quality: 90,
+      /** The cadence a camera that keeps one is asked for: a 60 Hz display's. */
+      fps: 60,
+      /** macOS window camera only: also film the window's title bar. */
+      frame: false,
+      /** Stepping camera only: keep animations on Chrome's main thread, under virtual time. */
+      main_thread_animations: false,
+    },
+    /** Draw the margin, chapter, title, key badges, and captions around a GUI window. */
+    overlays: true,
     /** Capture rate; 60 shows each keystroke of 220 WPM typing (about 55 ms apart). */
     fps: 60,
     /** Device pixels per CSS pixel; 2 survives 4:2:0 chroma and halves cleanly to 1×. */
@@ -124,13 +200,114 @@ export const DEFAULTS = {
       loop: 0,
       max_bytes: README_BUDGET as number | null,
     },
+    /** AV1 in WebM, which a page offers before the MP4 to browsers that decode AV1. */
+    webm: {
+      /** Frames per second; null keeps the capture rate. */
+      fps: null as number | null,
+      /** Device pixels per CSS pixel; null keeps the capture scale. */
+      scale: null as number | null,
+      /**
+       * SVT-AV1's quality, 0–63: lower is better and larger. 35 matched the web MP4's luma
+       * SSIM on the terminal sample (0.99970 against 0.99967) at 64% of its size.
+       */
+      crf: 35,
+      /** SVT-AV1's speed, 0–13: 4 was 8% smaller than 6 and took 3 times as long. */
+      preset: 6,
+      max_bytes: null as number | null,
+    },
     still: {
       /** Seconds into the take; null is the last frame, which shows the outcome. */
       at: null as number | null,
       width: null as number | null,
     },
   },
+  /** GUI captions. */
+  captions: {
+    /** Seconds a caption stays at least: long enough to read a line. */
+    min_seconds: CAPTION_SECONDS,
+    /** Seconds a caption takes to fade in, and again to fade out. */
+    fade: LOOK.caption.fade,
+  },
+  /** GUI zoom steps. */
+  zoom: {
+    /** How far a `zoom` step magnifies when it names no scale. */
+    scale: 1.5,
+    /** Seconds a zoom takes to arrive, and again to leave. */
+    ramp: LOOK.zoom.ramp,
+  },
+  /** What no frame of a GUI take may show (the `hygiene` check). */
+  hygiene: {
+    /** Words denied besides the built-in rules: home directory, user, host, and paths. */
+    deny: [] as string[],
+    /** Exact strings the word rules let pass, each with its reason; never a path. */
+    allow: [] as Allowance[],
+  },
+  /** How a GUI step waits for the page. */
+  wait: {
+    /** Seconds one wait may take before the take fails; gui-demo's slowest real wait took 1.9 s. */
+    timeout: 20,
+    /**
+     * Frames the page must stay still for a wait to resolve: 67 ms at 60 Hz. Two resolved
+     * waits between the two halves of a view that arrives in parts; four did not in 25 takes.
+     */
+    still_frames: 4,
+    /** Seconds between reads of the page's visible text during a wait or the tail, for `hygiene`. */
+    scan_interval: 0.25,
+  },
+  /** What `vidtk audit` counts as the page reading its subject. */
+  audit: {
+    /**
+     * Regular expressions over a request's address (its path, for the page's own origin)
+     * for requests that are not reads: a long-lived event stream, versioned static assets.
+     */
+    ignore: ['^data:'] as string[],
+  },
+  /** Thresholds of the GUI checks. */
+  verify: {
+    /** CSS pixels a cursor may lie outside its target and still be on it: half a device pixel at 2×. */
+    cursor_slack: 0.5,
+    /** Seconds a busy state may show in a hold or anywhere filmed: any a viewer sees is a defect. */
+    busy_seconds: 0,
+  },
+  /**
+   * How `vidtk prepare` names a demo's delivery set, and how `embed` and `check` place
+   * it in a README. No value names a host: a set is served from any base URL.
+   */
+  publish: {
+    /** The set's base name; null is the scenario file's name without its extension. */
+    name: null as string | null,
+    /**
+     * Hex characters of the set id: 12 is 48 bits, so two of a demo's handful of sets
+     * collide with odds under 1 in 10^13, and a name stays short enough to read.
+     */
+    set_id_length: 12,
+    /** Relative to the repository root. */
+    readme: 'README.md',
+    /**
+     * The committed declaration, relative to the repository root: the set's manifest plus
+     * where it is served. `{name}` is the name.
+     */
+    declaration: 'docs/demos/{name}.json',
+    /** The comment pair around the embed: `<!-- vidtk:demo -->` … `<!-- /vidtk:demo -->`. */
+    marker: 'vidtk:{name}',
+    /** CSS pixels for the `<img>`; null leaves it to the page, which fits its column. */
+    width: null as number | null,
+    /** The image's alt text; null is the scenario's `title`. */
+    alt: null as string | null,
+    /**
+     * The `<img>` npm and PyPI show: `auto` is the GIF unless it is missing or over
+     * `video.gif.max_bytes`, then the still.
+     */
+    fallback: 'auto' as PublishFallback,
+    /** The text of the link to the MP4 under the image. */
+    link_text: 'Watch the demo as an MP4 video',
+    /** Seconds `check` waits for each file it reads from a base URL. */
+    timeout: 120,
+  },
 };
+
+export const PUBLISH_FALLBACKS = ['auto', 'gif', 'still'] as const;
+export type PublishFallback = (typeof PUBLISH_FALLBACKS)[number];
 
 export const PRESETS = [
   'ultrafast',
@@ -242,6 +419,92 @@ const Terminal = z
   })
   .prefault({});
 
+const Window = z
+  .strictObject({
+    width: z.number().int().min(160).max(3840).default(D.window.width),
+    height: z.number().int().min(120).max(2160).default(D.window.height),
+    theme: z.enum(THEMES).default(D.window.theme),
+  })
+  .prefault({});
+
+const fraction = z.number().min(0).max(1);
+const Pointer = z
+  .strictObject({
+    seed: z.number().int().default(D.pointer.seed),
+    fitts_a: z.number().min(0).max(1).default(D.pointer.fitts_a),
+    fitts_b: z.number().min(0).max(1).default(D.pointer.fitts_b),
+    jitter: z.number().min(0).max(1).default(D.pointer.jitter),
+    bow: z.number().min(0).max(0.5).default(D.pointer.bow),
+    start: z.tuple([fraction, fraction]).default(D.pointer.start),
+  })
+  .prefault({});
+
+const Camera = z
+  .strictObject({
+    name: z.enum(CAMERA_NAMES).default(D.video.camera.name),
+    format: z.enum(FRAME_FORMATS).default(D.video.camera.format),
+    quality: z.number().int().min(1).max(100).default(D.video.camera.quality),
+    fps: z.number().int().min(1).max(120).default(D.video.camera.fps),
+    frame: z.boolean().default(D.video.camera.frame),
+    main_thread_animations: z.boolean().default(D.video.camera.main_thread_animations),
+  })
+  .prefault({});
+
+const Captions = z
+  .strictObject({
+    min_seconds: z.number().positive().max(60).default(D.captions.min_seconds),
+    fade: z.number().min(0).max(5).default(D.captions.fade),
+  })
+  .prefault({});
+
+const Zoom = z
+  .strictObject({
+    scale: z.number().min(1).max(4).default(D.zoom.scale),
+    ramp: z.number().positive().max(5).default(D.zoom.ramp),
+  })
+  .prefault({});
+
+const Hygiene = z
+  .strictObject({
+    deny: z.array(z.string().min(1)).default(D.hygiene.deny),
+    allow: z
+      .array(z.strictObject({ text: z.string().min(1), reason: z.string().min(1) }))
+      .default(D.hygiene.allow),
+  })
+  .prefault({});
+
+const Wait = z
+  .strictObject({
+    timeout: z.number().positive().max(3600).default(D.wait.timeout),
+    still_frames: z.number().int().min(1).max(120).default(D.wait.still_frames),
+    scan_interval: z.number().min(0.01).max(10).default(D.wait.scan_interval),
+  })
+  .prefault({});
+
+const isPattern = (source: string): boolean => {
+  try {
+    new RegExp(source);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const Audit = z
+  .strictObject({
+    ignore: z
+      .array(z.string().min(1).refine(isPattern, 'not a regular expression'))
+      .default(D.audit.ignore),
+  })
+  .prefault({});
+
+const Verify = z
+  .strictObject({
+    cursor_slack: z.number().min(0).max(100).default(D.verify.cursor_slack),
+    busy_seconds: z.number().nonnegative().default(D.verify.busy_seconds),
+  })
+  .prefault({});
+
 const Typing = z
   .strictObject({
     wpm: z.number().min(20).max(250).default(D.typing.wpm),
@@ -292,6 +555,16 @@ const Webp = z
   })
   .prefault({});
 
+const Webm = z
+  .strictObject({
+    fps: z.number().positive().max(120).nullable().default(D.video.webm.fps),
+    scale: z.number().positive().max(4).nullable().default(D.video.webm.scale),
+    crf: z.number().int().min(0).max(63).default(D.video.webm.crf),
+    preset: z.number().int().min(0).max(13).default(D.video.webm.preset),
+    max_bytes: maxBytes.default(D.video.webm.max_bytes),
+  })
+  .prefault({});
+
 const Still = z
   .strictObject({
     at: z.number().nonnegative().nullable().default(D.video.still.at),
@@ -299,33 +572,109 @@ const Still = z
   })
   .prefault({});
 
-const Video = z
+/** The video fields, less the backend, so each scenario schema can constrain it. */
+const VIDEO_FIELDS = {
+  camera: Camera,
+  overlays: z.boolean().default(D.video.overlays),
+  fps: z.number().int().min(1).max(120).default(D.video.fps),
+  scale: z.number().positive().max(4).default(D.video.scale),
+  margin: z.number().int().min(0).max(400).default(D.video.margin),
+  hold_end: z.number().nonnegative().default(D.video.hold_end),
+  web: Web,
+  gif: Gif,
+  webp: Webp,
+  webm: Webm,
+  still: Still,
+};
+
+/** The `video` settings with the backend each scenario schema allows; a GUI scenario must name its backend. */
+export function videoSettings<B extends z.ZodType<Backend>>(backend: B) {
+  return z.strictObject({ backend, ...VIDEO_FIELDS });
+}
+
+/** A path inside the repository, with `/` separators: never absolute, never `..`. */
+const repoPath = z
+  .string()
+  .min(1)
+  .refine(
+    (path) => !path.startsWith('/') && !path.includes('\\') && !path.split('/').includes('..'),
+    'a path relative to the repository root, without `..`',
+  );
+/** Letters, digits, `.`, `_`, and `-`, as a release asset or file name allows. */
+export const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+const Publish = z
   .strictObject({
-    fps: z.number().int().min(1).max(120).default(D.video.fps),
-    scale: z.number().positive().max(4).default(D.video.scale),
-    margin: z.number().int().min(0).max(400).default(D.video.margin),
-    hold_end: z.number().nonnegative().default(D.video.hold_end),
-    web: Web,
-    gif: Gif,
-    webp: Webp,
-    still: Still,
+    name: z
+      .string()
+      .regex(NAME_PATTERN, 'letters, digits, `.`, `_`, and `-`')
+      .nullable()
+      .default(D.publish.name),
+    set_id_length: z.number().int().min(8).max(64).default(D.publish.set_id_length),
+    readme: repoPath.default(D.publish.readme),
+    declaration: repoPath
+      .refine(
+        (path) => path.endsWith('.json') && !path.split('/').slice(0, -1).join('/').includes('{'),
+        'a .json path, with `{name}` only in the file name',
+      )
+      .default(D.publish.declaration),
+    marker: z
+      .string()
+      .regex(/^[A-Za-z0-9:._{}-]+$/, 'letters, digits, `:`, `.`, `_`, `-`, and `{name}`')
+      .default(D.publish.marker),
+    width: width.default(D.publish.width),
+    alt: z.string().trim().min(1).nullable().default(D.publish.alt),
+    fallback: z.enum(PUBLISH_FALLBACKS).default(D.publish.fallback),
+    link_text: z.string().trim().min(1).default(D.publish.link_text),
+    timeout: z.number().positive().default(D.publish.timeout),
   })
   .prefault({});
 
 /** The settings fields, which a scenario file holds at its top level. */
 export const SETTINGS_SHAPE = {
+  channel: z.enum(CHANNEL_NAMES).nullable().default(D.channel),
+  deliveries: z
+    .array(z.enum(DELIVERY_NAMES))
+    .min(1)
+    .refine((list) => new Set(list).size === list.length, 'each delivery once')
+    .default(D.deliveries),
+  limits: z
+    .strictObject({
+      max_seconds: z.number().positive().nullable().default(D.limits.max_seconds),
+      aspect: z
+        .tuple([z.number().positive(), z.number().positive()])
+        .refine(([narrowest, widest]) => narrowest <= widest, '[narrowest, widest]')
+        .nullable()
+        .default(D.limits.aspect),
+    })
+    .prefault({}),
   terminal: Terminal,
+  window: Window,
   typing: Typing,
+  pointer: Pointer,
   lead_in: z.number().nonnegative().default(D.lead_in),
   hold: z.number().nonnegative().default(D.hold),
   tail: z.number().nonnegative().default(D.tail),
-  video: Video,
+  video: videoSettings(z.enum(BACKENDS).default(D.video.backend)).prefault({}),
+  captions: Captions,
+  zoom: Zoom,
+  hygiene: Hygiene,
+  wait: Wait,
+  audit: Audit,
+  verify: Verify,
+  publish: Publish,
 };
 const SettingsSchema = z.strictObject(SETTINGS_SHAPE);
 export type Settings = z.infer<typeof SettingsSchema>;
 export type VideoSettings = Settings['video'];
+export type PublishSettings = Settings['publish'];
 
-export type Source = 'flag' | 'file' | 'default';
+/** Where a value came from: a flag, the file, a channel (`channel:x`), or the default. */
+export const SourceSchema = z.union([
+  z.enum(['flag', 'file', 'default']),
+  z.templateLiteral(['channel:', z.enum(CHANNEL_NAMES)]),
+]);
+export type Source = z.infer<typeof SourceSchema>;
 export interface ResolvedSetting {
   key: string;
   value: unknown;
@@ -387,16 +736,50 @@ export function parseOverride(text: string): Override {
         '(`vidtk settings` lists them)',
     );
   }
-  return { key, value: parseYaml(text.slice(at + 1)) };
+  return { key, value: parseYaml(text.slice(at + 1), `--set ${key}`) };
 }
 
-/** Apply overrides to a copy of a parsed file, ready for its schema. */
+/** `over` laid on `under`: records merge key by key; any other value replaces. */
+function layer(
+  under: Record<string, unknown>,
+  over: Record<string, unknown>,
+): Record<string, unknown> {
+  const merged = { ...under };
+  for (const [key, value] of Object.entries(over)) {
+    const below = merged[key];
+    merged[key] = isRecord(below) && isRecord(value) ? layer(below, value) : value;
+  }
+  return merged;
+}
+
+/** The channel the overrides name, else the one the file names: null, a name, or a typo. */
+function namedChannel(raw: Record<string, unknown>, overrides: readonly Override[]): unknown {
+  const flagged = overrides.filter((o) => o.key === 'channel').at(-1);
+  return flagged === undefined ? raw.channel : flagged.value;
+}
+
+/** A channel's values as a document, ready to lay a file over. */
+function channelDocument(name: ChannelName): Record<string, unknown> {
+  const document: Record<string, unknown> = {};
+  for (const [key, { value }] of Object.entries(CHANNELS[name].values)) {
+    setPath(document, key, structuredClone(value));
+  }
+  return document;
+}
+
+/**
+ * The document a schema reads: the named channel's values, then a copy of the parsed
+ * file over them, then the overrides over both. An unknown channel adds nothing here;
+ * the schema refuses it by name.
+ */
 export function withOverrides(raw: unknown, overrides: readonly Override[]): unknown {
   const copy = isRecord(raw) ? structuredClone(raw) : {};
+  const named = namedChannel(copy, overrides);
+  const layered = isChannelName(named) ? layer(channelDocument(named), copy) : copy;
   for (const { key, value } of overrides) {
-    setPath(copy, key, value);
+    setPath(layered, key, value);
   }
-  return copy;
+  return layered;
 }
 
 /** Each setting's value and where it came from. */
@@ -406,10 +789,18 @@ export function settingSources(
   overrides: readonly Override[],
 ): ResolvedSetting[] {
   const flagged = new Set(overrides.map((o) => o.key));
+  const { channel } = settings;
+  const fromChannel = new Set(channel === null ? [] : Object.keys(CHANNELS[channel].values));
   return settingKeys().map((key) => ({
     key,
     value: getPath(settings, key),
-    source: flagged.has(key) ? 'flag' : hasPath(raw, key) ? 'file' : 'default',
+    source: flagged.has(key)
+      ? 'flag'
+      : hasPath(raw, key)
+        ? 'file'
+        : channel !== null && fromChannel.has(key)
+          ? `channel:${channel}`
+          : 'default',
   }));
 }
 

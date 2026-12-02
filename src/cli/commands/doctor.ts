@@ -3,11 +3,13 @@
 import type { Command } from 'commander';
 import { swiftToolchain } from '../../backends/macos/build.js';
 import { EXIT_CHECK_FAILED } from '../../core/errors.js';
+import { meetsFloor, NODE_FLOOR } from '../../core/package.js';
 import { findChrome } from '../../render/chrome.js';
 import { fontsDir, missingFaces } from '../../render/fonts.js';
 import {
   hasEncoder,
   OPTIONAL_ENCODERS,
+  probeProgram,
   programOutput,
   programVersion,
   whichProgram,
@@ -20,6 +22,56 @@ interface Check {
   detail: string;
 }
 
+/** How long each read-only `gh` probe may take: `gh auth status` asks the network. */
+const GH_PROBE_MS = 10_000;
+/** The first gh with `--attach` on `gh issue comment` (cli/cli v2.99.0, 2026-09-01). */
+const GH_ATTACH_VERSION = [2, 99] as const;
+
+/**
+ * gh is optional: no publishing command runs it, but `vidtk guide github` and
+ * `prepare`'s next steps name it. This row runs only `gh --version` and `gh auth status`,
+ * read-only and time-bounded (tests/no-host-cli.test.ts holds it to those); a missing or
+ * signed-out gh is reported, never a failure.
+ */
+function ghCheck(): Check {
+  const gh = whichProgram('gh');
+  if (gh === undefined) {
+    return {
+      ok: true,
+      detail:
+        'optional, not on PATH: the GitHub guide’s commands use it; install it from https://cli.github.com',
+    };
+  }
+  const version = probeProgram(gh, ['--version'], GH_PROBE_MS).output.split('\n')[0]!.trim();
+  const [major = 0, minor = 0] = (/(\d+)\.(\d+)/.exec(version) ?? []).slice(1).map(Number);
+  const attach =
+    major > GH_ATTACH_VERSION[0] ||
+    (major === GH_ATTACH_VERSION[0] && minor >= GH_ATTACH_VERSION[1])
+      ? ''
+      : `; issue attachments (--attach) need ${GH_ATTACH_VERSION.join('.')} or later`;
+  const auth = probeProgram(gh, ['auth', 'status'], GH_PROBE_MS);
+  const signedIn =
+    auth.status === 0
+      ? 'signed in'
+      : auth.status === null
+        ? 'auth status timed out'
+        : 'not signed in: run gh auth login';
+  return { ok: true, detail: `${version || 'gh'}; ${signedIn}${attach}` };
+}
+
+/** An optional encoder: present, or what to install for it. */
+function optionalEncoder(ffmpeg: string | undefined, encoder: string): Check {
+  return {
+    ok: true,
+    detail:
+      ffmpeg === undefined
+        ? 'needs ffmpeg'
+        : hasEncoder(ffmpeg, encoder)
+          ? `ffmpeg has ${encoder}`
+          : `unavailable: ${OPTIONAL_ENCODERS[encoder]!.remedy}`,
+  };
+}
+
 function checks(): Record<string, Check> {
   const asciinema = whichProgram('asciinema');
   const asciinemaVersion = asciinema ? programVersion(asciinema, ['--version']) : '';
@@ -27,7 +79,9 @@ function checks(): Record<string, Check> {
   const chrome = findChrome();
   const fontsMissing = missingFaces().length > 0;
   return {
-    node: { ok: Number(process.versions.node.split('.')[0]) >= 22, detail: process.version },
+    node: meetsFloor(process.versions.node)
+      ? { ok: true, detail: process.version }
+      : { ok: false, detail: `${process.version}; needs Node ${NODE_FLOOR.join('.')} or newer` },
     asciinema: {
       ok: /\b3\.\d+/.test(asciinemaVersion),
       detail: asciinema ? asciinemaVersion : 'not on PATH (needs 3.x)',
@@ -38,20 +92,14 @@ function checks(): Record<string, Check> {
         programOutput(ffmpeg, ['-hide_banner', '-encoders']).includes('libx264'),
       detail: ffmpeg ? programVersion(ffmpeg, ['-version']) : 'not on PATH (needs libx264)',
     },
-    // WebP is an optional delivery, so an ffmpeg without it is reported, not a failure.
-    webp: {
-      ok: true,
-      detail:
-        ffmpeg === undefined
-          ? 'needs ffmpeg'
-          : hasEncoder(ffmpeg, 'libwebp_anim')
-            ? 'ffmpeg has libwebp_anim'
-            : `unavailable: ${OPTIONAL_ENCODERS.libwebp_anim!.remedy}`,
-    },
+    // WebP and AV1 are optional deliveries, so an ffmpeg without one is reported, not a failure.
+    webp: optionalEncoder(ffmpeg, 'libwebp_anim'),
+    webm: optionalEncoder(ffmpeg, 'libsvtav1'),
     chrome:
       chrome === undefined
         ? { ok: false, detail: 'not found: install Google Chrome or Chromium, or set CHROME_PATH' }
         : { ok: true, detail: chrome },
+    gh: ghCheck(),
     // The macos backend builds its host with Swift on first use, and runs only on macOS.
     swift:
       process.platform === 'darwin'

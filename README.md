@@ -1,14 +1,19 @@
 # vidtk
 
-vidtk (video toolkit) makes demo videos of software from scripts.
-A scenario file says what to type and run; vidtk runs it for real, films it frame by
-frame, and renders a lossless master, a web MP4, and a README GIF.
-`verify` then proves the video changes exactly where the recording does, and `make`
-delivers nothing that fails.
+vidtk (video toolkit) makes demo and documentation videos of software, in the formats
+each place they are shown needs: a README, a docs site, a package page, a landing page,
+a social post, a chat message, release notes, or a slide.
+A scenario file says what to type, run, or click; vidtk runs it for real, films it frame by
+frame into a lossless master, and `verify` proves the video changes exactly where the
+recording does before `make` delivers anything.
+A channel profile, such as `--channel github-readme` or `--channel x`, picks the
+deliveries and settings one place needs, and `vidtk guide <channel>` says how to host
+and embed them there.
+vidtk never calls a host: it prepares the files and prints the commands you run.
 
-This release films terminal programs: command-line tools and TUIs.
-Web GUIs and native macOS app windows are next; the plan is in Metabrowser’s
-[shared demo toolkit plan](https://github.com/jlevy/metabrowser/pull/1014).
+This version films terminal programs (command-line tools and TUIs) and web GUIs in
+headless Chrome.
+The native macOS window backend is in an open pull request on this repository.
 
 ## Why It Exists
 
@@ -39,23 +44,29 @@ vidtk composes asciinema, xterm.js, headless Chrome, and ffmpeg into one pipelin
 - **One look everywhere.** The browser replay and every video come from the same stage
   page in the same pinned font, so what you embed and what you publish are the same
   pixels.
+- **Every channel’s formats.** Channel profiles for READMEs, docs sites, npm and PyPI,
+  landing pages, social video, chat, release notes, and slides choose the deliveries
+  (MP4, AV1 WebM, animated WebP, GIF, still) and the values that meet each platform’s
+  documented limits; `vidtk channels` lists them, and every value stays overridable.
+- **Self-documenting.** `--help`, `vidtk channels`, and `vidtk guide <channel>` say what
+  to make, how to host and embed it, and which platform facts were verified and when.
 - **Built for agents.** `make` runs the whole pipeline, every command takes `--json`,
-  and `vidtk skill install` installs an agent skill.
+  and `vidtk skill install` installs an agent skill that wraps the CLI’s own help.
 
 ## Run It
 
 vidtk needs Node 22.12 or newer and these system tools; `vidtk doctor` checks them:
 
 - asciinema 3.x
-- ffmpeg built with libx264, and with libwebp for WebP (on macOS, Homebrew’s
-  `ffmpeg-full`: its plain `ffmpeg` has no WebP encoder)
+- ffmpeg built with libx264; with libwebp for WebP (on macOS, Homebrew’s `ffmpeg-full`:
+  its plain `ffmpeg` has no WebP encoder) and SVT-AV1 for AV1 WebM (both have it)
 - Google Chrome or Chromium (found in the usual places, or named by `CHROME_PATH`)
 
 Run a pinned version with no install:
 
 ```sh
 npx vidtk@0.1.0 doctor
-npx vidtk@0.1.0 make demo.yaml --out out/ --gif --webp
+npx vidtk@0.1.0 make demo.yaml --out out/ --channel github-readme
 ```
 
 Always pin the version: an unpinned `npx vidtk` runs whatever is newest.
@@ -71,27 +82,38 @@ It never writes into its own package, so it runs the same from a read-only `npx`
 
 | Command | Does |
 | --- | --- |
-| `make <scenario> [--out dir] [--gif] [--webp] [--still]` | Take, render a lossless master, verify, and deliver the web MP4 (and GIF, WebP, still PNG) |
-| `take <scenario> [-o cast]` | Run the scenario for real; write the cast and `*.receipt.json` |
-| `render <cast> [-o video] [--profile web\|gif\|webp\|still\|master] [--master path]` | Capture the cast and deliver one profile, with a `<video>.json` receipt |
-| `verify <cast> <master>` | Check the lossless master frame by frame against the cast |
-| `deliver <master> -o video [--profile web\|gif\|webp\|still]` | Derive another delivery from a kept master |
-| `serve <cast>` | Serve the replay page on localhost |
+| `make <scenario> [--out dir] [--channel name] [--gif] [--webp] [--webm] [--still]` | Take, render a lossless master, verify, and deliver the channel’s files (the web MP4 by default), plus any the flags add |
+| `take <scenario> [-o path]` | Run the scenario for real; write the cast and `*.receipt.json`, or a GUI take’s directory |
+| `render <cast or take> [-o video] [--profile web\|gif\|webp\|webm\|still\|master] [--master path]` | Capture the cast or GUI take and deliver one profile, with a `<video>.json` receipt |
+| `verify <cast or take> <master> [--web video] [--still png]` | Check the lossless master frame by frame against the cast, or run every GUI check |
+| `deliver <master> -o video [--profile web\|gif\|webp\|webm\|still]` | Derive another delivery from a kept master |
+| `channels [channel]` | List the channel profiles, or show one profile’s values, each with its reason |
+| `serve <cast or take>` | Serve the replay page, or play a GUI take with a scrubber, on localhost |
+| `audit <take>` | List what a GUI take waited on, step by step: busy states shown and requests made again |
+| `prepare <scenario> [--base-url url \| --repo o/r --tag t]` | Copy the deliveries to a content-addressed set with its manifest, and print the commands that publish it |
+| `check [base-url] [--manifest file] [--url member=url] [--remote]` | Check that the README embeds the declared set and Git tracks no demo media; with a base URL, `--url`, or `--remote`, read the set back from its host, all or none |
+| `embed [base-url] --manifest file [--url member=url] [--write]` | Print the README embed of a set; `--write` puts it in the README and writes the declaration |
+| `referenced <file...> [--unreferenced dir\|listing]` | List the sets the files name; with `--unreferenced`, the files of known sets they do not, to prune |
 | `settings [file]` | List every setting with its value and where it came from |
-| `doctor` | Report the programs and fonts the pipeline needs |
+| `schema [--targets]` | Print the scenario JSON Schema, or a GUI target map’s |
+| `doctor` | Report the programs and fonts the pipeline needs, and whether the optional `gh` is signed in |
+| `guide [topic]` | List the guides, or print one: a channel’s, `github`, or `encoding` |
 | `fonts` | Fetch the pinned Planetaire Mono fonts into the cache, verified by SHA-256 |
 | `skill` / `skill install [--user] [--dry-run]` | Print the agent skill, or install it |
 
 Every command takes `--json`, `--quiet`, `--verbose`, and `--color <when>`.
-The pipeline commands take `--set <path>=<value>` for any setting and `--dry-run` to
-print the resolved settings without running anything.
+The pipeline commands take `--channel <name>`, `--set <path>=<value>` for any setting,
+and `--dry-run` to print the resolved settings without running anything.
 Results go to standard output and progress to standard error.
 The exit status is 0 for success, 1 for a failed check, and 2 for a usage or
 environment error.
 
 ## Scenarios
 
-A scenario is YAML; unknown keys and bad values are errors that name the field.
+A scenario is YAML, or a Markdown file whose YAML front matter is the scenario; unknown
+keys and bad values are errors that name the field.
+`vidtk schema` prints the JSON Schema of every field, also shipped as
+`schemas/scenario.schema.json` for editors.
 
 ```yaml
 title: "mytool: a first look"
@@ -126,6 +148,71 @@ reads as output.
 Typing comes in bursts, fast within a word with irregular pauses between words; [`src/core/typing.ts`](src/core/typing.ts) documents the model.
 `examples/terminal/hello.yaml` is a small complete example.
 
+## GUI Scenarios
+
+A GUI scenario sets `video.backend: chrome` and names a page, a server to start, and steps
+that point, type, and press keys. The driver moves a modelled pointer along a bowed path,
+types with the same keystroke model, and sends real input, which the page sees as trusted.
+A camera films the page; the stage then draws the cursor, click ripples, key badges,
+captions, chapters, and zooms over the footage, on the take’s own clock.
+
+```yaml
+title: "notes: a tour"
+url: http://127.0.0.1:47321/
+video: { backend: chrome }
+targets: targets.yaml        # names to selectors and readiness waits, one file per app
+server: { run: node serve.mjs site 47321, ready: "http://127.0.0.1:47321/" }
+window: { width: 1000, height: 620 }
+steps:
+  - chapter: Browse
+    caption: Rest on a link and its tooltip says where it goes.
+    hover: nav(Notes)
+    wait: tip(Notes)         # a wait in the target map; every action waits for one
+  - click: nav(Notes)
+    wait: page(Notes)
+  - scroll: { over: notes, by: 520 }
+  - click: search
+  - type: zoom
+  - key: Enter
+    zoom: { to: detail }
+```
+
+`make` runs the take, renders the master, delivers, and runs nine checks: every wait
+resolved, every input arrived trusted, no busy state was filmed in a hold or anywhere
+else, the master changes exactly where the stage does, the cursor is on its target at
+each click, no caption covers the cursor or a target and each stays long enough to read,
+no visible text names this machine, its user, or its paths, and the web MP4 has the
+level and colour tags its profile sets. The thresholds are settings (`verify.*`,
+`captions.min_seconds`, `hygiene.*`).
+The camera is the screencast by default; `video.camera.name: stepped` films on a virtual
+clock instead, slower but with every frame.
+[`examples/chrome/`](examples/chrome/) is a complete example with a static site, and
+`vidtk make --dry-run` checks a scenario from its file alone.
+`vidtk audit out/demo.take` lists, for each step, the busy states the page showed and the
+requests it made again, filmed or not; `audit.ignore` names requests that are not reads,
+such as an event stream.
+`vidtk guide gui` covers the scenario, the target map, and each check in full.
+
+## Channels
+
+A channel profile is a named preset over the settings for one place a video is shown:
+the deliveries it needs, and the values that meet that platform’s limits on format,
+frame rate, size, length, and shape.
+
+```sh
+vidtk channels                                   # the profiles and their deliveries
+vidtk make demo.yaml --channel landing-page      # AV1 WebM, the MP4, and a poster
+vidtk guide landing-page                         # the embed, the sources, what is verified
+```
+
+A scenario can name its channel with `channel: <name>`.
+A flag beats the scenario file, which beats the channel, which beats the default, and
+`vidtk settings demo.yaml` shows each value’s source, `channel:<name>` included.
+Over a channel’s length or outside its shape, `make` still delivers and warns with
+what to change, as it does over a size budget.
+Each channel’s guide records the platform limits behind its values, with their sources
+and the date each was checked, and marks what could not be confirmed.
+
 ## Encoding Profiles
 
 | Profile | For |
@@ -134,11 +221,52 @@ Typing comes in bursts, fast within a word with irregular pauses between words; 
 | `web` (default) | Sharing anywhere: H.264 that every player and hardware decoder accepts, tagged BT.709 |
 | `gif` | READMEs: a palette GIF at a rate GIF delays can express |
 | `webp` | READMEs and pages: animated WebP, a fraction of a GIF’s size |
+| `webm` | Pages: AV1 in WebM, offered before the MP4 to browsers that decode AV1 |
 | `still` | Reduced motion and fallbacks: one frame as PNG, the last by default |
 
 Every value behind them, from frame rate and scale to CRF, palette, and quality, is a
-setting. The [encoding guide](docs/encoding-guide.md) gives each one’s default, a typical
+setting. The [encoding guide](docs/guide/encoding.md) gives each one’s default, a typical
 range, how to choose it, and measured sizes, and covers size budgets (`--max-bytes`).
+
+## Publishing a Demo
+
+A README demo needs no media in the repository, and vidtk needs no account anywhere: it
+prepares the files, prints the commands that upload them to whatever host you use, and
+changes the README only once that host serves every file.
+
+The loop, with any host:
+
+1. **Make** the deliveries a README needs:
+   `vidtk make demo.yaml --channel github-readme`.
+2. **Prepare** a delivery set: `vidtk prepare demo.yaml --base-url <url>`.
+   It copies the animated WebP, the fallback GIF or still, the still for reduced motion,
+   and the MP4 to `out/sets/demo-<set id>.*`, with a manifest of their sizes and
+   SHA-256 digests. The set id is a hash of their bytes, so a new recording gets new
+   names and nothing a published README points at is ever replaced.
+   It then prints the remaining steps as commands.
+3. **Upload** every file of the set, the manifest included, so that `<url><name>`
+   serves each.
+4. **Check, then embed**:
+   `vidtk check <url> --manifest <manifest> && vidtk embed <url> --manifest <manifest> --write`.
+   `check` reads each file back, all or none; only if it passes does `embed --write`
+   replace what is between `<!-- vidtk:demo -->` and `<!-- /vidtk:demo -->` with a
+   `<picture>` and a link to the MP4, and write the declaration,
+   `docs/demos/demo.json`.
+   A host that names each upload itself, such as GitHub’s issue attachments, gives each
+   file its own URL: pass each with `--url <member>=<url>` to both commands instead of
+   the base URL, and the declaration records them.
+5. **Commit** the README and the declaration, and run `vidtk check` in your lint: it
+   needs no network, and fails a README that embeds anything but the declared set, or a
+   repository that tracks demo media.
+6. **Prune** later: `vidtk referenced README.md --unreferenced <listing>` prints the
+   files of every set no README names.
+
+For a GitHub release, `vidtk prepare demo.yaml --repo OWNER/REPO --tag demos` prints the
+loop as `gh` commands. `vidtk guide github` covers what to make, the settings, where to
+host for github.com, npm, and PyPI, the exact embed, and what has been verified, and
+`vidtk doctor` reports whether gh is installed and signed in.
+The `publish.*` settings are in the
+[encoding guide](docs/guide/encoding.md#publishing-publish).
 
 ## Receipts
 

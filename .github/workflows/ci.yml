@@ -96,6 +96,33 @@ jobs:
           npm pack
           scripts/ci/zero-install.sh vidtk-*.tgz
 
+  gui-e2e:
+    name: GUI end to end and zero install in Chrome (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      # The runner images ship Google Chrome, which vidtk finds in its usual place.
+      - name: Install ffmpeg
+        run: if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; else brew install ffmpeg; fi
+      - run: npm ci
+      - name: GUI end-to-end test (make the Chrome example; every check passes)
+        run: npm run e2e:gui
+      - name: GUI zero install from the packed tarball
+        run: |
+          npm run build
+          npm pack
+          scripts/ci/zero-install-gui.sh vidtk-*.tgz
+
   same-frames:
     name: Same frames as before the transport change (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -117,6 +144,14 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: scripts/ci/same-frames.sh "$RUNNER_TEMP/same-frames"
+      # On macOS only: on GitHub's ubuntu runners Chrome draws the same GUI take differently
+      # from one draw to the next (vidtk's stage against itself: up to 15 pixels a frame at
+      # the window's corners, by 2, and once 4 pixels by 12, on 2026-12-02), so a
+      # comparison of two stages there measures Chrome, not the stages. On macOS two draws
+      # differ in at most one pixel, by 1.
+      - name: GUI same frames as gui-demo's stage
+        if: runner.os == 'macOS'
+        run: scripts/ci/same-frames-gui.sh "$RUNNER_TEMP/same-frames-gui"
       - name: Keep both renders for a failed comparison
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -125,6 +160,7 @@ jobs:
           path: |
             ${{ runner.temp }}/same-frames/*.mp4
             ${{ runner.temp }}/same-frames/*.json
+            ${{ runner.temp }}/same-frames-gui/*.mp4
           retention-days: 7
 
   macos-host:

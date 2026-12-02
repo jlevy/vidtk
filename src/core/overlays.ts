@@ -1,0 +1,373 @@
+/**
+ * What the GUI stage draws over the footage, as pure functions of time: which captured
+ * frame is showing, where the cursor is and which one, click ripples, key badges, the
+ * caption, the chapter, and the zoom. The stage page (`stage/gui.html`) applies a state to
+ * the DOM; `verify` computes the same states to say which frames of the master must
+ * differ. Both import this file, as the terminal renderer and `verify` share one frame
+ * rule. From Metabrowser's gui-demo (`core/overlays.mjs`); the look is now part of the
+ * stage's data, so the settings that tune it reach the page and the checks alike.
+ *
+ * Every value that reaches a pixel is rounded here first, to a step large enough that one
+ * step always changes the picture: a place to a device pixel, an opacity to a tenth or a
+ * twentieth, a zoom to a 250th of its travel. Two times with the same `stateKey` then draw
+ * the same frame, and two with different keys draw different ones, which is what lets the
+ * frame-exact check ask for a change exactly where the key changes.
+ *
+ * This module runs in the stage page as well as in Node, so it imports nothing.
+ */
+
+/** Window CSS pixels. */
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * A captured frame, shown from `t`; `content` is the index of the first frame with the
+ * same picture, and `damage`, where it was worked out, bounds what differs from the frame
+ * before.
+ */
+export interface StageFrame {
+  t: number;
+  file: string;
+  content?: number;
+  damage?: Rect;
+}
+
+export interface PointerPoint {
+  t: number;
+  x: number;
+  y: number;
+  cursor: string;
+}
+
+export interface Margin {
+  top: number;
+  side: number;
+  bottom: number;
+}
+
+/** The look of the composite: sizes in CSS pixels of the stage, times in seconds. */
+export interface Look {
+  /** Around the window: the chapter sits in the top band, the badges and caption in the bottom. */
+  margin: Margin;
+  /** A still's margin: room for the window's shadow and nothing else. */
+  stillMargin: Margin;
+  /** With no text overlays: none, so the video is the window, edge to edge. */
+  bareMargin: Margin;
+  /** A click's ripple: a ring that grows from `from` to `to` in radius while it fades. */
+  ripple: { seconds: number; from: number; to: number; opacity: number };
+  /** A key's badge: how long it shows in all, and its fades in and out. */
+  badge: { seconds: number; fadeIn: number; fadeOut: number };
+  /** A caption's fades in and out; how long it shows is the scenario's. */
+  caption: { fade: number };
+  /** How long a zoom takes to arrive and to leave. */
+  zoom: { ramp: number };
+  /**
+   * Two pointer samples further apart than this are a rest between two moves, and the
+   * cursor waits at the first; closer, it is drawn part-way between them.
+   */
+  pointerGap: number;
+}
+
+export const LOOK: Readonly<Look> = {
+  margin: { top: 56, side: 40, bottom: 104 },
+  // The framed window's shadow (stage/gui.html, `#window.framed`) blurs 56 px and falls
+  // 22 px, so it reaches 34 px above the window, 56 px beside it, and 78 px below.
+  stillMargin: { top: 36, side: 56, bottom: 80 },
+  bareMargin: { top: 0, side: 0, bottom: 0 },
+  ripple: { seconds: 0.5, from: 5, to: 28, opacity: 0.6 },
+  badge: { seconds: 1.5, fadeIn: 0.1, fadeOut: 0.3 },
+  caption: { fade: 0.25 },
+  zoom: { ramp: 0.6 },
+  pointerGap: 0.06,
+};
+
+export interface StageData {
+  title: string;
+  /** Whether the stage draws its margin, chapter, title, key badges, and captions. */
+  overlays: boolean;
+  window: { width: number; height: number; scale: number };
+  /** Seconds on the take clock, as every time here is. */
+  duration: number;
+  frames: StageFrame[];
+  pointer: PointerPoint[];
+  clicks: { t: number; x: number; y: number }[];
+  keys: { t: number; label: string }[];
+  captions: { t0: number; t1: number; text: string }[];
+  zooms: { t0: number; t1: number; rect: Rect; scale: number }[];
+  chapters: { t: number; title: string }[];
+  targets: { t: number; t1: number; step: number; name: string; rect: Rect }[];
+  /**
+   * When the camera filmed the window's frame: the title bar's height in CSS pixels and
+   * its stills, each shown from `t`. The stage then draws them above the content.
+   */
+  windowFrame?: { top: number; bars: { t: number; file: string }[] };
+  look: Look;
+}
+
+export type CursorKind = 'arrow' | 'hand' | 'text';
+
+/**
+ * `frame` is the captured frame to draw, and `seen` the picture that shows: the `content`
+ * of the newest frame whose change is in view, which is `frame`'s own except under a zoom
+ * (`seenFrame`). `titleBar` is the title-bar still to draw, or -1 for none.
+ */
+export interface StageState {
+  frame: number;
+  seen: number;
+  cursor: { x: number; y: number; kind: CursorKind } | null;
+  ripples: { x: number; y: number; radius: number; opacity: number }[];
+  badges: { label: string; opacity: number }[];
+  caption: { text: string; opacity: number } | null;
+  chapter: string;
+  zoom: { scale: number; x: number; y: number };
+  titleBar: number;
+}
+
+const snap = (value: number, step: number): number => Math.round(value / step) * step;
+const tidy = (value: number): number => Math.round(value * 1000) / 1000;
+const easeInOut = (u: number): number => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
+
+/**
+ * The captured frame showing at `t`: the last one at or before it, or -1 before the first.
+ * A frame is shown from the first output frame at or after its own time, the terminal
+ * renderer's rule.
+ */
+export function frameAt(frames: readonly { t: number }[], t: number): number {
+  let low = 0;
+  let high = frames.length - 1;
+  let found = -1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (frames[middle]!.t <= t) {
+      found = middle;
+      low = middle + 1;
+    } else {
+      high = middle - 1;
+    }
+  }
+  return found;
+}
+
+/** Where the cursor's tip is at `t`, in window CSS pixels, on the device-pixel grid. */
+export function cursorAt(stage: StageData, t: number): StageState['cursor'] {
+  const points = stage.pointer;
+  if (points.length === 0) {
+    return null;
+  }
+  let at = 0;
+  for (let low = 0, high = points.length - 1; low <= high;) {
+    const middle = (low + high) >> 1;
+    if (points[middle]!.t <= t) {
+      at = middle;
+      low = middle + 1;
+    } else {
+      high = middle - 1;
+    }
+  }
+  const from = points[at]!;
+  const to = points[at + 1];
+  let { x, y } = from;
+  if (to !== undefined && t > from.t && to.t - from.t <= stage.look.pointerGap) {
+    const u = (t - from.t) / (to.t - from.t);
+    x = from.x + (to.x - from.x) * u;
+    y = from.y + (to.y - from.y) * u;
+  }
+  const pixel = 1 / stage.window.scale;
+  const kind = from.cursor === 'pointer' ? 'hand' : from.cursor === 'text' ? 'text' : 'arrow';
+  return { x: tidy(snap(x, pixel)), y: tidy(snap(y, pixel)), kind };
+}
+
+export function ripplesAt(stage: StageData, t: number): StageState['ripples'] {
+  const { seconds, from, to, opacity } = stage.look.ripple;
+  const ripples: StageState['ripples'] = [];
+  for (const click of stage.clicks) {
+    const u = (t - click.t) / seconds;
+    if (u >= 0 && u < 1) {
+      ripples.push({
+        x: click.x,
+        y: click.y,
+        radius: tidy(snap(from + (to - from) * (1 - (1 - u) ** 3), 0.5)),
+        opacity: tidy(Math.max(snap(opacity * (1 - u), 0.05), 0.05)),
+      });
+    }
+  }
+  return ripples;
+}
+
+/** An overlay's opacity at `since` seconds into a life of `seconds`, in tenths. */
+function fade(since: number, seconds: number, fadeIn: number, fadeOut: number): number {
+  if (since < 0 || since >= seconds) {
+    return 0;
+  }
+  const rising = fadeIn > 0 ? since / fadeIn : 1;
+  const falling = fadeOut > 0 ? (seconds - since) / fadeOut : 1;
+  return tidy(Math.max(snap(Math.min(rising, falling, 1), 0.1), 0.1));
+}
+
+export function badgesAt(stage: StageData, t: number): StageState['badges'] {
+  const { seconds, fadeIn, fadeOut } = stage.look.badge;
+  return stage.keys
+    .map((key) => ({ label: key.label, opacity: fade(t - key.t, seconds, fadeIn, fadeOut) }))
+    .filter((badge) => badge.opacity > 0);
+}
+
+export function captionAt(stage: StageData, t: number): StageState['caption'] {
+  const edge = stage.look.caption.fade;
+  for (const caption of stage.captions) {
+    const opacity = fade(t - caption.t0, caption.t1 - caption.t0, edge, edge);
+    if (opacity > 0) {
+      return { text: caption.text, opacity };
+    }
+  }
+  return null;
+}
+
+/**
+ * The zoom at `t`: the transform of the window's contents, a scale about the top left
+ * corner after a shift, which brings the zoomed rectangle's middle toward the window's
+ * and never shows past the footage's edge.
+ */
+export function zoomAt(stage: StageData, t: number): StageState['zoom'] {
+  const { ramp } = stage.look.zoom;
+  for (const zoom of stage.zooms) {
+    const amount = Math.min((t - zoom.t0) / ramp, (zoom.t1 + ramp - t) / ramp, 1);
+    if (amount <= 0) {
+      continue;
+    }
+    const a = snap(easeInOut(amount), 1 / 250);
+    if (a === 0) {
+      continue;
+    }
+    const { width, height } = stage.window;
+    const scale = 1 + (zoom.scale - 1) * a;
+    const middleX = width / 2 + (zoom.rect.x + zoom.rect.w / 2 - width / 2) * a;
+    const middleY = height / 2 + (zoom.rect.y + zoom.rect.h / 2 - height / 2) * a;
+    return {
+      scale: tidy(scale),
+      x: tidy(Math.min(Math.max(width / 2 - middleX * scale, width - width * scale), 0)),
+      y: tidy(Math.min(Math.max(height / 2 - middleY * scale, height - height * scale), 0)),
+    };
+  }
+  return { scale: 1, x: 0, y: 0 };
+}
+
+/**
+ * The newest captured frame, up to `frame`, that changed something inside what a zoom
+ * shows. Zoomed in, a frame that changed only a part of the window now out of view draws
+ * the same picture as the frame before it, so it is no change to ask the master for.
+ */
+export function seenFrame(stage: StageData, frame: number, zoom: StageState['zoom']): number {
+  if (zoom.scale === 1) {
+    return frame;
+  }
+  const { width, height } = stage.window;
+  const left = -zoom.x / zoom.scale;
+  const top = -zoom.y / zoom.scale;
+  const right = left + width / zoom.scale;
+  const bottom = top + height / zoom.scale;
+  let seen = frame;
+  while (seen > 0) {
+    const damage = stage.frames[seen]?.damage;
+    const inView =
+      damage === undefined ||
+      (damage.x < right &&
+        damage.x + damage.w > left &&
+        damage.y < bottom &&
+        damage.y + damage.h > top);
+    if (inView) {
+      break;
+    }
+    seen -= 1;
+  }
+  return seen;
+}
+
+export function chapterAt(stage: StageData, t: number): string {
+  let title = '';
+  for (const chapter of stage.chapters) {
+    if (chapter.t <= t) {
+      title = chapter.title;
+    }
+  }
+  return title;
+}
+
+export interface SizeOptions {
+  /** A still: the window alone, with room for its shadow. */
+  still?: boolean;
+}
+
+/**
+ * The margin around the window: a still's, none with no text overlays, else the margin
+ * the chapter, badges, and captions sit in.
+ */
+export function marginOf(stage: StageData, options: SizeOptions = {}): Margin {
+  if (options.still) {
+    return stage.look.stillMargin;
+  }
+  return stage.overlays ? stage.look.margin : stage.look.bareMargin;
+}
+
+/**
+ * The stage's size in CSS pixels: the window, its title bar when the frame is drawn, and
+ * the margins, rounded up to even numbers, which 4:2:0 video needs.
+ */
+export function stageSize(
+  stage: StageData,
+  options: SizeOptions = {},
+): { width: number; height: number } {
+  const even = (n: number): number => 2 * Math.ceil(n / 2);
+  const { top, side, bottom } = marginOf(stage, options);
+  return {
+    width: even(stage.window.width + 2 * side),
+    height: even(stage.window.height + (stage.windowFrame?.top ?? 0) + top + bottom),
+  };
+}
+
+export function stateAt(stage: StageData, t: number): StageState {
+  const frame = frameAt(stage.frames, t);
+  const zoom = zoomAt(stage, t);
+  const seen = seenFrame(stage, frame, zoom);
+  return {
+    frame,
+    seen: stage.frames[seen]?.content ?? seen,
+    cursor: cursorAt(stage, t),
+    ripples: ripplesAt(stage, t),
+    // With no text overlays, no key badge, caption, or chapter is drawn.
+    badges: stage.overlays ? badgesAt(stage, t) : [],
+    caption: stage.overlays ? captionAt(stage, t) : null,
+    chapter: stage.overlays ? chapterAt(stage, t) : '',
+    zoom,
+    titleBar: stage.windowFrame === undefined ? -1 : frameAt(stage.windowFrame.bars, t),
+  };
+}
+
+/**
+ * Two states with the same key draw the same picture: everything but which captured frame
+ * is drawn, since `seen` says what of it shows.
+ */
+export const stateKey = (state: StageState): string =>
+  JSON.stringify({ ...state, frame: undefined });
+
+/**
+ * The time of every output frame whose picture differs from the frame before: the
+ * stage's `eventTimes`, on the output's own grid. The renderer shows frame `i` at
+ * `min(i / fps, duration)`, so the last frame is asked for at the duration itself.
+ */
+export function eventTimes(stage: StageData, fps: number): number[] {
+  const times: number[] = [];
+  let previous = stateKey(stateAt(stage, 0));
+  for (let i = 1; i <= Math.ceil(stage.duration * fps); i++) {
+    const t = Math.min(i / fps, stage.duration);
+    const key = stateKey(stateAt(stage, t));
+    if (key !== previous) {
+      times.push(t);
+      previous = key;
+    }
+  }
+  return times;
+}

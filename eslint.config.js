@@ -39,6 +39,8 @@ export default [
       '.codex/**',
       '.tbd/**',
       'eslint.config.js',
+      // Verbatim baselines, such as gui-demo's stage for the GUI same-frames check.
+      'tests/fixtures/**',
     ],
   },
   js.configs.recommended,

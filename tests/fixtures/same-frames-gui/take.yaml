@@ -1,0 +1,33 @@
+# The take the GUI same-frames check renders (scripts/same-frames-gui.ts), made once with
+# `vidtk take tests/fixtures/same-frames-gui/take.yaml -o tests/fixtures/same-frames-gui/take`.
+# A few seconds at scale 1 of the Chrome example site, exercising what the stage draws: a
+# chapter, a caption, the cursor's three shapes, a click's ripple, a key badge, and a zoom
+# in and out.
+title: 'vidtk GUI same-frames fixture'
+url: http://127.0.0.1:47321/
+video: { backend: chrome, scale: 1 }
+cwd: ../../../examples/chrome
+targets: ../../../examples/chrome/targets.yaml
+server:
+  run: node serve.mjs site 47321
+  ready: http://127.0.0.1:47321/
+  timeout: 10
+window: { width: 800, height: 500 }
+pointer: { seed: 5 }
+typing: { seed: 5 }
+lead_in: 0.3
+hold: 0.6
+tail: 0.5
+captions: { min_seconds: 1.5 }
+steps:
+  - chapter: Fixture
+    caption: A tooltip, a click, a key, and a zoom.
+    hover: nav(Notes)
+    wait: tip(Notes)
+  - click: nav(Notes)
+    wait: page(Notes)
+    zoom: { to: notes, scale: 1.4 }
+  - zoom: out
+  - click: search
+  - type: ab
+  - key: Escape

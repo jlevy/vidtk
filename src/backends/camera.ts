@@ -85,7 +85,12 @@ export interface CapturedFrame {
   bytes: number;
   /** The file's SHA-256, where the camera hashed it. */
   sha256?: string;
-  /** Its decoded pixels' hash, where the camera compared pictures (src/core/frames.ts). */
+  /**
+   * Its decoded pixels' hash. A camera need not set it: the shared take hashes every
+   * camera's frames after it stops (`pruneRepeatedFrames`, src/core/frames.ts), since
+   * JPEG frames that differ in bytes can decode alike. A camera may drop a frame whose
+   * bytes repeat the one before.
+   */
   picture?: string;
 }
 
@@ -114,8 +119,6 @@ export interface Camera<S extends Session = Session> {
   readonly realTime: boolean;
   /** Flags Chrome must start with for this camera (Chrome cameras only). */
   readonly chromeArgs?: readonly string[];
-  /** Emulate the window's scale rather than set Chrome's own (the stepping camera). */
-  readonly emulateScale?: boolean;
   start(session: S, framesDir: string, driver: ClockOwner): Promise<void>;
   stop(): Promise<Capture>;
 }
@@ -127,10 +130,15 @@ export interface OpenOptions<S extends Session> {
   camera: Camera<S> | null;
   /** The engine to run when the user named one (`--chrome <path>`); else the backend's own. */
   executable?: string;
+  /**
+   * Progress of a slow open, such as the macOS host's first-use build, one line at a
+   * time; the CLI shows it on stderr. A backend that opens quickly need not call it.
+   */
+  onProgress?: (message: string) => void;
 }
 
 /**
- * A GUI backend: what the shared take needs to film on it. `src/backends/index.ts`
+ * A GUI backend: what the shared take needs to film on it. `src/backends/registry.ts`
  * registers one for each `video.backend` value other than `terminal`.
  */
 export interface GuiBackend<S extends Session = Session> {

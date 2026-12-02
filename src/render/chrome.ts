@@ -30,9 +30,12 @@ export const SEND_BOUND_MS = 15_000;
 
 /**
  * The bound on one start, from the spawn to an open socket. gui-demo's session measured
- * warm starts at 0.5 to 3.1 s and cold first starts on CI runners up to about 29 s.
+ * warm starts at 0.5 to 3.1 s and cold first starts on CI runners up to about 29 s, and a
+ * cold first start on a GitHub ubuntu-26.04 runner (image 20261122.9.1, run 46946257523)
+ * took past 30 s: Chrome wrote its first stderr line about 20 s after the spawn and no
+ * port by 30 s. Twice that, so a cold runner is slow rather than a failure; a hang still fails.
  */
-export const START_BOUND_MS = 30_000;
+export const START_BOUND_MS = 60_000;
 
 /** How long Chrome is given to exit after SIGTERM, then again after SIGKILL. */
 const EXIT_WAIT_MS = 5_000;
@@ -137,6 +140,11 @@ export interface ChromePage {
   send(method: string, params?: Result, boundMs?: number): Promise<Result>;
   /** Evaluate an expression in the page, awaiting a promise, and return its value. */
   evaluate<T>(expression: string, boundMs?: number): Promise<T>;
+  /**
+   * Call `listener` with the parameters of each `method` event Chrome sends, such as
+   * `Page.screencastFrame`, until the returned function is called.
+   */
+  on(method: string, listener: (params: Result) => void): () => void;
   /** Chrome's product string, such as `HeadlessChrome/152.0.7977.83`. */
   readonly version: string;
   close(): Promise<void>;
@@ -272,9 +280,15 @@ export async function launchChrome(
 
   let next = 0;
   const pending = new Map<number, (message: ProtocolMessage) => void>();
+  const listeners = new Map<string, Set<(params: Result) => void>>();
   socket.onmessage = (event: MessageEvent) => {
     const message = JSON.parse(String(event.data)) as ProtocolMessage;
     if (message.id === undefined) {
+      if (message.method !== undefined) {
+        for (const listener of listeners.get(message.method) ?? []) {
+          listener(message.params ?? {});
+        }
+      }
       return;
     }
     pending.get(message.id)?.(message);
@@ -327,6 +341,15 @@ export async function launchChrome(
     return result.result?.value as T;
   };
 
+  const on = (method: string, listener: (params: Result) => void): (() => void) => {
+    const set = listeners.get(method) ?? new Set();
+    set.add(listener);
+    listeners.set(method, set);
+    return () => {
+      set.delete(listener);
+    };
+  };
+
   let closed = false;
   const close = async (): Promise<void> => {
     if (closed) {
@@ -345,7 +368,7 @@ export async function launchChrome(
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await send('Page.enable');
     await send('Runtime.enable');
-    return { send, evaluate, version: product, close };
+    return { send, evaluate, on, version: product, close };
   } catch (error) {
     await close();
     throw error;

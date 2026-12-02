@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { CliError } from './errors.js';
+import { NODE_FLOOR } from './package.js';
 
 /** The absolute path of `name` on PATH, or undefined. */
 export function whichProgram(
@@ -28,7 +29,7 @@ export function whichProgram(
 const INSTALL_HINTS: Record<string, string> = {
   asciinema: 'install asciinema 3.x (cargo install asciinema, or your package manager)',
   ffmpeg: 'install ffmpeg built with libx264',
-  node: 'install Node.js 22.12 or newer',
+  node: `install Node.js ${NODE_FLOOR.join('.')} or newer`,
 };
 
 export function findProgram(name: string): string {
@@ -48,6 +49,35 @@ export function programOutput(program: string, args: string[]): string {
   return `${stdout ?? ''}${stderr ?? ''}`;
 }
 
+/**
+ * Run a program for at most `timeoutMs`, for a read-only probe that must not hang: its
+ * exit status (null when it timed out or could not start) and everything it printed.
+ */
+export function probeProgram(
+  program: string,
+  args: string[],
+  timeoutMs: number,
+): { status: number | null; output: string } {
+  const result = spawnSync(program, args, {
+    encoding: 'utf8',
+    timeout: timeoutMs,
+    maxBuffer: 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const stdout = result.stdout as string | null;
+  const stderr = result.stderr as string | null;
+  return { status: result.status, output: `${stdout ?? ''}${stderr ?? ''}` };
+}
+
+/**
+ * `env` without the variables a hook or a parent repository exports (GIT_DIR,
+ * GIT_INDEX_FILE, and their kin), which would point Git at another repository than the
+ * one it runs in. Every Git vidtk and its tests run gets it.
+ */
+export function gitEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('GIT_')));
+}
+
 /** The first line a program prints for its version flag. */
 export function programVersion(program: string, args: string[]): string {
   return programOutput(program, args).split('\n')[0]!.trim();
@@ -60,6 +90,12 @@ export const OPTIONAL_ENCODERS: Record<string, { profile: string; remedy: string
     remedy:
       'on macOS, `brew install ffmpeg-full` and put "$(brew --prefix ffmpeg-full)/bin" ' +
       "first on PATH (Homebrew's ffmpeg has no libwebp); Debian and Ubuntu's ffmpeg has it",
+  },
+  libsvtav1: {
+    profile: 'webm',
+    remedy:
+      "install an ffmpeg built with SVT-AV1 (`ffmpeg -encoders` lists libsvtav1): Homebrew's " +
+      'ffmpeg and ffmpeg-full have it',
   },
 };
 

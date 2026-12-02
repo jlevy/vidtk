@@ -1,0 +1,10 @@
+{
+  "source": "Metabrowser explorations/gui-demo (exported 2026-12-01)",
+  "files": {
+    "stage/stage.html": "0381cf2431b4b689075d31989664286698c90ec5791f9190cd8b8f74d6697c3c",
+    "stage/stage.js": "ef17b4e5cb722f3ca7241ac650ba1c5b4ac20e8573b7015555c1f991c9cd5b55",
+    "core/composition.mjs": "75a352307fc2cfc8133b0505cfb1b2505fe061775ea8ee704cf1eb774a0dc06a",
+    "core/overlays.mjs": "d4e914acde2a242ad15848a5b2a8fe78637c77de4c7d0d12d93cca664d3882ea",
+    "core/track.mjs": "22eadd479a3af9a565c583845be32f17a464aacd920e7c9ed77f4e49817f9810"
+  }
+}
