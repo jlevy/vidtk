@@ -24,6 +24,8 @@ First release of vidtk, extracted from fdu’s `cli-animate`.
   reduced motion and fallbacks; the encoding guide covers delivering to a README.
 - Size budgets: `--max-bytes` warns when a delivery is over and names what to lower.
 - Terminal font family, line height, and colour theme are settable.
+- `vidtk doctor` checks for Swift on macOS: the macOS backend builds its host from the
+  package's sources on first use, into the user cache.
 
 <!-- This document follows common-doc-guidelines.md.
 See github.com/jlevy/practical-prose and review guidelines before editing.

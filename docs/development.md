@@ -26,8 +26,9 @@ CI (`.github/workflows/ci.yml`) runs all of them, and two checks that need the s
 tools and a packed package:
 
 - `scripts/ci/zero-install.sh vidtk-<version>.tgz` installs the tarball with `npx`
-  into an empty `HOME`, makes the installed package read-only, and runs `doctor` and a
-  terminal `make`, which proves vidtk writes nothing into its own package.
+  into an empty `HOME`, makes the installed package read-only, and runs `doctor`, a
+  terminal `make`, and on macOS a build of the macOS host from the installed sources,
+  which proves vidtk writes nothing into its own package.
 - `scripts/ci/same-frames.sh <dir>` renders the fixture take
   (`tests/fixtures/same-frames/`) with this checkout and with the toolkit before its
   capture changed (main at `248bbea`, driven through playwright-core), in the same
@@ -47,10 +48,12 @@ the diff.
 src/core/               typing model, profiles, receipts' provenance, env allowlist, cache, skill install
 src/scenario/           the scenario schema (zod) for each backend
 src/backends/terminal/  asciinema take, the in-PTY driver, asciicast handling
+src/backends/macos/     the macOS host: its build, protocol client, and window and snapshot cameras
 src/render/             DevTools session, stage server, fonts, capture and delivery
 src/verify/             the frame check
 src/cli/                commands (one module each) and output helpers
 stage/terminal.html     the replay page, in play and capture modes
+macos-host/             the Swift host the macOS backend builds on first use (docs/macos-host.md)
 skills/vidtk/           the agent skill
 scripts/                the CI gates and helpers
 tests/                  unit tests, golden sessions, fixtures

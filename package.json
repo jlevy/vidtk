@@ -30,6 +30,8 @@
   "files": [
     "dist/src",
     "stage/terminal.html",
+    "macos-host/Package.swift",
+    "macos-host/Sources",
     "skills"
   ],
   "engines": {

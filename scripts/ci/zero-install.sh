@@ -42,5 +42,15 @@ case "$(uname -s)" in
 esac
 test -n "$(find "$cache/fonts" -name '*.woff2')" || { echo "zero-install: no fonts in $cache" >&2; exit 1; }
 
+# On macOS, the installed package's host sources build into the cache, which proves the
+# package ships everything the build needs and the build writes nothing into it.
+if [ "$(uname -s)" = Darwin ]; then
+  host=$(node --input-type=module -e "const { buildHost } = await import('$pkg/dist/src/backends/macos/build.js'); process.stdout.write(await buildHost());")
+  case "$host" in
+    "$cache"/macos-host/*) test -x "$host" || { echo "zero-install: $host is not executable" >&2; exit 1; } ;;
+    *) echo "zero-install: the macOS host built at $host, not in $cache" >&2; exit 1 ;;
+  esac
+fi
+
 test "$before" = "$(listing)" || { echo "zero-install: the installed package changed" >&2; exit 1; }
 echo "zero-install: ok ($(basename "$tgz"), package read-only, cache in $cache)"
