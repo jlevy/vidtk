@@ -10,9 +10,10 @@
  *
  * The launch flags are the ones the terminal pipeline captured its frames with when it
  * used playwright-core 1.63, kept so the same cast renders to the same pixels
- * (tests/same-frames.test.ts). Flags that only quieten a browser (no first-run page, no
- * sync, no keychain prompt) are kept for the same reason they were there: none of them
- * may change a frame.
+ * (scripts/ci/same-frames.sh) and Chrome starts where it started then, as root and in a
+ * container. Flags that only quieten a browser (no first-run page, no sync, no keychain
+ * prompt) are kept for the same reason they were there: none of them may change a frame.
+ * tests/chrome-args.test.ts holds them to Playwright's own list.
  */
 
 import { type ChildProcess, spawn } from 'node:child_process';
@@ -56,9 +57,18 @@ const DISABLED_FEATURES = [
   'OptimizationHints',
 ];
 
-/** Flags for repeatable pixels, and for a page that keeps its timers with no window shown. */
+/**
+ * Flags for repeatable pixels, for a page that keeps its timers with no window shown, and
+ * for a start wherever Playwright started Chrome. Playwright passed `--no-sandbox` unless
+ * asked not to: Chrome refuses to start as root with its sandbox, as in a default Docker
+ * container, and its sandbox needs user namespaces a container may not grant.
+ * `--disable-dev-shm-usage` keeps shared memory out of /dev/shm, which Docker sizes at
+ * 64 MB.
+ */
 export const CAPTURE_ARGS: readonly string[] = [
   '--headless=new',
+  '--no-sandbox',
+  '--disable-dev-shm-usage',
   '--force-color-profile=srgb',
   '--font-render-hinting=none',
   '--hide-scrollbars',
