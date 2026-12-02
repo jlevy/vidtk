@@ -47,9 +47,9 @@ video.webp.max_bytes 5000000 flag
 ```
 
 ```console
-$ ls out 2>&1
-ls: out: No such file or directory
-? 1
+$ test -e out && echo 'out exists' || echo 'nothing written'
+nothing written
+? 0
 ```
 
 # Test: a bad setting is refused by name before any work
