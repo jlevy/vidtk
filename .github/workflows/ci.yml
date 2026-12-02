@@ -126,3 +126,25 @@ jobs:
             ${{ runner.temp }}/same-frames/*.mp4
             ${{ runner.temp }}/same-frames/*.json
           retention-days: 7
+
+  macos-host:
+    name: macOS host (build, input, cameras)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Toolchain and display
+        run: |
+          sw_vers
+          swift --version
+          system_profiler SPDisplaysDataType | grep -E 'Resolution|Retina|Display Type' || true
+      # Builds the host from a read-only copy of its sources into an empty cache, drives a
+      # static page through the shared driver's transport, and films it with both cameras.
+      - name: Build the host and drive a page
+        run: npm run e2e:macos

@@ -19,6 +19,7 @@ any dependency.
 | `npm run test:coverage` | The same with V8 coverage and its floor |
 | `npm run test:golden` | The tryscript golden sessions in `tests/golden/` |
 | `npm run e2e` | Take, render, and verify through real asciinema, Chrome, and ffmpeg |
+| `npm run e2e:macos` | Build the macOS host and drive and film a page in it (macOS with Swift only) |
 | `npm run check:package-age` | Every locked package is past the 14-day cool-off |
 | `npm run format` / `npm run lint` | Rewrite formatting and apply lint fixes |
 
