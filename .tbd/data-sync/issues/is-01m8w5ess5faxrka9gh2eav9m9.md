@@ -5,7 +5,7 @@ title: "CLI core: error causes, stderr EPIPE, SIGINT, and stdout colours decided
 kind: task
 status: open
 priority: 2
-version: 4
+version: 5
 labels:
   - repo-setup
 dependencies:
@@ -17,6 +17,10 @@ dependencies:
     target: is-01m8w5exy5wg480nsrgwdr6p13
 parent_id: is-01m8w4p52qvveynmqac6p5h50v
 created_at: 2026-12-02T19:59:41.857Z
-updated_at: 2026-12-02T19:59:46.116Z
+updated_at: 2026-12-02T20:02:16.499Z
 ---
 typescript-cli-tool-rules and error-handling-rules Principle 6. src/core/errors.ts:6-14 CliError takes no cause; src/cli/main.ts:82-88 handles only stdout EPIPE and nothing tests either stream closing; no SIGINT path; main.ts:70-78 reads only --color=X; src/cli/lib/output.ts:20-41 colours stdout results by stderr's TTY, so 'vidtk doctor | cat' can carry ANSI codes. Fix each with tests for closed stdout, closed stderr, and a nonzero exit that survives EPIPE.
+
+## Notes
+
+Also: help is not coloured; the guideline applies configureHelp styling once to every command (typescript-cli-tool-rules, Apply colored help globally).
