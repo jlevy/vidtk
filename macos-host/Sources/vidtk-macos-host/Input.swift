@@ -59,6 +59,11 @@ extension Host {
                   wheel2: Int32(-number(message, "deltaX").rounded()), wheel3: 0)
         else { throw Failure(description: "could not make a wheel event") }
         cg.flags = CGEventFlags(rawValue: UInt64(try modifierFlags(message).rawValue))
+        // A CGEvent made with no source carries no time, and WebKit gives the page's wheel
+        // event the NSEvent's: without this, every wheel event's `timeStamp` was 0, the
+        // document's start, and a scroll's latency read as seconds. Nanoseconds since boot,
+        // the clock NSEvent's `timestamp` (seconds) is on, as the presses and keys carry.
+        cg.timestamp = CGEventTimestamp(ProcessInfo.processInfo.systemUptime * 1e9)
         // An NSEvent made from a CGEvent names no window, and its locationInWindow is the
         // CGEvent's global location, flipped to a bottom-left origin. WebKit reads the point
         // in its window from locationInWindow, so the global location is the point in the

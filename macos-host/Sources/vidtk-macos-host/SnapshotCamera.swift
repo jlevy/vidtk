@@ -9,6 +9,8 @@ import AppKit
 final class Film {
     let directory: URL
     let format: FrameFormat
+    /// The scale frames are written at, resampled from the snapshot's backing scale.
+    let output: OutputScale
     let interval: Double
     let afterScreenUpdates: Bool
     let writer = FrameWriter()
@@ -22,9 +24,10 @@ final class Film {
     /// reports it, and the take fails on it.
     var error: String?
 
-    init(directory: URL, format: FrameFormat, fps: Double, afterScreenUpdates: Bool) {
+    init(directory: URL, format: FrameFormat, output: OutputScale, fps: Double, afterScreenUpdates: Bool) {
         self.directory = directory
         self.format = format
+        self.output = output
         interval = 1 / fps
         self.afterScreenUpdates = afterScreenUpdates
     }
@@ -41,7 +44,8 @@ extension Host {
         let directory = URL(fileURLWithPath: dir)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let film = Film(
-            directory: directory, format: try FrameFormat(message), fps: fps,
+            directory: directory, format: try FrameFormat(message),
+            output: try OutputScale(message, backing: Double(webView.window?.backingScaleFactor ?? 1)), fps: fps,
             afterScreenUpdates: message["afterScreenUpdates"] as? Bool ?? true)
         self.film = film
         Task { @MainActor in await self.filmLoop(film, webView: webView) }
@@ -50,12 +54,15 @@ extension Host {
 
     /// Snapshots the page on a fixed cadence, or as fast as snapshots return when that is
     /// slower, and writes each one that differs from the one before. A frame is shown from
-    /// when its snapshot returned: the page was in that state no later than then.
+    /// when its snapshot returned: the page was in that state no later than then. A snapshot
+    /// is drawn at the backing scale and written at the film's output scale.
     func filmLoop(_ film: Film, webView: WKWebView) async {
         var previous: Data?
         var due = Date().timeIntervalSince1970
         let configuration = WKSnapshotConfiguration()
         configuration.afterScreenUpdates = film.afterScreenUpdates
+        let width = film.output.pixels(webView.bounds.width)
+        let height = film.output.pixels(webView.bounds.height)
         filming: while film.running {
             let requested = wallMs()
             let image: NSImage
@@ -77,10 +84,12 @@ extension Host {
                 previous = pixels
                 let index = film.frames.count
                 let name = film.format.name(index)
-                film.writer.write(FrameImage(image: cg), to: film.directory.appendingPathComponent(name), format: film.format)
+                film.writer.write(
+                    FrameImage(image: cg), to: film.directory.appendingPathComponent(name), format: film.format,
+                    width: width, height: height)
                 film.frames.append([
                     "index": index, "wall_ms": returned, "requested_ms": requested, "file": name,
-                    "width": cg.width, "height": cg.height,
+                    "width": width, "height": height,
                 ])
             }
             due += film.interval

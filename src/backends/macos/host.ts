@@ -16,6 +16,7 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import readline from 'node:readline';
 import { z } from 'zod';
+import type { TakeProcesses } from './tcc.js';
 import type {
   DemoWindow,
   KeyEventParams,
@@ -218,8 +219,11 @@ const Ready = z.object({
     macos: z.string(),
     occlusion_detection_disabled: z.boolean(),
   }),
-  /** The window's backing scale: device pixels per point, which both cameras film at. */
-  scale: z.number().positive(),
+  /**
+   * The window's backing scale: the device pixels a point the display draws it at, which
+   * the cameras film at before they resample each frame to the take's scale.
+   */
+  backing_scale: z.number().positive(),
   pid: z.number().int(),
   content: z.object({ width: z.number(), height: z.number() }),
   title_bar_points: z.number().nonnegative(),
@@ -241,9 +245,12 @@ const Frame = z.object({
 });
 
 const Started = z.object({
+  /** The frames' size and scale, as the command asked. */
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   scale: z.number().positive(),
+  /** The scale the window was filmed at, before resampling. */
+  backing_scale: z.number().positive(),
   title_bar_points: z.number().nonnegative(),
 });
 export type CaptureStarted = z.infer<typeof Started>;
@@ -288,6 +295,8 @@ const State = z.object({
   dropped: z.number().int().nonnegative(),
   first_responder: z.string(),
   occlusion_visible: z.boolean(),
+  /** The web view's web content process; 0 when none has started. */
+  web_process_pid: z.number().int().nonnegative(),
 });
 export type HostState = z.infer<typeof State>;
 
@@ -297,6 +306,8 @@ const Screenshot = z.string();
 
 export interface FilmOptions {
   dir: string;
+  /** The scale frames are written at, resampled from the window's backing scale. */
+  scale: number;
   format: 'jpeg' | 'png';
   quality: number;
   fps: number;
@@ -312,6 +323,8 @@ export interface HostSession extends Session {
   capture(options: FilmOptions & { frame: boolean }): Promise<CaptureStarted>;
   stopCapture(): Promise<CaptureResult>;
   state(): Promise<HostState>;
+  /** The processes the session ran: the host, and each web content process a state named. */
+  processes(): TakeProcesses;
 }
 
 /** Start the host binary at `binary` with a window for `window`, and speak its protocol. */
@@ -474,11 +487,11 @@ export async function connectHost(
     child.kill('SIGKILL');
     throw error;
   }
+  const pids = new Set([ready.pid]);
   return {
     ready,
     version: `WKWebView ${ready.engine.webkit_bundle_version} on macOS ${ready.engine.macos}`,
-    // The scale is the display's: both cameras film at the window's backing scale.
-    window: { ...window, scale: ready.scale },
+    window,
     async send<M extends TransportMethod>(
       method: M,
       params: TransportCalls[M]['params'],
@@ -501,6 +514,13 @@ export async function connectHost(
     stopFilm: () => run({ op: 'stopFilm' }, Filmed, STOP_BOUND_MS),
     capture: (options) => run({ op: 'capture', ...options }, Started),
     stopCapture: () => run({ op: 'stopCapture' }, Captured, STOP_BOUND_MS),
-    state: () => run({ op: 'state' }, State),
+    state: async () => {
+      const state = await run({ op: 'state' }, State);
+      if (state.web_process_pid > 0) {
+        pids.add(state.web_process_pid);
+      }
+      return state;
+    },
+    processes: () => ({ pids: [...pids], paths: [binary] }),
   };
 }

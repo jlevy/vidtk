@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { afterAll, describe, it } from 'vitest';
 import { macosBackend } from '../src/backends/macos/backend.js';
 import {
@@ -18,7 +18,12 @@ import {
 } from '../src/backends/macos/build.js';
 import { snapshotCamera } from '../src/backends/macos/camera-snapshot.js';
 import { windowCamera } from '../src/backends/macos/camera-window.js';
-import type { CaptureResult, FilmResult, HostSession } from '../src/backends/macos/host.js';
+import type {
+  CaptureResult,
+  FilmOptions,
+  FilmResult,
+  HostSession,
+} from '../src/backends/macos/host.js';
 import type { CameraSpec, ClockOwner } from '../src/backends/camera.js';
 
 const root = mkdtempSync(join(tmpdir(), 'vidtk-cameras-'));
@@ -36,14 +41,25 @@ function framesDir(): string {
   return dir;
 }
 
-/** A host session that answers only the camera commands, with these results. */
-function hostAnswering(answers: {
-  filmed?: Partial<FilmResult>;
-  captured?: Partial<CaptureResult>;
-}) {
+/**
+ * A host session on a 1× display, for a take at 2×, that answers only the camera commands,
+ * with these results, and keeps the options each camera command was sent.
+ */
+function hostAnswering(
+  answers: {
+    filmed?: Partial<FilmResult>;
+    captured?: Partial<CaptureResult>;
+  },
+  sent: FilmOptions[] = [],
+) {
   const frame = { index: 0, wall_ms: 1000, file: '000000.jpg', width: 4, height: 2 };
   return {
-    film: () => Promise.resolve(),
+    window: { width: 2, height: 1, scale: 2, theme: 'light' },
+    ready: { backing_scale: 1 },
+    film: (options: FilmOptions) => {
+      sent.push(options);
+      return Promise.resolve();
+    },
     stopFilm: (): Promise<FilmResult> =>
       Promise.resolve({
         frames: [{ ...frame, requested_ms: 990 }],
@@ -53,7 +69,16 @@ function hostAnswering(answers: {
         error: null,
         ...answers.filmed,
       }),
-    capture: () => Promise.resolve({ width: 4, height: 2, scale: 2, title_bar_points: 32 }),
+    capture: (options: FilmOptions) => {
+      sent.push(options);
+      return Promise.resolve({
+        width: 4,
+        height: 2,
+        scale: options.scale,
+        backing_scale: 1,
+        title_bar_points: 32,
+      });
+    },
     stopCapture: (): Promise<CaptureResult> =>
       Promise.resolve({
         frames: [frame],
@@ -71,8 +96,13 @@ function hostAnswering(answers: {
 describe('the snapshot camera', () => {
   it('returns the frames the host filmed, with their sizes on disk', async () => {
     const camera = snapshotCamera(ENCODING);
-    await camera.start(hostAnswering({}), framesDir(), DRIVER);
+    const sent: FilmOptions[] = [];
+    await camera.start(hostAnswering({}, sent), framesDir(), DRIVER);
     const capture = await camera.stop();
+    // Filmed on the 1× display, written at the take's 2×, and both on the receipt.
+    assert.equal(sent[0]?.scale, 2);
+    assert.equal(capture.stats?.scale, 2);
+    assert.equal(capture.stats.backing_scale, 1);
     assert.equal(camera.name, 'snapshot-jpeg-q90');
     assert.equal(capture.frames.length, 1);
     assert.equal(capture.frames[0]!.bytes, 4);
@@ -96,19 +126,34 @@ describe('the snapshot camera', () => {
 describe('the window camera', () => {
   it('returns the title bars only when it films the window frame', async () => {
     const framed = windowCamera({ ...ENCODING, frame: true });
-    await framed.start(hostAnswering({}), framesDir(), DRIVER);
+    const sent: FilmOptions[] = [];
+    await framed.start(hostAnswering({}, sent), framesDir(), DRIVER);
     const withFrame = await framed.stop();
+    assert.equal(sent[0]?.scale, 2);
+    assert.equal(withFrame.stats?.scale, 2);
+    assert.equal(withFrame.stats.backing_scale, 1);
     assert.equal(framed.name, 'window-frame-jpeg-q90');
     assert.deepEqual(withFrame.windowFrame, {
       top: 32,
       titleBars: [{ wall_ms: 999, file: 'title-000.png' }],
     });
-    assert.equal(withFrame.stats?.repeats_dropped, 4);
+    assert.equal(withFrame.stats.repeats_dropped, 4);
 
     const bare = windowCamera({ ...ENCODING, format: 'png', frame: false });
     await bare.start(hostAnswering({}), framesDir(), DRIVER);
     assert.equal(bare.name, 'window-png');
     assert.equal((await bare.stop()).windowFrame, undefined);
+  });
+
+  it('gives the host an absolute frames directory when the take names a relative one', async () => {
+    // `vidtk make` names `out/<name>.take/frames`; the host refuses a relative directory.
+    const relativeDir = relative(process.cwd(), framesDir());
+    for (const camera of [windowCamera({ ...ENCODING, frame: false }), snapshotCamera(ENCODING)]) {
+      const sent: FilmOptions[] = [];
+      await camera.start(hostAnswering({}, sent), relativeDir, DRIVER);
+      assert.equal(sent[0]?.dir, resolve(relativeDir));
+      assert.equal((await camera.stop()).frames[0]?.bytes, 4);
+    }
   });
 
   it('fails when the host could not write a frame or a title bar', async () => {

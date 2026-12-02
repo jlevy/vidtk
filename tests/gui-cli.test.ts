@@ -8,6 +8,8 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it, vi } from 'vitest';
+import { GUI_BACKENDS } from '../src/backends/camera.js';
+import { guiBackend } from '../src/backends/registry.js';
 import { runCli } from '../src/cli/program.js';
 import type { AuditReport } from '../src/verify/audit.js';
 
@@ -86,11 +88,11 @@ describe('a dry run of a GUI scenario', () => {
   });
 });
 
-describe('a GUI scenario this build cannot film', () => {
-  it('is refused before anything starts', async () => {
-    const run = await vidtk('take', DEMO, '--set', 'video.backend=macos');
-    assert.equal(run.code, 2);
-    assert.match(run.stderr, /cannot film the macos backend/);
+describe('the backend registry', () => {
+  it('films every GUI backend a scenario may name', () => {
+    for (const name of GUI_BACKENDS) {
+      assert.equal(guiBackend(name)?.name, name);
+    }
   });
 });
 

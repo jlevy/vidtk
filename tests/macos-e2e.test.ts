@@ -1,8 +1,9 @@
 /**
  * The macOS host for real: build it from a read-only copy of its sources into an empty
  * cache, load a static page, send it input through the transport the shared driver uses,
- * and check the page saw trusted events and both cameras filmed frames. Opt-in, since it
- * needs macOS and Swift: `npm run e2e:macos` sets VIDTK_MACOS=1.
+ * and check the page saw trusted events and both cameras filmed frames; then make the
+ * Chrome example on the macos backend, where every check must pass. Opt-in, since it needs
+ * macOS, Swift, Chrome, and ffmpeg: `npm run e2e:macos` sets VIDTK_MACOS=1.
  *
  * VIDTK_MACOS_WINDOW_CAMERA=0 skips the window camera alone, for a machine where
  * ScreenCaptureKit cannot film; the CI workflow says why it sets it, where it does.
@@ -21,16 +22,23 @@ import {
   HOST_SOURCES,
   hostSourceFiles,
 } from '../src/backends/macos/build.js';
+import { macosBackend } from '../src/backends/macos/backend.js';
 import { snapshotCamera } from '../src/backends/macos/camera-snapshot.js';
 import { windowCamera } from '../src/backends/macos/camera-window.js';
 import { connectHost, type HostSession } from '../src/backends/macos/host.js';
 import type { Camera, Capture, ClockOwner } from '../src/backends/camera.js';
 import type { KeyEventParams } from '../src/backends/transport.js';
+import type { GuiTakeReceipt } from '../src/gui/take.js';
+import type { GuiVerifyResult } from '../src/verify/gui.js';
 
 const enabled = process.platform === 'darwin' && process.env.VIDTK_MACOS === '1';
 const windowCameraEnabled = process.env.VIDTK_MACOS_WINDOW_CAMERA !== '0';
 
-const WINDOW = { width: 640, height: 400, scale: 2, theme: 'light' } as const;
+/**
+ * The take's scale is 1.5, which no display draws at, so both cameras resample every frame
+ * they keep, on a 1× runner and a 2× Mac alike.
+ */
+const WINDOW = { width: 640, height: 400, scale: 1.5, theme: 'light' } as const;
 const SHIFT = 8;
 const COMMAND = 4;
 
@@ -53,7 +61,7 @@ const PAGE = `<!doctype html>
   window.seen = [];
   for (const type of ['pointermove', 'mousedown', 'mouseup', 'click', 'keydown', 'keyup', 'wheel']) {
     addEventListener(type, (event) => {
-      seen.push({ type, trusted: event.isTrusted, key: event.key, meta: event.metaKey });
+      seen.push({ type, trusted: event.isTrusted, key: event.key, meta: event.metaKey, stamp: event.timeStamp });
       document.getElementById('status').textContent = type + ' ' + seen.length;
     }, true);
   }
@@ -67,6 +75,8 @@ interface Seen {
   trusted: boolean;
   key: string;
   meta: boolean;
+  /** The event's `timeStamp`, milliseconds since the document started. */
+  stamp: number;
 }
 
 /**
@@ -110,6 +120,16 @@ async function perform(session: HostSession): Promise<void> {
       clickCount: 1,
     });
   }
+  // A command returns once WebKit has the event, not once the page has handled it, so a
+  // key sent right after a click reached the page before the click's focus once, at a load
+  // average of 50 (the page saw the keydown and the input missed its letter). The driver
+  // waits after every action; this waits for the click's focus before typing.
+  for (let waited = 0; waited < 2000; waited += 20) {
+    if ((await session.evaluate<string>('document.activeElement?.id ?? ""')) === 'box') {
+      break;
+    }
+    await pause(20);
+  }
   const keys = [
     ...stroke('H', 'KeyH', SHIFT, 'H'),
     ...stroke('i', 'KeyI', 0, 'i'),
@@ -134,17 +154,41 @@ async function perform(session: HostSession): Promise<void> {
   await pause(400);
 }
 
-/** Every frame the capture names is on disk, in time order, at the window's pixel size. */
+/** An encoded frame's size in pixels, from its PNG header or its JPEG start-of-frame. */
+function pictureSize(file: string): { width: number; height: number } {
+  const data = readFileSync(file);
+  if (data.readUInt32BE(0) === 0x89504e47) {
+    return { width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
+  }
+  for (let at = 2; at + 9 < data.length; at += 2 + data.readUInt16BE(at + 2)) {
+    const marker = data.readUInt16BE(at);
+    if (marker >= 0xffc0 && marker <= 0xffc2) {
+      return { width: data.readUInt16BE(at + 7), height: data.readUInt16BE(at + 5) };
+    }
+  }
+  throw new Error(`${file}: no picture size`);
+}
+
+/**
+ * Every frame the capture names is on disk, in time order, at the window's size at the
+ * take's scale, whatever scale the display drew it at.
+ */
 function checkFrames(capture: Capture, dir: string, session: HostSession, least: number): void {
   assert.ok(
     capture.frames.length >= least,
     `${capture.frames.length} frames, at least ${least} expected`,
   );
-  assert.equal(capture.width, WINDOW.width * session.window.scale);
-  assert.equal(capture.height, WINDOW.height * session.window.scale);
+  assert.equal(capture.width, WINDOW.width * WINDOW.scale);
+  assert.equal(capture.height, WINDOW.height * WINDOW.scale);
+  assert.equal(capture.stats?.scale, WINDOW.scale);
+  assert.equal(capture.stats.backing_scale, session.ready.backing_scale);
   for (const [i, frame] of capture.frames.entries()) {
     assert.ok(statSync(join(dir, frame.file)).size > 0, `${frame.file} is written`);
     assert.equal(frame.bytes, statSync(join(dir, frame.file)).size);
+    assert.deepEqual(pictureSize(join(dir, frame.file)), {
+      width: capture.width,
+      height: capture.height,
+    });
     if (i > 0) {
       assert.ok(frame.wall_ms >= capture.frames[i - 1]!.wall_ms, 'frames are in time order');
     }
@@ -171,6 +215,16 @@ async function film(
     `${camera.name}: ${capture.frames.length} frames ${JSON.stringify(capture.stats)}\n`,
   );
   return capture;
+}
+
+/**
+ * The audit every macOS take ends with: no process of the host's session, nor this one,
+ * asked macOS for a privacy permission without a preflight while it ran.
+ */
+async function noPrivacyRequests(session: HostSession, startMs: number): Promise<void> {
+  const audit = await macosBackend.audit?.(session, { start_ms: startMs, end_ms: Date.now() });
+  assert.deepEqual(audit?.failures, []);
+  process.stderr.write(`privacy: ${JSON.stringify(audit.record)}\n`);
 }
 
 describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
@@ -234,6 +288,14 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
       [],
       'every event the page saw is trusted',
     );
+    // Each event carries the time it was made: a wheel event once carried 0, the
+    // document's start, so a scroll's latency read as seconds.
+    for (const [i, event] of seen.entries()) {
+      assert.ok(event.stamp > 0, `${event.type} has a time`);
+      if (i > 0) {
+        assert.ok(event.stamp >= seen[i - 1]!.stamp - 1, `${event.type} ${i} is in time order`);
+      }
+    }
     return seen;
   }
 
@@ -241,6 +303,7 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
     'drives the page with trusted events, filmed by the window camera with its frame',
     { timeout: 60_000 },
     async () => {
+      const start = Date.now();
       await open();
       try {
         const dir = join(root, 'window');
@@ -252,8 +315,14 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
         checkFrames(capture, dir, session, 5);
         const bars = capture.windowFrame?.titleBars ?? [];
         assert.ok(bars.length >= 1, 'the title bar is drawn when filming starts');
-        const png = readFileSync(join(dir, bars[0]!.file));
-        assert.equal(png.readUInt32BE(16), capture.width, 'the title bar spans the window');
+        assert.deepEqual(
+          pictureSize(join(dir, bars[0]!.file)),
+          {
+            width: capture.width,
+            height: Math.round((capture.windowFrame?.top ?? 0) * WINDOW.scale),
+          },
+          "the title bar spans the window, at the take's scale",
+        );
         assert.ok((capture.stats?.delivered ?? 0) >= capture.frames.length);
 
         const seen = await seenByPage();
@@ -275,10 +344,12 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
       } finally {
         await session.close();
       }
+      await noPrivacyRequests(session, start);
     },
   );
 
   it('films the page with the snapshot camera', { timeout: 60_000 }, async () => {
+    const start = Date.now();
     await open();
     try {
       const dir = join(root, 'snapshot');
@@ -295,6 +366,7 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
     } finally {
       await session.close();
     }
+    await noPrivacyRequests(session, start);
   });
 
   it('rejects a page exception with its message, and a stop with nothing filming', async () => {
@@ -310,4 +382,59 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
       await session.close();
     }
   });
+});
+
+const CLI = join(import.meta.dirname, '..', 'dist', 'src', 'cli', 'main.js');
+const TOUR = join(import.meta.dirname, '..', 'examples', 'chrome', 'tour.yaml');
+
+describe.skipIf(!enabled || !windowCameraEnabled)('vidtk make on the macos backend', () => {
+  const out = mkdtempSync(join(tmpdir(), 'vidtk-macos-make-'));
+  afterAll(() => {
+    rmSync(out, { recursive: true, force: true });
+  });
+
+  it(
+    'makes the example tour in a framed native window, and every check passes',
+    { timeout: 900_000 },
+    () => {
+      // The Chrome example, run on the macos backend with the window's title bar. Its
+      // receipt records the scale the display drew at and the take's, and the privacy
+      // check found no request of the take's.
+      const made = spawnSync(
+        process.execPath,
+        [
+          CLI,
+          'make',
+          TOUR,
+          '--set',
+          'video.backend=macos',
+          '--set',
+          'video.camera.frame=true',
+          '--out',
+          out,
+          '--still',
+          '--json',
+        ],
+        { encoding: 'utf8', maxBuffer: 64 * 1024 ** 2 },
+      );
+      assert.equal(made.status, 0, `${made.stderr}\n${made.stdout.slice(0, 4000)}`);
+      const result = JSON.parse(made.stdout) as {
+        take: GuiTakeReceipt;
+        verify: GuiVerifyResult;
+      };
+      const failed = result.verify.checks.filter((check) => !check.ok);
+      assert.deepEqual(failed, [], JSON.stringify(failed, null, 2));
+      assert.equal(result.verify.checks.length, 10, 'nine checks and the still');
+      const { take } = result;
+      assert.equal(take.backend, 'macos');
+      assert.equal(take.camera.name, 'window-frame-jpeg-q90');
+      assert.equal(take.camera.scale, take.window.scale);
+      assert.ok(Number(take.camera.backing_scale) > 0);
+      const privacy = take.engine?.privacy as { ours: unknown[] } | undefined;
+      assert.deepEqual(privacy?.ours, [], 'the privacy check ran and found nothing');
+      process.stderr.write(
+        `make on macos: ${JSON.stringify({ camera: take.camera, frames: take.frames, duration: take.duration_seconds })}\n`,
+      );
+    },
+  );
 });

@@ -11,6 +11,10 @@
  * After the camera stops, every camera's frames go through the same pass
  * (`pruneRepeatedFrames`, src/core/frames.ts): a frame whose decoded picture repeats the
  * one before is deleted, and each kept frame records its picture's hash.
+ *
+ * Once the engine has closed, a backend may audit the whole take (`GuiBackend.audit`): the
+ * macOS backend fails a take in which one of its processes asked macOS for a privacy
+ * permission.
  */
 
 import { mkdirSync, rmSync } from 'node:fs';
@@ -171,6 +175,7 @@ export async function guiTake(
   let engine: Record<string, unknown> | null = null;
   let session: Session | null = null;
   let closeSession: (() => Promise<void>) | null = null;
+  const startMs = Date.now();
   try {
     log(`opening ${backend.name}`);
     const opened = await backend.open({
@@ -401,6 +406,16 @@ export async function guiTake(
   } finally {
     await closeSession?.();
     await server?.stop();
+  }
+  if (session !== null && backend.audit !== undefined) {
+    log(`auditing the ${backend.name} take`);
+    try {
+      const audit = await backend.audit(session, { start_ms: startMs, end_ms: Date.now() });
+      engine = { ...engine, ...audit.record };
+      failures.push(...audit.failures);
+    } catch (error) {
+      failures.push(`audit: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   let pruned = { captured: 0, kept: 0, bytes_before: 0, bytes_after: 0 };

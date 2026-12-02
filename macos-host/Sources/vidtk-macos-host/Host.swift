@@ -84,7 +84,7 @@ final class Host: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDel
             Task { @MainActor in self?.titleChanged() }
         }
         emit([
-            "event": "ready", "engine": engineFacts(), "scale": window.backingScaleFactor,
+            "event": "ready", "engine": engineFacts(), "backing_scale": window.backingScaleFactor,
             "pid": Int(ProcessInfo.processInfo.processIdentifier),
             "content": ["width": options.size.width, "height": options.size.height],
             "title_bar_points": window.frame.height - window.contentRect(forFrameRect: window.frame).height,
@@ -189,6 +189,7 @@ final class Host: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDel
                 "app_active": NSApp.isActive, "dropped": window.dropped,
                 "first_responder": window.firstResponder.map { String(describing: type(of: $0)) } ?? "",
                 "occlusion_visible": window.occlusionState.contains(.visible),
+                "web_process_pid": webProcessIdentifier(webView),
             ]
         case "film":
             return try startFilm(message, webView: webView)
@@ -272,4 +273,13 @@ final class Host: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDel
             "occlusion_detection_disabled": occlusionDetectionDisabled,
         ]
     }
+}
+
+/// The pid of the web view's web content process (WebKit's `_webProcessIdentifier`), or 0
+/// when this WebKit has none or no page has started one. The take's privacy check counts
+/// a request that process makes as the take's.
+@MainActor
+func webProcessIdentifier(_ webView: WKWebView) -> Int {
+    guard webView.responds(to: NSSelectorFromString("_webProcessIdentifier")) else { return 0 }
+    return (webView.value(forKey: "_webProcessIdentifier") as? NSNumber)?.intValue ?? 0
 }

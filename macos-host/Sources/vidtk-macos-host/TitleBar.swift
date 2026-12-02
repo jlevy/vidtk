@@ -2,9 +2,9 @@ import AppKit
 
 extension Host {
     /// The window's title bar as AppKit draws it, traffic lights and title, rendered in this
-    /// process at the backing scale, PNG-encoded with its pixel size. AppKit draws it active
+    /// process at the backing scale, with its size in points. AppKit draws it active
     /// (`HostWindow._hasActiveAppearance`) although the host's app never is.
-    func titleBarImage() -> (png: Data, width: Int, height: Int)? {
+    func titleBarImage() -> (image: CGImage, points: NSSize)? {
         guard let window, let frameView = window.contentView?.superview else { return nil }
         let titleBar = window.frame.height - window.contentRect(forFrameRect: window.frame).height
         let bounds = frameView.bounds
@@ -17,8 +17,8 @@ extension Host {
         for indicator in indicators { indicator.isHidden = true }
         defer { for indicator in indicators { indicator.isHidden = false } }
         frameView.cacheDisplay(in: strip, to: bitmap)
-        guard let png = bitmap.representation(using: .png, properties: [:]) else { return nil }
-        return (png, bitmap.pixelsWide, bitmap.pixelsHigh)
+        guard let image = bitmap.cgImage else { return nil }
+        return (image, strip.size)
     }
 
     /// The views in a window's frame whose class names it as the window-sharing indicator.
@@ -29,20 +29,25 @@ extension Host {
         }
     }
 
-    /// Writes a title-bar still into a framed capture's directory, stamped with the wall
-    /// clock, for the stage to show from that time on.
+    /// Writes a title-bar still into a framed capture's directory at the capture's output
+    /// scale, stamped with the wall clock, for the stage to show from that time on.
     func recordTitleBar() {
         guard let capture, capture.framed else { return }
         let name = String(format: "title-%03d.png", capture.titleBarCount)
-        guard let image = titleBarImage() else {
+        guard let drawn = titleBarImage() else {
             capture.addTitleBar(["error": "the title bar did not draw"])
             return
         }
-        do {
-            try image.png.write(to: capture.directory.appendingPathComponent(name))
-            capture.addTitleBar(["wall_ms": wallMs(), "file": name, "width": image.width, "height": image.height])
-        } catch {
-            capture.addTitleBar(["error": error.localizedDescription])
+        let width = capture.output.pixels(drawn.points.width)
+        let height = capture.output.pixels(drawn.points.height)
+        guard let image = resampled(drawn.image, width: width, height: height) else {
+            capture.addTitleBar(["error": "the title bar could not be resampled to \(width)x\(height)"])
+            return
         }
+        guard encode(image, to: capture.directory.appendingPathComponent(name), format: .png) else {
+            capture.addTitleBar(["error": "cannot write \(name)"])
+            return
+        }
+        capture.addTitleBar(["wall_ms": wallMs(), "file": name, "width": width, "height": height])
     }
 }

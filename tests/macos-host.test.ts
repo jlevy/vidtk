@@ -25,7 +25,7 @@ const READY = JSON.stringify({
     macos: '26.0.0',
     occlusion_detection_disabled: true,
   },
-  scale: 1,
+  backing_scale: 1,
   pid: 1,
   content: { width: 100, height: 80 },
   title_bar_points: 32,
@@ -73,12 +73,26 @@ describe('connectHost', () => {
     await assert.rejects(connectHost(join(root, 'no-such-host'), { window: WINDOW }), /ENOENT/);
   });
 
-  it('reports the display scale the cameras film at, whatever was asked', QUICK, async () => {
+  it('keeps the scale the take asked for, whatever the display draws at', QUICK, async () => {
     const host = answering('scale', '() => ({ ok: true, value: null })');
     await withHost(host, (session) => {
-      assert.equal(session.window.scale, 1);
+      assert.equal(session.window.scale, 2);
+      assert.equal(session.ready.backing_scale, 1);
       assert.equal(session.version, 'WKWebView 1 on macOS 26.0.0');
       return Promise.resolve();
+    });
+  });
+
+  it('counts the web content process a state names among the take processes', QUICK, async () => {
+    const host = answering(
+      'state',
+      `() => ({ ok: true, value: { app_active: false, dropped: 0, first_responder: "WKWebView",
+        occlusion_visible: true, web_process_pid: 77 } })`,
+    );
+    await withHost(host, async (session) => {
+      assert.deepEqual(session.processes(), { pids: [1], paths: [host] });
+      await session.state();
+      assert.deepEqual(session.processes(), { pids: [1, 77], paths: [host] });
     });
   });
 

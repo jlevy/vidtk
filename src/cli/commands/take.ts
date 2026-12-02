@@ -11,7 +11,7 @@ import { EXIT_CHECK_FAILED } from '../../core/errors.js';
 import { stopOnSignals } from '../../gui/lifecycle.js';
 import { guiTake } from '../../gui/take.js';
 import { GUI_TAKE_SETTINGS } from '../../scenario/gui.js';
-import { filmingBackend, guiPlan } from '../lib/gui.js';
+import { engineOption, filmingBackend, guiPlan } from '../lib/gui.js';
 import { context, stem } from '../lib/context.js';
 import {
   addSettingsOptions,
@@ -59,7 +59,7 @@ export function registerTake(program: Command): void {
         const receipt = await guiTake(loaded.scenario, {
           out: takeDir,
           backend,
-          ...(opts.chrome === undefined ? {} : { executable: opts.chrome }),
+          ...engineOption(backend.name, loaded.scenario, opts.chrome),
           log: (line) => {
             out.note(`  ${line}`);
           },

@@ -200,6 +200,25 @@
           },
           "additionalProperties": false
         },
+        "macos": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "host": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
         "typing": {
           "default": {},
           "type": "object",
@@ -1264,6 +1283,25 @@
               "enum": [
                 "light",
                 "dark"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "macos": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "host": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
               ]
             }
           },

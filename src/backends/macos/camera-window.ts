@@ -8,12 +8,14 @@
  * its own windows without asking, so the same command films from a terminal, CI, or any
  * agent that can run it.
  *
- * It films the web content below the title bar, the same size and origin as the snapshot
- * camera's and Chrome's frames. With `frame`, the host also writes a still of the window's
- * own title bar (traffic lights and title, as AppKit draws them) when filming starts and
- * each time the title changes, and the stage draws the window's frame from them. The
- * window is not filmed whole: while ScreenCaptureKit films a window, macOS draws its
- * sharing indicator where the traffic lights are.
+ * It films the web content below the title bar at the window's backing scale and writes
+ * each frame resampled to the take's scale (`video.scale`), the same size and origin as the
+ * snapshot camera's and Chrome's frames, whatever display the window is on. With `frame`,
+ * the host also writes a still of the window's own title bar (traffic lights and title, as
+ * AppKit draws them, at the same scale) when filming starts and each time the title
+ * changes, and the stage draws the window's frame from them. The window is not filmed
+ * whole: while ScreenCaptureKit films a window, macOS draws its sharing indicator where the
+ * traffic lights are.
  *
  * ScreenCaptureKit delivers about the display's rate whether or not the window changed;
  * the host writes only frames whose pixels differ from the frame before, and counts the
@@ -23,7 +25,7 @@
  */
 
 import { mkdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { Camera, Capture } from '../camera.js';
 import type { CaptureStarted, HostSession } from './host.js';
 
@@ -52,9 +54,10 @@ export function windowCamera(options: FrameOptions & { frame: boolean }): Camera
     realTime: true,
     async start(session, framesDir) {
       host = session;
-      dir = framesDir;
-      mkdirSync(framesDir, { recursive: true });
-      started = await session.capture({ dir: framesDir, ...options });
+      // The host takes only an absolute directory; a take names its own relatively.
+      dir = resolve(framesDir);
+      mkdirSync(dir, { recursive: true });
+      started = await session.capture({ dir, scale: session.window.scale, ...options });
     },
     async stop(): Promise<Capture> {
       if (host === null) {
@@ -82,6 +85,10 @@ export function windowCamera(options: FrameOptions & { frame: boolean }): Camera
         width: filmed.frames[0]?.width ?? started?.width ?? 0,
         height: filmed.frames[0]?.height ?? started?.height ?? 0,
         stats: {
+          // The scale the window was drawn and filmed at, and the one its frames were written
+          // at.
+          backing_scale: started?.backing_scale ?? 0,
+          scale: started?.scale ?? 0,
           delivered: filmed.delivered,
           repeats_dropped: filmed.repeats,
           idle: filmed.idle,

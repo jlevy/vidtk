@@ -14,6 +14,10 @@ import CoreMedia
 final class WindowCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     let directory: URL
     let format: FrameFormat
+    /// The scale frames and title-bar stills are written at, and the frames' pixel size.
+    let output: OutputScale
+    let width: Int
+    let height: Int
     let writer = FrameWriter()
     /// The wall clock minus the host-time clock a sample's presentation time is on, seconds.
     let wallAhead: Double
@@ -32,9 +36,12 @@ final class WindowCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
     /// Whether the take wants the window's frame, so title-bar stills are written.
     let framed: Bool
 
-    init(directory: URL, format: FrameFormat, framed: Bool) {
+    init(directory: URL, format: FrameFormat, output: OutputScale, content: CGSize, framed: Bool) {
         self.directory = directory
         self.format = format
+        self.output = output
+        width = output.pixels(content.width)
+        height = output.pixels(content.height)
         self.framed = framed
         wallAhead = Date().timeIntervalSince1970 - CMClockGetTime(CMClockGetHostTimeClock()).seconds
     }
@@ -66,9 +73,11 @@ final class WindowCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
         }
         guard let index, let image = copied.image() else { return }
         let name = format.name(index)
-        writer.write(FrameImage(image: image), to: directory.appendingPathComponent(name), format: format)
+        writer.write(
+            FrameImage(image: image), to: directory.appendingPathComponent(name), format: format, width: width,
+            height: height)
         lock.withLock {
-            frames.append(["index": index, "wall_ms": presented, "file": name, "width": image.width, "height": image.height])
+            frames.append(["index": index, "wall_ms": presented, "file": name, "width": width, "height": height])
         }
     }
 
@@ -119,7 +128,8 @@ struct CopiedPixels {
 }
 
 extension Host {
-    /// Starts filming the window's content below the title bar at its backing scale, so a
+    /// Starts filming the window's content below the title bar at its backing scale, and
+    /// writes each frame it keeps resampled to the command's `scale` (`OutputScale`), so a
     /// frame has the same size and origin as the snapshot camera's and Chrome's. With
     /// `frame`, it also writes a still of the title bar (`titleBarImage`) now and each time
     /// the title changes, for the stage to draw the window's frame from.
@@ -137,6 +147,7 @@ extension Host {
         let fps = number(message, "fps", default: 60)
         guard fps > 0, fps <= 240 else { throw Failure(description: "capture's fps is above 0 and at most 240") }
         let format = try FrameFormat(message)
+        let output = try OutputScale(message, backing: window.backingScaleFactor)
         let directory = URL(fileURLWithPath: dir)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let content = try await SCShareableContent.currentProcess
@@ -148,17 +159,19 @@ extension Host {
         let frame = window.frame
         let contentSize = window.contentRect(forFrameRect: frame).size
         let titleBar = frame.height - contentSize.height
-        let scale = Double(filter.pointPixelScale)
+        let backing = Double(filter.pointPixelScale)
         configuration.sourceRect = CGRect(x: 0, y: titleBar, width: contentSize.width, height: contentSize.height)
-        configuration.width = Int(contentSize.width * scale)
-        configuration.height = Int(contentSize.height * scale)
+        configuration.width = Int((contentSize.width * backing).rounded())
+        configuration.height = Int((contentSize.height * backing).rounded())
         configuration.minimumFrameInterval = CMTime(seconds: 1 / fps, preferredTimescale: 600_000)
         configuration.pixelFormat = kCVPixelFormatType_32BGRA
         configuration.colorSpaceName = CGColorSpace.sRGB
         configuration.showsCursor = false
         configuration.ignoreShadowsSingleWindow = true
         configuration.queueDepth = 8
-        let capture = WindowCapture(directory: directory, format: format, framed: message["frame"] as? Bool ?? false)
+        let capture = WindowCapture(
+            directory: directory, format: format, output: output, content: contentSize,
+            framed: message["frame"] as? Bool ?? false)
         let stream = SCStream(filter: filter, configuration: configuration, delegate: capture)
         try stream.addStreamOutput(capture, type: .screen, sampleHandlerQueue: capture.queue)
         try await stream.startCapture()
@@ -166,7 +179,7 @@ extension Host {
         self.capture = capture
         recordTitleBar()
         return [
-            "width": configuration.width, "height": configuration.height, "scale": scale,
+            "width": capture.width, "height": capture.height, "scale": output.scale, "backing_scale": backing,
             "title_bar_points": titleBar,
         ]
     }
