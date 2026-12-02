@@ -5,7 +5,7 @@ title: "Phase 1: vidtk repository, terminal backend, npm distribution"
 kind: epic
 status: open
 priority: 2
-version: 13
+version: 14
 labels: []
 dependencies: []
 child_order_hints:
@@ -21,6 +21,7 @@ child_order_hints:
   - is-01m8ttwn2pffkx2t896k0jxwc7
   - is-01m8ttwndr8gv41jjbwqcejz3k
   - is-01m8tvznshpg2n7d4r7rap2t9q
+  - is-01m8vzq74dygzf9634hhz9mg1y
 created_at: 2026-12-02T07:00:30.428Z
-updated_at: 2026-12-02T07:54:54.640Z
+updated_at: 2026-12-02T18:19:30.937Z
 ---
