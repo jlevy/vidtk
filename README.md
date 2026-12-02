@@ -99,7 +99,7 @@ terminal: { cols: 100, rows: 30, font_size: 22 }
 typing: { seed: 1 }          # wpm and jitter have defaults too
 cwd: .                       # relative to this file; $VAR and ${VAR} expand
 path: [./bin]                # prepended to PATH, relative to this file
-env: { MODE: demo }
+env: { MODE: demo }          # set for every command; PATH comes from `path`
 pass_env: [MYTOOL_CONFIG]
 setup: [make build]          # hidden, before the recording starts
 steps:

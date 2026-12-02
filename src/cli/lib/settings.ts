@@ -47,7 +47,10 @@ export function addSettingsOptions(
         new Option('--fps <n>', 'capture frames per second (video.fps)').argParser(integer),
       )
       .addOption(
-        new Option('--scale <n>', 'device pixels per CSS pixel (video.scale)').argParser(positive),
+        new Option(
+          '--scale <n>',
+          'device pixels per CSS pixel, a whole number (video.scale)',
+        ).argParser(integer),
       )
       .addOption(
         new Option('--margin <px>', 'background around the window (video.margin)').argParser(

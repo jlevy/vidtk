@@ -6,6 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -47,8 +48,26 @@ describe.skipIf(!enabled)('take, render, verify (VIDTK_E2E=1)', () => {
           '    hold: 0.5',
         ].join('\n'),
       );
+      // A clean repository holding only the scenario: the cast the take writes into it
+      // must not make the take's receipt call the tree dirty.
+      const git = (...args: string[]) =>
+        spawnSync('git', [
+          '-C',
+          dir,
+          '-c',
+          'user.name=t',
+          '-c',
+          'user.email=t@example.com',
+          '-c',
+          'commit.gpgsign=false',
+          ...args,
+        ]);
+      git('init', '-q');
+      git('add', 'tiny.yaml');
+      git('commit', '-q', '-m', 'scenario');
       const cast = join(dir, 'tiny.cast');
       const receipt = take(scenario, cast, { quiet: true });
+      assert.equal(receipt.provenance.source?.dirty, false, 'the tree before the take was clean');
       assert.equal(receipt.steps.length, 1);
       assert.equal(receipt.steps[0]!.exit_code, 0);
       assert.ok(
@@ -112,6 +131,7 @@ describe.skipIf(!enabled)('take, render, verify (VIDTK_E2E=1)', () => {
           info,
           await deliver(info, out, name, settings.video),
           true,
+          null,
           sources.map((s) => (s.key === `video.${name}.max_bytes` ? { ...s, value: 100 } : s)),
         );
         assert.equal(receipt.stream.codec, { gif: 'gif', webp: 'webp', still: 'png' }[name]);

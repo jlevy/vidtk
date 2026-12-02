@@ -103,7 +103,14 @@ async function main(argv: string[]): Promise<void> {
       out.error(globals.verbose ? (err.stack ?? String(err)) : err.message);
       process.exitCode = EXIT_USAGE;
     }
+    // The command failed and has said why. If something it started still holds the event
+    // loop open, a child's pipe or a socket, exit anyway rather than hang; the timer is
+    // unreferenced, so it never delays an exit that would happen without it.
+    setTimeout(() => process.exit(), FAILED_EXIT_GRACE_MS).unref();
   }
 }
+
+/** How long a failed command's process may stay up to finish writing before it is ended. */
+const FAILED_EXIT_GRACE_MS = 2_000;
 
 await main(process.argv);

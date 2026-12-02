@@ -14,7 +14,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
-import { basename, dirname, isAbsolute, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { VERSION } from './package.js';
 
 /** The Git state of the repository holding a source, or null outside one. */
@@ -70,23 +70,36 @@ export function sourceName(file: string, state: SourceState | null): string {
     : inside.split(sep).join('/');
 }
 
-/** `target` relative to the directory of `receipt`, with `/` separators. */
+/**
+ * `target` relative to the directory of `receipt`, with `/` separators. A target that
+ * shares no directory with the receipt but the filesystem root is named by its file name
+ * alone: the path between them would climb to the root and name the machine, as
+ * `../../home/alice/casts/demo.cast` does.
+ */
 export function receiptRelative(receipt: string, target: string): string {
-  return relative(dirname(receipt), target).split(sep).join('/');
+  const from = resolve(dirname(receipt));
+  const path = relative(from, resolve(target));
+  const climbs = path.split(sep).filter((part) => part === '..').length;
+  const depth = from.split(sep).filter((part) => part !== '').length;
+  if (isAbsolute(path) || (climbs > 0 && climbs >= depth)) {
+    return basename(target);
+  }
+  return path.split(sep).join('/');
 }
 
 /**
- * Provenance for a receipt at `receipt`: the repository state of `sourceDir`, and the
+ * Provenance for a receipt at `receipt`: the repository state `source` holds, and the
  * digest of each source (named by `sourceName`) and each output (named receipt-relative).
+ * The caller samples `source` with `sourceState` before its command writes anything, so a
+ * receipt says whether the tree was dirty before the take, not that the take dirtied it.
  */
 export function provenance(
   receipt: string,
-  sourceDir: string | null,
+  source: SourceState | null,
   files: { sources: string[]; outputs: string[] },
 ): Provenance {
-  const state = sourceDir === null ? null : sourceState(sourceDir);
   const digests: [string, string][] = [
-    ...files.sources.map((file): [string, string] => [sourceName(file, state), sha256File(file)]),
+    ...files.sources.map((file): [string, string] => [sourceName(file, source), sha256File(file)]),
     ...files.outputs.map((file): [string, string] => [
       receiptRelative(receipt, file),
       sha256File(file),
@@ -94,7 +107,7 @@ export function provenance(
   ];
   return {
     vidtk: VERSION,
-    source: state === null ? null : { commit: state.commit, dirty: state.dirty },
+    source: source === null ? null : { commit: source.commit, dirty: source.dirty },
     sha256: Object.fromEntries(digests),
   };
 }

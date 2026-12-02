@@ -302,7 +302,7 @@ const Still = z
 const Video = z
   .strictObject({
     fps: z.number().int().min(1).max(120).default(D.video.fps),
-    scale: z.number().positive().max(4).default(D.video.scale),
+    scale: z.number().int().min(1).max(4).default(D.video.scale),
     margin: z.number().int().min(0).max(400).default(D.video.margin),
     hold_end: z.number().nonnegative().default(D.video.hold_end),
     web: Web,
