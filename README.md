@@ -1,16 +1,19 @@
 # vidtk
 
-vidtk (video toolkit) makes demo videos of software from scripts.
+vidtk (video toolkit) makes demo and documentation videos of software, in the formats
+each place they are shown needs: a README, a docs site, a package page, a landing page,
+a social post, a chat message, release notes, or a slide.
 A scenario file says what to type and run; vidtk runs it for real, films it frame by
-frame, and renders a lossless master, a web MP4, and a README GIF.
-`verify` then proves the video changes exactly where the recording does, and `make`
-delivers nothing that fails.
-`publish` puts the README’s files on a GitHub release, so the repository never stores
-them.
+frame into a lossless master, and `verify` proves the video changes exactly where the
+recording does before `make` delivers anything.
+A channel profile, such as `--channel github-readme` or `--channel x`, picks the
+deliveries and settings one place needs, and `vidtk guide <channel>` says how to host
+and embed them there.
+vidtk never calls a host: it prepares the files and prints the commands you run.
 
-This release films terminal programs: command-line tools and TUIs.
-Web GUIs and native macOS app windows are next; the plan is in Metabrowser’s
-[shared demo toolkit plan](https://github.com/jlevy/metabrowser/pull/1014).
+This version films terminal programs: command-line tools and TUIs.
+The web GUI (Chrome) and native macOS window backends are in open pull requests on this
+repository.
 
 ## Why It Exists
 
@@ -41,23 +44,29 @@ vidtk composes asciinema, xterm.js, headless Chrome, and ffmpeg into one pipelin
 - **One look everywhere.** The browser replay and every video come from the same stage
   page in the same pinned font, so what you embed and what you publish are the same
   pixels.
+- **Every channel’s formats.** Channel profiles for READMEs, docs sites, npm and PyPI,
+  landing pages, social video, chat, release notes, and slides choose the deliveries
+  (MP4, AV1 WebM, animated WebP, GIF, still) and the values that meet each platform’s
+  documented limits; `vidtk channels` lists them, and every value stays overridable.
+- **Self-documenting.** `--help`, `vidtk channels`, and `vidtk guide <channel>` say what
+  to make, how to host and embed it, and which platform facts were verified and when.
 - **Built for agents.** `make` runs the whole pipeline, every command takes `--json`,
-  and `vidtk skill install` installs an agent skill.
+  and `vidtk skill install` installs an agent skill that wraps the CLI’s own help.
 
 ## Run It
 
 vidtk needs Node 22.12 or newer and these system tools; `vidtk doctor` checks them:
 
 - asciinema 3.x
-- ffmpeg built with libx264, and with libwebp for WebP (on macOS, Homebrew’s
-  `ffmpeg-full`: its plain `ffmpeg` has no WebP encoder)
+- ffmpeg built with libx264; with libwebp for WebP (on macOS, Homebrew’s `ffmpeg-full`:
+  its plain `ffmpeg` has no WebP encoder) and SVT-AV1 for AV1 WebM (both have it)
 - Google Chrome or Chromium (found in the usual places, or named by `CHROME_PATH`)
 
 Run a pinned version with no install:
 
 ```sh
 npx vidtk@0.1.0 doctor
-npx vidtk@0.1.0 make demo.yaml --out out/ --gif --webp
+npx vidtk@0.1.0 make demo.yaml --out out/ --channel github-readme
 ```
 
 Always pin the version: an unpinned `npx vidtk` runs whatever is newest.
@@ -73,11 +82,12 @@ It never writes into its own package, so it runs the same from a read-only `npx`
 
 | Command | Does |
 | --- | --- |
-| `make <scenario> [--out dir] [--gif] [--webp] [--still]` | Take, render a lossless master, verify, and deliver the web MP4 (and GIF, WebP, still PNG) |
+| `make <scenario> [--out dir] [--channel name] [--gif] [--webp] [--webm] [--still]` | Take, render a lossless master, verify, and deliver the channel’s files (the web MP4 by default), plus any the flags add |
 | `take <scenario> [-o cast]` | Run the scenario for real; write the cast and `*.receipt.json` |
-| `render <cast> [-o video] [--profile web\|gif\|webp\|still\|master] [--master path]` | Capture the cast and deliver one profile, with a `<video>.json` receipt |
+| `render <cast> [-o video] [--profile web\|gif\|webp\|webm\|still\|master] [--master path]` | Capture the cast and deliver one profile, with a `<video>.json` receipt |
 | `verify <cast> <master>` | Check the lossless master frame by frame against the cast |
-| `deliver <master> -o video [--profile web\|gif\|webp\|still]` | Derive another delivery from a kept master |
+| `deliver <master> -o video [--profile web\|gif\|webp\|webm\|still]` | Derive another delivery from a kept master |
+| `channels [channel]` | List the channel profiles, or show one profile’s values, each with its reason |
 | `serve <cast>` | Serve the replay page on localhost |
 | `prepare <scenario> [--base-url url \| --repo o/r --tag t]` | Copy the deliveries to a content-addressed set with its manifest, and print the commands that publish it |
 | `check [base-url] [--manifest file] [--url member=url] [--remote]` | Check that the README embeds the declared set and Git tracks no demo media; with a base URL, `--url`, or `--remote`, read the set back from its host, all or none |
@@ -85,13 +95,13 @@ It never writes into its own package, so it runs the same from a read-only `npx`
 | `referenced <file...> [--unreferenced dir\|listing]` | List the sets the files name; with `--unreferenced`, the files of known sets they do not, to prune |
 | `settings [file]` | List every setting with its value and where it came from |
 | `doctor` | Report the programs and fonts the pipeline needs, and whether the optional `gh` is signed in |
-| `guide [topic]` | List the guides, or print one, such as `github` |
+| `guide [topic]` | List the guides, or print one: a channel’s, `github`, or `encoding` |
 | `fonts` | Fetch the pinned Planetaire Mono fonts into the cache, verified by SHA-256 |
 | `skill` / `skill install [--user] [--dry-run]` | Print the agent skill, or install it |
 
 Every command takes `--json`, `--quiet`, `--verbose`, and `--color <when>`.
-The pipeline commands take `--set <path>=<value>` for any setting and `--dry-run` to
-print the resolved settings without running anything.
+The pipeline commands take `--channel <name>`, `--set <path>=<value>` for any setting,
+and `--dry-run` to print the resolved settings without running anything.
 Results go to standard output and progress to standard error.
 The exit status is 0 for success, 1 for a failed check, and 2 for a usage or
 environment error.
@@ -133,6 +143,26 @@ reads as output.
 Typing comes in bursts, fast within a word with irregular pauses between words; [`src/core/typing.ts`](src/core/typing.ts) documents the model.
 `examples/terminal/hello.yaml` is a small complete example.
 
+## Channels
+
+A channel profile is a named preset over the settings for one place a video is shown:
+the deliveries it needs, and the values that meet that platform’s limits on format,
+frame rate, size, length, and shape.
+
+```sh
+vidtk channels                                   # the profiles and their deliveries
+vidtk make demo.yaml --channel landing-page      # AV1 WebM, the MP4, and a poster
+vidtk guide landing-page                         # the embed, the sources, what is verified
+```
+
+A scenario can name its channel with `channel: <name>`.
+A flag beats the scenario file, which beats the channel, which beats the default, and
+`vidtk settings demo.yaml` shows each value’s source, `channel:<name>` included.
+Over a channel’s length or outside its shape, `make` still delivers and warns with
+what to change, as it does over a size budget.
+Each channel’s guide records the platform limits behind its values, with their sources
+and the date each was checked, and marks what could not be confirmed.
+
 ## Encoding Profiles
 
 | Profile | For |
@@ -141,6 +171,7 @@ Typing comes in bursts, fast within a word with irregular pauses between words; 
 | `web` (default) | Sharing anywhere: H.264 that every player and hardware decoder accepts, tagged BT.709 |
 | `gif` | READMEs: a palette GIF at a rate GIF delays can express |
 | `webp` | READMEs and pages: animated WebP, a fraction of a GIF’s size |
+| `webm` | Pages: AV1 in WebM, offered before the MP4 to browsers that decode AV1 |
 | `still` | Reduced motion and fallbacks: one frame as PNG, the last by default |
 
 Every value behind them, from frame rate and scale to CRF, palette, and quality, is a
@@ -156,7 +187,7 @@ changes the README only once that host serves every file.
 The loop, with any host:
 
 1. **Make** the deliveries a README needs:
-   `vidtk make demo.yaml --gif --webp --still`.
+   `vidtk make demo.yaml --channel github-readme`.
 2. **Prepare** a delivery set: `vidtk prepare demo.yaml --base-url <url>`.
    It copies the animated WebP, the fallback GIF or still, the still for reduced motion,
    and the MP4 to `out/sets/demo-<set id>.*`, with a manifest of their sizes and

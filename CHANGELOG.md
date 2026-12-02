@@ -36,6 +36,21 @@ First release of vidtk, extracted from fdu’s `cli-animate`.
 - `vidtk guide` prints the guides shipped with the package: `github` covers publishing
   to a GitHub README with `gh`, and `encoding` every setting.
 - `vidtk doctor` reports whether the optional `gh` is installed and signed in.
+- Channel profiles: `--channel <name>`, or `channel:` in a scenario, applies the
+  deliveries and values one place needs, for a GitHub README, a docs site, npm, PyPI, a
+  landing page, X, LinkedIn, YouTube, Bluesky, Slack, Discord, release notes, or
+  slides. A flag beats the file, which beats the channel, which beats the default;
+  `vidtk settings` shows `channel:<name>` as a value’s source.
+  `vidtk channels` lists them, and `vidtk guide <channel>` says how to host and embed
+  each, with its platform limits, their sources, and what is not yet verified.
+- AV1 in WebM delivery (`--webm`, `--profile webm`), for a page you host; `vidtk doctor`
+  reports whether ffmpeg has SVT-AV1. Receipts record each video stream’s RFC 6381
+  `codecs` string for a `<source type>`.
+- Length and shape limits (`limits.max_seconds`, `limits.aspect`): like a size budget,
+  a video outside them is still made, with a warning that names what to change.
+- `vidtk doctor` takes the Node.js version it requires from `package.json`.
+- The agent skill points at the CLI’s own documentation (`--help`, `vidtk channels`,
+  `vidtk guide`) instead of restating it.
 
 <!-- This document follows common-doc-guidelines.md.
 See github.com/jlevy/practical-prose and review guidelines before editing.
