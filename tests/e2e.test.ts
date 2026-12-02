@@ -60,12 +60,17 @@ describe.skipIf(!enabled)('take, render, verify (VIDTK_E2E=1)', () => {
       assert.ok(events.some((e) => e.code === 'm' && e.data === 'hello'));
       const world = events.findIndex((e) => e.code === 'o' && e.data.includes('world'));
       assert.ok(world >= 0);
-      // The next prompt follows the command's exit at once; the hold comes after it.
+      // The next prompt follows the command's exit at once; the hold comes after it. A
+      // loaded machine's asciinema can read the last line and the prompt as one event, so
+      // the prompt may follow `world` in that same event.
       const prompt = events.findIndex(
-        (e, i) => i > world && e.code === 'o' && e.data.includes('❯'),
+        (e, i) =>
+          i >= world &&
+          e.code === 'o' &&
+          (i === world ? e.data.slice(e.data.indexOf('world')) : e.data).includes('❯'),
       );
       const end = events.findIndex((e) => e.code === 'm' && e.data === 'end');
-      assert.ok(prompt > world && prompt < end, 'a prompt is printed before the end marker');
+      assert.ok(prompt >= world && prompt < end, 'a prompt is printed before the end marker');
       assert.ok(
         events[prompt]!.time - events[world]!.time < 0.1,
         'the prompt appears when the command exits',
