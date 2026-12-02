@@ -30,6 +30,7 @@
   "files": [
     "dist/src",
     "stage/terminal.html",
+    "schemas",
     "skills"
   ],
   "engines": {

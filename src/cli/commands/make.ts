@@ -5,11 +5,12 @@ import type { Command } from 'commander';
 import { EXIT_CHECK_FAILED } from '../../core/errors.js';
 import { type DeliveryName, PROFILES } from '../../core/profiles.js';
 import { take } from '../../backends/terminal/take.js';
-import { loadScenario } from '../../scenario/terminal.js';
+import { loadAnyScenario } from '../../scenario/load.js';
 import { capture, deliver, writeRenderReceipt } from '../../render/capture.js';
 import { verify } from '../../verify/verify.js';
 import { findProgram, requireEncoderFor } from '../../core/tools.js';
 import { context, ensureFonts, stem } from '../lib/context.js';
+import { guiPlan, guiTakeUnavailable } from '../lib/gui.js';
 import {
   addSettingsOptions,
   flagOverrides,
@@ -29,7 +30,7 @@ export function registerMake(program: Command): void {
   const command = program
     .command('make')
     .description('take, render, verify, and deliver in one step')
-    .argument('<scenario>', 'scenario YAML file')
+    .argument('<scenario>', 'scenario file: YAML, or Markdown with YAML front matter')
     .option('--out <dir>', 'output directory', 'out')
     .option('--gif', 'also deliver a README GIF')
     .option('--webp', 'also deliver an animated WebP')
@@ -43,7 +44,7 @@ export function registerMake(program: Command): void {
       const { options, out } = context(cmd);
       const overrides = flagOverrides(opts);
       // Refuse a bad scenario or setting before any work.
-      const scenario = loadScenario(scenarioFile, process.env, overrides);
+      const loaded = loadAnyScenario(scenarioFile, process.env, overrides);
       const profiles: DeliveryName[] = [
         'web',
         ...(opts.gif ? (['gif'] as const) : []),
@@ -51,6 +52,15 @@ export function registerMake(program: Command): void {
         ...(opts.still ? (['still'] as const) : []),
       ];
       const name = stem(scenarioFile);
+      const deliveries = profiles.map((p) => join(opts.out, `${name}${PROFILES[p].extension}`));
+      if (loaded.backend !== 'terminal') {
+        if (opts.dryRun) {
+          guiPlan(out, loaded.backend, loaded.scenario, null, { deliveries });
+          return;
+        }
+        guiTakeUnavailable(loaded.backend);
+      }
+      const { scenario } = loaded;
       if (!opts.dryRun) {
         // Refuse a delivery this ffmpeg cannot make before the take, not after it.
         const ffmpeg = findProgram('ffmpeg');
@@ -59,9 +69,7 @@ export function registerMake(program: Command): void {
         }
       }
       if (opts.dryRun) {
-        printSettings(out, scenario.sources, {
-          deliveries: profiles.map((p) => join(opts.out, `${name}${PROFILES[p].extension}`)),
-        });
+        printSettings(out, scenario.sources, { deliveries });
         return;
       }
       const cast = join(opts.out, `${name}.cast`);
@@ -90,7 +98,7 @@ export function registerMake(program: Command): void {
         process.exitCode = EXIT_CHECK_FAILED;
         return;
       }
-      const deliveries = [];
+      const delivered = [];
       for (const profileName of profiles) {
         const video = join(opts.out, `${name}${PROFILES[profileName].extension}`);
         out.note(`delivering ${video}`);
@@ -106,11 +114,11 @@ export function registerMake(program: Command): void {
         if (receipt.size.advice) {
           out.warn(`${video}: ${receipt.size.advice}`);
         }
-        deliveries.push({ video, size: receipt.size });
+        delivered.push({ video, size: receipt.size });
       }
       out.result(
-        { take: recorded, capture: captured, verify: verified, deliveries },
-        `${out.colors.success('made')} ${deliveries.map((d) => out.colors.path(d.video)).join(', ')}\n` +
+        { take: recorded, capture: captured, verify: verified, deliveries: delivered },
+        `${out.colors.success('made')} ${delivered.map((d) => out.colors.path(d.video)).join(', ')}\n` +
           recorded.steps
             .map((s) => `  ${s.label.padEnd(24)} ${s.wall_seconds.toFixed(3)} s`)
             .join('\n'),

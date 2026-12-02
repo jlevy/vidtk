@@ -24,6 +24,16 @@ First release of vidtk, extracted from fdu’s `cli-animate`.
   reduced motion and fallbacks; the encoding guide covers delivering to a README.
 - Size budgets: `--max-bytes` warns when a delivery is over and names what to lower.
 - Terminal font family, line height, and colour theme are settable.
+- GUI scenarios: `video.backend: chrome` or `macos` takes gui-demo’s verbs (hover,
+  click, type, key, scroll, wait, hold, caption, chapter, zoom) over a target map of
+  named selectors and readiness waits. The window, pointer, captions, zoom, camera,
+  waits, hygiene rules, and check thresholds are settings like every other.
+  `take --dry-run` and `make --dry-run` check a GUI scenario from its file alone.
+- A scenario can be a Markdown file whose YAML front matter is the scenario.
+- `vidtk schema` prints the scenario JSON Schema, also shipped as
+  `schemas/scenario.schema.json` for editors.
+- The master and web MP4 now carry their colour primaries and transfer in the stream;
+  with ffmpeg 7.1 they were left unknown.
 
 <!-- This document follows common-doc-guidelines.md.
 See github.com/jlevy/practical-prose and review guidelines before editing.

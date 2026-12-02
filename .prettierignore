@@ -9,3 +9,4 @@ package-lock.json
 tests/fixtures/
 *.md
 stage/
+schemas/

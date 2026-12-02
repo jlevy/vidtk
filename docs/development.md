@@ -37,6 +37,17 @@ tools and a packed package:
 [encoding guide](encoding-guide.md) compares from a kept master and prints their sizes;
 rerun it when a profile changes, and update the guide’s measurements.
 
+The GUI core is ported from Metabrowser’s gui-demo, and
+`tests/gui-demo-pins.test.ts` holds it to gui-demo’s own outputs
+(`tests/fixtures/gui-demo/pins.json`). A change that should alter what the GUI stage
+draws must say so and regenerate the pins from a gui-demo export with
+`node dist/scripts/pin-gui-demo.js <gui-demo dir>`; one that should not must leave them
+passing.
+
+Regenerate the JSON Schemas after a scenario or settings change with
+`node dist/src/cli/main.js schema > schemas/scenario.schema.json` (and `--targets` for
+`schemas/targets.schema.json`); `tests/schema.test.ts` fails until they are current.
+
 Update a golden after an intended change with
 `node_modules/.bin/tryscript run --update 'tests/golden/*.tryscript.md'`, then review
 the diff.
@@ -44,14 +55,18 @@ the diff.
 ## Layout
 
 ```text
-src/core/               typing model, profiles, receipts' provenance, env allowlist, cache, skill install
-src/scenario/           the scenario schema (zod) for each backend
+src/core/               typing model, profiles, receipts' provenance, env allowlist, cache, skill install;
+                        the GUI core: pointer model, keys, track, page helper, composition, overlays, checks
+src/scenario/           the scenario envelope (YAML or Markdown front matter), each backend's schema
+                        (zod), and the JSON Schema generated from them
+src/backends/           the GUI seams every GUI backend implements (transport.ts, camera.ts)
 src/backends/terminal/  asciinema take, the in-PTY driver, asciicast handling
 src/render/             DevTools session, stage server, fonts, capture and delivery
 src/verify/             the frame check
 src/cli/                commands (one module each) and output helpers
 stage/terminal.html     the replay page, in play and capture modes
 skills/vidtk/           the agent skill
+schemas/                the scenario and target map JSON Schemas (`vidtk schema`), checked current by a test
 scripts/                the CI gates and helpers
 tests/                  unit tests, golden sessions, fixtures
 ```

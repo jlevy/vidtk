@@ -18,6 +18,7 @@ import { registerMake } from './commands/make.js';
 import { registerTake } from './commands/take.js';
 import { registerRender } from './commands/render.js';
 import { registerServe } from './commands/serve.js';
+import { registerSchema } from './commands/schema.js';
 import { registerSettings } from './commands/settings.js';
 import { registerSkill } from './commands/skill.js';
 import { registerVerify } from './commands/verify.js';
@@ -58,6 +59,7 @@ export function program(): Command {
   registerServe(cli);
   cli.commandsGroup('Setup:');
   registerSettings(cli);
+  registerSchema(cli);
   registerDoctor(cli);
   registerFonts(cli);
   registerSkill(cli);

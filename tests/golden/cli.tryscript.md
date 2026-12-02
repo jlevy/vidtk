@@ -48,6 +48,8 @@ Viewing:
 Setup:
   settings [options] [file]         list every setting with its value and source
                                     (flag, file, or default)
+  schema [options]                  print the scenario JSON Schema
+                                    (schemas/scenario.schema.json)
   doctor                            report the external programs and assets the
                                     pipeline needs
   fonts                             fetch the pinned terminal font and verify it
