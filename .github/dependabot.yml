@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # Action SHAs and their version comments move together in one grouped weekly PR,
+  # reviewed like any other dependency change.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']

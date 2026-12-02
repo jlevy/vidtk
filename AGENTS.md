@@ -4,7 +4,22 @@ vidtk (video toolkit) makes demo videos of software from scripts.
 It is one TypeScript npm package, `vidtk`, run with no install through
 `npx vidtk@<version>`.
 Read the [README](README.md) first, then the [development guide](docs/development.md)
-once it exists.
+and the [supply-chain policy](SUPPLY-CHAIN-SECURITY.md).
+
+## Build and Test
+
+```sh
+npm ci
+npm run format
+npm run ci:quality
+npm test
+npm run test:golden
+```
+
+Before handoff, run all of them and `npm run e2e` (it needs asciinema, ffmpeg, and
+Chrome), review the diff, and record user-visible changes in `CHANGELOG.md`.
+Never publish to npm by hand after the first release: [publishing](docs/publishing.md)
+describes the tag workflow.
 
 ## Ground Rules
 

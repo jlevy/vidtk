@@ -131,19 +131,21 @@ export async function compare(a: string, b: string): Promise<Summary> {
   return summary;
 }
 
-const [a, b] = process.argv.slice(2);
-if (a === undefined || b === undefined) {
-  process.stderr.write('usage: compare-frames <a.mp4> <b.mp4>\n');
-  process.exitCode = 2;
-} else {
-  try {
-    const summary = await compare(a, b);
-    process.stdout.write(
-      `${JSON.stringify({ ...summary, beyond_tolerance: summary.beyond_tolerance.slice(0, 20) }, null, 2)}\n`,
-    );
-    process.exitCode = summary.ok ? 0 : 1;
-  } catch (error) {
-    process.stderr.write(`compare-frames: ${(error as Error).message}\n`);
+if (process.argv[1]?.endsWith('compare-frames.js')) {
+  const [a, b] = process.argv.slice(2);
+  if (a === undefined || b === undefined) {
+    process.stderr.write('usage: compare-frames <a.mp4> <b.mp4>\n');
     process.exitCode = 2;
+  } else {
+    try {
+      const summary = await compare(a, b);
+      process.stdout.write(
+        `${JSON.stringify({ ...summary, beyond_tolerance: summary.beyond_tolerance.slice(0, 20) }, null, 2)}\n`,
+      );
+      process.exitCode = summary.ok ? 0 : 1;
+    } catch (error) {
+      process.stderr.write(`compare-frames: ${(error as Error).message}\n`);
+      process.exitCode = 2;
+    }
   }
 }

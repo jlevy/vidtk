@@ -1,21 +1,166 @@
 # vidtk
 
-vidtk (video toolkit) makes demo videos of software from scripts: command-line and
-terminal programs first, then web GUIs and native macOS app windows.
-A scenario file says what to type and run.
-vidtk performs it for real, films it frame-exactly, renders a lossless master, a web
-MP4, and a README image, and `verify` proves the video shows what happened.
+vidtk (video toolkit) makes demo videos of software from scripts.
+A scenario file says what to type and run; vidtk runs it for real, films it frame by
+frame, and renders a lossless master, a web MP4, and a README GIF.
+`verify` then proves the video changes exactly where the recording does, and `make`
+delivers nothing that fails.
 
-It starts from [fdu](https://github.com/jlevy/fdu)’s `packages/cli-animate`, whose
+This release films terminal programs: command-line tools and TUIs.
+Web GUIs and native macOS app windows are next; the plan is in Metabrowser’s
+[shared demo toolkit plan](https://github.com/jlevy/metabrowser/pull/1014).
+
+## Why It Exists
+
+A demo of a command-line tool has to look clean and tell the truth about what the tool
+does and how fast it does it.
+Existing tools each do part of that:
+
+- **Recorders capture the truth but not a script.** asciinema records a real session
+  exactly, but someone has to type it live, and the recording keeps every hesitation.
+- **Scripted recorders distort time.** VHS films a browser terminal on the wall clock
+  while the command runs; measured on fdu, it made 25 fps when 60 was asked for, and
+  slowed the filmed program from 200 ms to 278 ms.
+- **Renderers disagree.** asciinema-player and agg draw block characters as full-cell
+  fills, so `█▓░` bar charts merge, and a replay and a GIF of one cast can differ.
+- **Encoding defaults are wrong for terminal video.** Plain ffmpeg conversion uses
+  BT.601 colour for high-definition video that players read as BT.709.
+
+vidtk composes asciinema, xterm.js, headless Chrome, and ffmpeg into one pipeline:
+
+- **Scripted, but real.** Commands run for real in a recorded PTY; only the typing is
+  simulated, by a seeded keystroke model fitted to fast-typist data.
+  The next prompt appears the instant a command exits, so its duration is visible.
+- **Rendered on the recording’s clock.** Video is made by seeking a page frame by frame
+  on the cast’s timeline, never by filming it, so no frame is dropped and the recorded
+  program is never slowed.
+- **Proved, not assumed.** `verify` checks that every picture change in the lossless
+  master lands on the frame of the event that caused it.
+- **One look everywhere.** The browser replay and every video come from the same stage
+  page in the same pinned font, so what you embed and what you publish are the same
+  pixels.
+- **Built for agents.** `make` runs the whole pipeline, every command takes `--json`,
+  and `vidtk skill install` installs an agent skill.
+
+## Run It
+
+vidtk needs Node 22.12 or newer and these system tools; `vidtk doctor` checks them:
+
+- asciinema 3.x
+- ffmpeg built with libx264
+- Google Chrome or Chromium (found in the usual places, or named by `CHROME_PATH`)
+
+Run a pinned version with no install:
+
+```sh
+npx vidtk@0.1.0 doctor
+npx vidtk@0.1.0 make demo.yaml --out out/ --gif
+```
+
+Always pin the version: an unpinned `npx vidtk` runs whatever is newest.
+A project can instead pin vidtk as a dev dependency and run `npx vidtk`, and
+`npm install -g vidtk` installs it globally.
+
+vidtk writes only the outputs you name and its user cache (`$VIDTK_CACHE_DIR`, else
+`$XDG_CACHE_HOME/vidtk`, else `~/Library/Caches/vidtk` on macOS and `~/.cache/vidtk`
+elsewhere), where it keeps the stage fonts it fetches on first use.
+It never writes into its own package, so it runs the same from a read-only `npx` cache.
+
+## Commands
+
+| Command | Does |
+| --- | --- |
+| `make <scenario> [--out dir] [--gif]` | Take, render a lossless master, verify, and deliver the web MP4 (and GIF) |
+| `take <scenario> [-o cast]` | Run the scenario for real; write the cast and `*.receipt.json` |
+| `render <cast> [-o video] [--profile web\|gif\|master] [--master path]` | Capture the cast and deliver one profile, with a `<video>.json` receipt |
+| `verify <cast> <master>` | Check the lossless master frame by frame against the cast |
+| `deliver <master> -o video [--profile web\|gif]` | Derive another delivery from a kept master |
+| `serve <cast>` | Serve the replay page on localhost |
+| `doctor` | Report the programs and fonts the pipeline needs |
+| `fonts` | Fetch the pinned Planetaire Mono fonts into the cache, verified by SHA-256 |
+| `skill` / `skill install [--user] [--dry-run]` | Print the agent skill, or install it |
+
+Every command takes `--json`, `--quiet`, `--verbose`, and `--color <when>`.
+Results go to standard output and progress to standard error.
+The exit status is 0 for success, 1 for a failed check, and 2 for a usage or
+environment error.
+
+## Scenarios
+
+A scenario is YAML; unknown keys and bad values are errors that name the field.
+
+```yaml
+title: "mytool: a first look"
+terminal: { cols: 100, rows: 30, font_size: 22 }
+typing: { seed: 1 }          # wpm defaults to 220
+cwd: .                       # relative to this file; $VAR and ${VAR} expand
+path: [./bin]                # prepended to PATH, relative to this file
+env: { MODE: demo }
+pass_env: [MYTOOL_CONFIG]
+setup: [make build]          # hidden, before the recording starts
+steps:
+  - comment: "# Every command really runs."
+  - label: help
+    run: mytool --help
+    hold: 1.5                # seconds after the next prompt appears
+  - run: mytool watch .
+    stop_after: 3            # then SIGINT
+    before: [touch seed.txt] # hidden, just before this step
+    during: [{ at: 1, run: touch new.txt }]
+    clear: true
+```
+
+Commands run with only an allowlist of vidtk’s environment: HOME, USER, LOGNAME,
+SHELL, PATH, the locale (LANG, LANGUAGE, LC_*), TZ, TMPDIR, TERM, and COLORTERM, plus
+`COLUMNS` and `LINES` from `terminal`, the scenario’s `env`, and the variables named in
+`pass_env`. A token exported where vidtk runs never reaches a recorded command.
+[`src/core/env.ts`](src/core/env.ts) holds the list.
+
+Typed commands are bold, and `comment` steps are italic magenta, so narration never
+reads as output.
+Typing comes in bursts, fast within a word with irregular pauses between words, at 220
+WPM by default; [`src/core/typing.ts`](src/core/typing.ts) documents the model.
+`examples/terminal/hello.yaml` is a small complete example.
+
+## Encoding Profiles
+
+Capture is at 2× by default, for sharp glyph edges after chroma subsampling.
+
+| Profile | For | Settings |
+| --- | --- | --- |
+| `master` | `verify`, archive, deriving the others | Lossless RGB H.264 (libx264rgb CRF 0), sRGB tagged |
+| `web` (default) | Sharing anywhere | H.264 High 4:2:0, CRF 16, the lowest legal level, no B-frames, explicit BT.709 |
+| `gif` | READMEs | 25 fps, 256 colours without dithering, 1× width |
+
+## Receipts
+
+Each take and each delivered video has a JSON receipt beside it: what ran, each
+command’s exit status and wall time, the encoder settings, and the stream’s tags.
+A receipt also records its provenance: vidtk’s version, the Git commit of the
+scenario’s repository and whether its tree was dirty, and the SHA-256 of every source
+and output.
+It holds no absolute path: outputs are named relative to the receipt, and the scenario
+relative to its repository’s root.
+
+## Agent Skill
+
+`vidtk skill install` writes the skill to `.agents/skills/vidtk/` and
+`.claude/skills/vidtk/` in the current project, or under your home directory with
+`--user`. It replaces only a bundle vidtk installed, and changes nothing when run again.
+The skill itself is [`skills/vidtk/SKILL.md`](skills/vidtk/SKILL.md).
+
+## Development
+
+See the [development guide](docs/development.md), the
+[supply-chain policy](SUPPLY-CHAIN-SECURITY.md), and
+[publishing](docs/publishing.md).
+The design of the terminal pipeline is in
+[its plan](docs/project/specs/active/plan-2026-10-04-cli-animate.md), and the survey
+of about 45 tools behind it in
+[the research brief](docs/project/research/research-2026-10-04-terminal-demo-recordings.md).
+
+vidtk began as [fdu](https://github.com/jlevy/fdu)’s `packages/cli-animate`, whose
 history this repository keeps.
-It is being built into a standalone npm package, published as `vidtk` and run with no
-install through `npx vidtk@<version>`.
-
-## Status
-
-Early development.
-The terminal backend is the first to ship; the plan’s Phase 1 covers the package layout,
-npm distribution, and the agent skill.
 
 ## License
 

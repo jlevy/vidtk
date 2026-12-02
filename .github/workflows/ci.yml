@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels the run for its previous commit; every run on
+# main is a group of its own, so none is ever cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NPM_CONFIG_IGNORE_SCRIPTS: 'true'
+  NPM_CONFIG_FUND: 'false'
+
+# Timeouts are provisional, about three times each job's duration in this workflow's
+# first runs; replace them with three times the 95th percentile once there are enough.
+jobs:
+  quality:
+    name: Format, lint, types, supply chain
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run ci:quality
+      - name: Every locked package is past the 14-day cool-off
+        run: npm run check:package-age
+      - name: Registry signatures of every installed package
+        run: npm audit signatures
+      - name: Advisories against what users install
+        run: npm audit --omit=dev --audit-level=moderate
+      # Development-only advisories are reported, not gated, while a fix is inside the
+      # cool-off; SUPPLY-CHAIN-SECURITY.md says how an exception is approved.
+      - name: Advisories against development tools (report only)
+        run: npm audit --audit-level=moderate || echo "::warning::npm audit reports development-tool advisories; see the log"
+
+  test:
+    name: Unit and golden tests (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, node: 22.12.0 }
+          - { os: ubuntu-latest, node: 24 }
+          - { os: macos-latest, node: 24 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm run test:coverage
+      - run: npm run test:golden
+
+  e2e:
+    name: End to end and zero install (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - name: Install asciinema and ffmpeg
+        run: |
+          scripts/ci/install-asciinema.sh "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; else brew install ffmpeg; fi
+      - run: npm ci
+      - name: End-to-end test (take, render, verify)
+        run: npm run e2e
+      - name: Zero install from the packed tarball
+        run: |
+          npm run build
+          npm pack
+          scripts/ci/zero-install.sh vidtk-*.tgz
+
+  same-frames:
+    name: Same frames as before the transport change (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - name: Install ffmpeg
+        run: if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; else brew install ffmpeg; fi
+      - run: npm ci
+      - run: npm run build
+      - run: scripts/ci/same-frames.sh "$RUNNER_TEMP/same-frames"
