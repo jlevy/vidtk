@@ -1,10 +1,11 @@
 ---
 name: vidtk
 description: >-
-  Make verified demo videos of command-line programs: terminal recordings, README
-  GIFs, screencasts, and MP4s of a CLI or TUI really running, with a frame-exact
-  timing check. Use when asked for a demo video, README GIF, screencast, terminal
-  recording, or a video that shows how fast a command really runs.
+  Make verified demo videos of command-line programs and web GUIs: terminal
+  recordings, screencasts of a web app driven in headless Chrome, GIFs, WebPs, and
+  MP4s of the software really running, with frame-exact checks. Use when asked for a
+  demo video, a GIF, a screencast, a terminal recording, a walkthrough of a web UI, or
+  a video that shows how fast a command or a page really responds.
 ---
 # vidtk
 
@@ -12,7 +13,8 @@ vidtk runs a scripted terminal session for real: each command executes in a PTY 
 asciinema, and only the typing is simulated, by a seeded fast-typist model.
 It keeps the session as an asciicast, renders it frame by frame in headless Chrome into
 a lossless master, checks the master against the recording, and only then derives a
-web MP4 and a GIF.
+web MP4 and a GIF. A web GUI scenario is driven the same way in headless Chrome, with
+real, trusted input; see Film a Web GUI.
 
 ## Run It
 
@@ -67,6 +69,58 @@ vidtk serve out/demo.cast               # watch the replay in a browser
 Step by step: `take` → `render --master out/demo.master.mp4` → `verify <cast> <master>`
 → `deliver <master> --profile gif`.
 
+## Film a Web GUI
+
+A GUI scenario sets `video.backend: chrome`. It names the page, a `server` to start
+(`run`, and a `ready` URL polled until it answers), and a target map: names to
+selectors (`targets`) and readiness conditions (`waits`), one file per app.
+Steps use one verb each: `hover`, `click`, `type`, `key`, or `scroll: { over, by }`,
+plus `wait`, `hold`, `caption`, `chapter`, and `zoom: { to } | out`.
+
+```yaml
+title: "notes: a tour"
+url: http://127.0.0.1:47321/
+video: { backend: chrome }        # camera: screencast; set video.camera.name: stepped for every frame
+targets: targets.yaml
+server: { run: node serve.mjs site 47321, ready: "http://127.0.0.1:47321/" }
+window: { width: 1000, height: 620 }
+steps:
+  - chapter: Browse
+    caption: Rest on a link and its tooltip says where it goes.
+    hover: nav(Notes)              # nav(Notes) fills $1 in the map's nav target
+    wait: tip(Notes)               # every action waits: for this, or for the page to settle
+  - click: nav(Notes)
+    wait: page(Notes)
+  - scroll: { over: notes, by: 520 }
+    hold: 2                        # long enough to read the caption before the next
+  - click: search
+  - type: zoom
+  - key: Enter
+    zoom: { to: detail }
+```
+
+```yaml
+# targets.yaml
+opened: [ready]                   # waits that must hold before the take starts
+targets: { nav: { selector: 'nav a', text: '$1' }, search: '#search', notes: '#notes' }
+waits:
+  ready: { present: ['#app[data-ready]'] }
+  page: { text: [['section:not([hidden]) > h1', '$1']] }   # the first match is read
+regions: { list: '#notes li:first-child' }  # a box whose move counts as a change (scrolling)
+busy: ['.spinner']                # never filmed: the checks fail if one shows
+```
+
+Run `vidtk make demo.yaml --dry-run` first: it lists every problem the file shows.
+Then `vidtk make demo.yaml --out out/ --still` takes, renders, delivers, and runs nine
+checks (waits, input, holds, loading, frames, cursor, captions, hygiene, delivery) and
+exits 1 if any fails, with each failure's detail. `vidtk serve out/demo.take` plays the
+take with a scrubber. When the `loading` check fails, `vidtk audit out/demo.take` shows
+which step left a busy state up, for how long, and which requests the page repeated. A caption replaced before `captions.min_seconds` fails the check:
+lengthen that step's `hold`. Hygiene fails visible text naming this machine, its user,
+or its paths; allow an exact public string with `hygiene.allow` and a reason.
+[examples/chrome](https://github.com/jlevy/vidtk/tree/main/examples/chrome) is a
+complete example.
+
 ## Tune the Output
 
 Every capture and encoding value is a setting: put it in the scenario (`video: { gif:
@@ -74,7 +128,7 @@ Every capture and encoding value is a setting: put it in the scenario (`video: {
 default. `vidtk settings demo.yaml` and `vidtk make demo.yaml --dry-run` print each
 value and where it came from, without running anything.
 
-- For a README, add `--gif --webp --still`: WebP as the image, the GIF as the fallback
+- For a page such as a README, add `--gif --webp --still`: WebP as the image, the GIF as the fallback
   that npm and PyPI show, and the still for reduced motion; the guide has the markup.
   A GIF rate must be 100/n (50, 33.333, 25, 20).
 - `--max-bytes 5MB` warns when a delivery is larger and names the knob to turn first:
@@ -85,8 +139,9 @@ results; exit 1 means a check failed, 2 a usage or environment error.
 
 ## Done When
 
-- `make` exits 0: every picture change in the master lands on its event’s frame, and
-  the MP4 (and GIF) exist with a `.json` receipt beside each.
+- `make` exits 0: every picture change in the master lands on its event’s frame (for
+  a GUI scenario, all nine checks pass), and the MP4 (and GIF) exist with a `.json`
+  receipt beside each.
 - The take receipt (`*.receipt.json`) shows each step’s exit code 0, unless the scenario
   meant otherwise, and plausible wall times.
 - You have watched the replay or the video before sharing it.
@@ -98,4 +153,5 @@ results; exit 1 means a check failed, 2 a usage or environment error.
 - Programs that query the terminal (cursor position, colour reports) get no answer
   while recording; full-screen TUIs may misbehave.
 - The cast keeps every byte of output: never let a recorded command print a secret.
-- Web GUIs and macOS app windows are not supported yet.
+- A GUI take runs the scenario's `setup` and `server` for real, like a terminal step.
+- macOS app windows are not supported yet.

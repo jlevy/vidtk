@@ -54,9 +54,9 @@ ratio is `video.scale`.
 
 | Setting | Default | Typical | Controls, and how to choose |
 | --- | --- | --- | --- |
-| `window.width` | `1200` | 1000–1440 | CSS pixels. Room for a desktop app’s layout that still reads at half size in a README column. Wider shows more but shrinks everything when the video is shown at a fixed width. |
+| `window.width` | `1200` | 1000–1440 | CSS pixels. Room for a desktop app’s layout that still reads at half size in a narrow page column. Wider shows more but shrinks everything when the video is shown at a fixed width. |
 | `window.height` | `820` | 600–900 | CSS pixels. The fewest that hold the tallest screen the demo shows. |
-| `window.theme` | `light` | | The colour scheme the page is told the viewer prefers (`light` or `dark`). Match the page a README sits on, or the one the app ships in. |
+| `window.theme` | `light` | | The colour scheme the page is told the viewer prefers (`light` or `dark`). Match the page the video sits on, or the one the app ships in. |
 
 ### Pacing
 
@@ -119,17 +119,17 @@ an intermediate: keep it to derive more deliveries later, and do not publish it.
 | `video.web.range` | `tv` | | `tv` (limited) is what players assume for BT.709 video. `pc` (full) keeps a few more levels but plays washed out where a player ignores the tag. The BT.709 matrix itself is not a setting: any other would be mis-tagged or mis-read. |
 | `video.web.max_bytes` | `null` | | Size budget; see [Size Budgets](#size-budgets). |
 
-### README GIF (`gif`)
+### Animated GIF (`gif`)
 
 | Setting | Default | Typical | Controls, and how to choose |
 | --- | --- | --- | --- |
 | `video.gif.fps` | `25` | 20–50 | Frame rate; it must be 100/n. GIF frame delays are whole centiseconds, and browsers play a delay of 1 cs or less as 10 cs, so the only rates that play as encoded are 50, 33.333, 25, 20, and lower. 50 is the smoothest; on the window sample it was 59% larger than 25. |
-| `video.gif.width` | `null` | 600–1200 | Pixels; `null` is the 1× width. A README column is narrower than most demos, and every pixel of width costs size. |
+| `video.gif.width` | `null` | 600–1200 | Pixels; `null` is the 1× width. A page’s text column is narrower than most demos, and every pixel of width costs size. |
 | `video.gif.colors` | `256` | 64–256 | Palette size. Terminal frames use few colours; 128 saved 12% on the terminal sample. Fewer colours band the anti-aliased edges of text, so check a crop before going lower. |
 | `video.gif.stats_mode` | `full` | | How the palette is built: `full` from every frame, `diff` from the changing parts (better when a small area moves over a still UI), and `single` a palette per frame (best colour, larger). |
 | `video.gif.dither` | `none` | | Dithering. Off by default: it adds noise that makes flat UI capture larger and makes edges crawl between frames. Try `sierra2_4a` only for gradients. |
 | `video.gif.loop` | `0` | | 0 loops forever, -1 plays once, and n repeats n more times. |
-| `video.gif.max_bytes` | `5242880` | 3–5 MB | Size budget (5 MiB): over it, a README on npm or PyPI shows the GIF broken or slow; see [Size Budgets](#size-budgets). |
+| `video.gif.max_bytes` | `5242880` | 3–5 MB | Size budget (5 MiB): over it, some pages show the GIF broken or slow (a README on npm or PyPI does); see [Size Budgets](#size-budgets). |
 
 ### Animated WebP (`webp`)
 
@@ -157,7 +157,7 @@ Homebrew’s `ffmpeg` has none; `ffmpeg-full` does.
 
 `video.<profile>.max_bytes` (or `--max-bytes`, for every delivery a command makes) sets
 a size in bytes or with a unit, such as `5MB`, `800KB`, or `2MiB`; `null` sets none.
-The README images have one by default, the MP4 none.
+The GIF and WebP have one by default, the MP4 none.
 A delivery over its budget is still written, with a warning that names what to change in
 order, and the receipt records its size and the advice.
 The order is cheapest first:

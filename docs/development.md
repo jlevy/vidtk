@@ -19,6 +19,7 @@ any dependency.
 | `npm run test:coverage` | The same with V8 coverage and its floor |
 | `npm run test:golden` | The tryscript golden sessions in `tests/golden/` |
 | `npm run e2e` | Take, render, and verify through real asciinema, Chrome, and ffmpeg |
+| `npm run e2e:gui` | `make` the Chrome example in real Chrome and ffmpeg; every GUI check must pass |
 | `npm run check:package-age` | Every locked package is past the 14-day cool-off |
 | `npm run format` / `npm run lint` | Rewrite formatting and apply lint fixes |
 
@@ -32,6 +33,13 @@ tools and a packed package:
   (`tests/fixtures/same-frames/`) with this checkout and with the toolkit before its
   capture changed (main at `248bbea`, driven through playwright-core), in the same
   Chrome, and compares the frames with `scripts/compare-frames.ts`.
+- `scripts/ci/zero-install-gui.sh vidtk-<version>.tgz` does the same for a GUI `make`
+  of `examples/chrome/` at scale 1, which proves the package ships the GUI stage.
+- `scripts/ci/same-frames-gui.sh <dir>` renders the GUI fixture take
+  (`tests/fixtures/same-frames-gui/take/`) with gui-demo's stage and composition, kept
+  unchanged with their digests in `tests/fixtures/same-frames-gui/gui-demo/`, and with
+  vidtk's, through the same capture loop in the same Chrome, and compares the frames.
+  Remake the take with the command in `tests/fixtures/same-frames-gui/take.yaml`.
 
 `scripts/measure-deliveries.sh <master> <dir>` derives each delivery variant the
 [encoding guide](encoding-guide.md) compares from a kept master and prints their sizes;
@@ -59,12 +67,18 @@ src/core/               typing model, profiles, receipts' provenance, env allowl
                         the GUI core: pointer model, keys, track, page helper, composition, overlays, checks
 src/scenario/           the scenario envelope (YAML or Markdown front matter), each backend's schema
                         (zod), and the JSON Schema generated from them
-src/backends/           the GUI seams every GUI backend implements (transport.ts, camera.ts)
+src/backends/           the GUI seams every GUI backend implements (transport.ts, camera.ts), and
+                        the registry of the backends this build films (registry.ts)
+src/backends/chrome/    the Chrome backend: session, driver, screencast and stepped cameras
+src/gui/                the GUI take: setup, server, lifecycle, the step loop, its receipt
+src/stage/              the GUI stage's page script, built into dist/ and served beside stage/gui.html
 src/backends/terminal/  asciinema take, the in-PTY driver, asciicast handling
 src/render/             DevTools session, stage server, fonts, capture and delivery
-src/verify/             the frame check
+src/verify/             the frame check, the GUI checks, and the GUI loading audit
 src/cli/                commands (one module each) and output helpers
 stage/terminal.html     the replay page, in play and capture modes
+stage/gui.html          the GUI stage, in play and capture modes
+examples/               a terminal scenario, and a Chrome scenario with its static site
 skills/vidtk/           the agent skill
 schemas/                the scenario and target map JSON Schemas (`vidtk schema`), checked current by a test
 scripts/                the CI gates and helpers
