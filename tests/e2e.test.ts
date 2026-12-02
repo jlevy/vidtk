@@ -9,15 +9,22 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, it } from 'vitest';
+import { beforeAll, describe, it } from 'vitest';
 import { parseCast } from '../src/backends/terminal/cast.js';
 import { take } from '../src/backends/terminal/take.js';
 import { render } from '../src/render/capture.js';
+import { fetchFonts } from '../src/render/fonts.js';
 import { verify } from '../src/verify/verify.js';
 
 const enabled = process.env.VIDTK_E2E === '1';
 
 describe.skipIf(!enabled)('take, render, verify (VIDTK_E2E=1)', () => {
+  // The engine reads the fonts from the cache; the command line fetches them first, so
+  // the test does too, rather than depend on a cache some earlier run filled.
+  beforeAll(async () => {
+    await fetchFonts();
+  }, 60_000);
+
   it(
     'produces a cast whose lossless render changes exactly on its events',
     { timeout: 180_000 },
