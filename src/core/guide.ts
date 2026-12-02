@@ -4,8 +4,10 @@
  * is a new topic; nothing lists them.
  *
  * A guide states values that live in code through placeholders, so it cannot drift from
- * them: `{{<setting path>}}` is that setting's default as `vidtk settings` prints it, and
- * `{{embed}}` is the github-readme embed `vidtk embed` writes, for an example set.
+ * them: `{{<setting path>}}` is that setting's default as `vidtk settings` prints it,
+ * `{{embed}}` is the github-readme embed `vidtk embed` writes, for an example set, and
+ * `{{values}}`, in a channel's guide (named after its channel), is that channel
+ * profile's values and their reasons (src/core/channels.ts).
  */
 
 import { createHash } from 'node:crypto';
@@ -13,8 +15,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Manifest, memberName, type Role, ROLES, setId } from '../publish/manifest.js';
 import { embedBlock } from '../publish/readme.js';
+import { channelEntries, isChannelName } from './channels.js';
 import { CliError } from './errors.js';
 import { PACKAGE_ROOT } from './paths.js';
+import { formatBytes } from '../verify/budget.js';
 import { DEFAULTS, getPath, settingKeys } from './settings.js';
 
 export const GUIDE_DIR = join(PACKAGE_ROOT, 'docs', 'guide');
@@ -64,8 +68,28 @@ function exampleEmbed(): string {
   );
 }
 
-const show = (value: unknown): string =>
+/** A value as `vidtk settings` prints it, and as `--set` reads it back. */
+export const show = (value: unknown): string =>
   typeof value === 'string' ? value : JSON.stringify(value);
+
+/** Settings that hold a size in bytes end in this; the table shows them in MB or KB too. */
+const SIZE_SUFFIX = '.max_bytes';
+
+/** A channel profile's values and reasons as a Markdown table. */
+export function channelValuesTable(name: string): string {
+  if (!isChannelName(name)) {
+    throw new CliError(`unknown channel "${name}"; \`vidtk channels\` lists them`);
+  }
+  const rows = channelEntries(name).map(([key, { value, why }]) => {
+    const code = `\`${show(value)}\``;
+    const cell =
+      key.endsWith(SIZE_SUFFIX) && typeof value === 'number'
+        ? `${code} (${formatBytes(value)})`
+        : code;
+    return `| \`${key}\` | ${cell} | ${why} |`;
+  });
+  return ['| Setting | Value | Why |', '| --- | --- | --- |', ...rows].join('\n');
+}
 
 /** A topic's text with its placeholders filled in. */
 export function renderGuide(topic: string): { topic: string; title: string; text: string } {
@@ -83,6 +107,12 @@ export function renderGuide(topic: string): { topic: string; title: string; text
     (whole, name: string) => {
       if (name === 'embed') {
         return exampleEmbed();
+      }
+      if (name === 'values') {
+        if (!isChannelName(topic)) {
+          throw new Error(`${topic}.md has ${whole}, which only a channel's guide may hold`);
+        }
+        return channelValuesTable(topic);
       }
       if (!keys.has(name)) {
         throw new Error(`${topic}.md has ${whole}, which names no setting`);

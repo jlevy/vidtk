@@ -36,6 +36,8 @@ tools and a packed package:
 `scripts/measure-deliveries.sh <master> <dir>` derives each delivery variant the
 [encoding guide](guide/encoding.md) compares from a kept master and prints their sizes;
 rerun it when a profile changes, and update the guide’s measurements.
+`scripts/measure-channels.sh <master> <dir>` does the same for every channel profile’s
+deliveries, with whether each is within its budgets and limits.
 
 Update a golden after an intended change with
 `node_modules/.bin/tryscript run --update 'tests/golden/*.tryscript.md'`, then review

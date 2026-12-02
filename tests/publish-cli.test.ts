@@ -283,7 +283,7 @@ describe('check, embed, and referenced', () => {
 describe('guide', () => {
   it('lists the topics and prints one', async () => {
     const list = await vidtk('guide');
-    assert.match(list.stdout, /^ {2}encoding {2}Encoding Guide\n/);
+    assert.match(list.stdout, /^ {2}encoding {2,}Encoding Guide$/m);
     const github = await vidtk('--json', 'guide', 'github');
     const parsed = JSON.parse(github.stdout) as { topic: string; text: string };
     assert.equal(parsed.topic, 'github');

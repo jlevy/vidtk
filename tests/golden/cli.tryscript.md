@@ -17,8 +17,8 @@ check, and 2 for a usage or environment error, with errors on stderr (as JSON wi
 $ vidtk --help
 Usage: vidtk [options] [command]
 
-Make verified demo videos of terminal sessions: run them for real, render, and
-check every frame
+Make verified demo and documentation videos of software in the formats each
+channel needs: run them for real, render, check every frame, and deliver
 
 Options:
   -V, --version                     output the version number
@@ -40,6 +40,13 @@ Pipeline:
                                     against its cast
   deliver [options] <master>        derive another delivery (web MP4, GIF, WebP,
                                     WebM, still) from a kept master
+
+Channels:
+  channels [channel]                list the channel profiles, or show one
+                                    profile’s values and why
+  guide [topic]                     list the guides; `guide <topic>` prints one,
+                                    such as a channel (`vidtk channels`),
+                                    github, or encoding
 
 Viewing:
   serve [options] <cast>            serve the replay page for a cast on
@@ -63,17 +70,17 @@ Publishing:
 
 Setup:
   settings [options] [file]         list every setting with its value and source
-                                    (flag, file, or default)
+                                    (flag, file, channel, or default)
   doctor                            report the external programs and assets the
                                     pipeline needs
-  guide [topic]                     list the guides; `guide <topic>` prints one,
-                                    such as github or encoding
   fonts                             fetch the pinned terminal font and verify it
                                     by SHA-256
   skill                             print the agent skill (SKILL.md); `skill
                                     install` installs it for agents
 
 Pipeline: take → render a lossless master → verify → deliver; `make` runs it all.
+Channels: `vidtk channels` lists them; `make --channel <name>` makes what one needs,
+and `vidtk guide <name>` says how to host and embed it.
 Publishing loop: prepare → upload the set to any host → check <base-url> →
 embed --write → commit; later, `referenced --unreferenced` lists old sets to
 prune. vidtk talks to no host: prepare prints each step as a command, and
@@ -108,6 +115,11 @@ Options:
                        the tag)
   --set <path=value>   set any setting, repeatable (`vidtk settings` lists them)
                        (default: [])
+  --channel <name>     apply a channel profile under the file and the flags
+                       (`vidtk channels` lists them) (choices: "github-readme",
+                       "docs-site", "npm", "pypi", "landing-page", "x",
+                       "linkedin", "youtube", "bluesky", "slack", "discord",
+                       "release-notes", "slides")
   -h, --help           display help for command
 
 Publishing loop: prepare → upload the set to any host → check <base-url> →
@@ -121,8 +133,21 @@ prune. vidtk talks to no host: prepare prints each step as a command, and
 
 ```console
 $ vidtk guide
-  encoding  Encoding Guide
-  github    Publishing a Demo to a GitHub README
+  bluesky        Bluesky
+  discord        Discord
+  docs-site      Documentation Site
+  encoding       Encoding Guide
+  github-readme  GitHub README
+  github         Publishing a Demo to a GitHub README
+  landing-page   Product or Landing Page
+  linkedin       LinkedIn
+  npm            npm Package Page
+  pypi           PyPI Project Page
+  release-notes  Release Notes
+  slack          Slack
+  slides         Slides
+  x              X
+  youtube        YouTube
 
 Print one with `vidtk guide <topic>`.
 ? 0
@@ -132,12 +157,64 @@ Print one with `vidtk guide <topic>`.
 $ vidtk guide --json
 [
   {
+    "topic": "bluesky",
+    "title": "Bluesky"
+  },
+  {
+    "topic": "discord",
+    "title": "Discord"
+  },
+  {
+    "topic": "docs-site",
+    "title": "Documentation Site"
+  },
+  {
     "topic": "encoding",
     "title": "Encoding Guide"
   },
   {
+    "topic": "github-readme",
+    "title": "GitHub README"
+  },
+  {
     "topic": "github",
     "title": "Publishing a Demo to a GitHub README"
+  },
+  {
+    "topic": "landing-page",
+    "title": "Product or Landing Page"
+  },
+  {
+    "topic": "linkedin",
+    "title": "LinkedIn"
+  },
+  {
+    "topic": "npm",
+    "title": "npm Package Page"
+  },
+  {
+    "topic": "pypi",
+    "title": "PyPI Project Page"
+  },
+  {
+    "topic": "release-notes",
+    "title": "Release Notes"
+  },
+  {
+    "topic": "slack",
+    "title": "Slack"
+  },
+  {
+    "topic": "slides",
+    "title": "Slides"
+  },
+  {
+    "topic": "x",
+    "title": "X"
+  },
+  {
+    "topic": "youtube",
+    "title": "YouTube"
   }
 ]
 ? 0
@@ -148,7 +225,7 @@ $ vidtk guide github | head -3; vidtk guide nope; echo "exit $?"
 # Publishing a Demo to a GitHub README
 
 A README image is seen in three places: on github.com, on npm, and on PyPI.
-✗ error: no guide named nope; the guides are encoding, github
+✗ error: no guide named nope; the guides are bluesky, discord, docs-site, encoding, github-readme, github, landing-page, linkedin, npm, pypi, release-notes, slack, slides, x, youtube
 exit 2
 ? 0
 ```

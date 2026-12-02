@@ -7,7 +7,9 @@ import { context } from '../lib/context.js';
 export function registerGuide(program: Command): void {
   program
     .command('guide')
-    .description('list the guides; `guide <topic>` prints one, such as github or encoding')
+    .description(
+      'list the guides; `guide <topic>` prints one, such as a channel (`vidtk channels`), github, or encoding',
+    )
     .argument('[topic]', 'the guide to print')
     .action((topic: string | undefined, _opts: object, command: Command) => {
       const { out } = context(command);

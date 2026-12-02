@@ -7,6 +7,7 @@
 import { Command, CommanderError, Option } from 'commander';
 import { CliError, EXIT_USAGE } from '../core/errors.js';
 import { VERSION } from '../core/package.js';
+import { registerChannels } from './commands/channels.js';
 import { registerCheck } from './commands/check.js';
 import { registerDeliver } from './commands/deliver.js';
 import { registerDoctor } from './commands/doctor.js';
@@ -30,7 +31,7 @@ const version = VERSION;
 export function program(): Command {
   const cli = new Command('vidtk')
     .description(
-      'Make verified demo videos of terminal sessions: run them for real, render, and check every frame',
+      'Make verified demo and documentation videos of software in the formats each channel needs: run them for real, render, check every frame, and deliver',
     )
     .version(version)
     .option('--json', 'print results as JSON on stdout')
@@ -47,6 +48,8 @@ export function program(): Command {
     .addHelpText(
       'after',
       '\nPipeline: take → render a lossless master → verify → deliver; `make` runs it all.\n' +
+        'Channels: `vidtk channels` lists them; `make --channel <name>` makes what one needs,\n' +
+        'and `vidtk guide <name>` says how to host and embed it.\n' +
         `${LOOP_HELP}\n` +
         'Guides: `vidtk guide` lists them, such as `vidtk guide github`.\n' +
         'Agents: `vidtk skill` prints the workflow; `vidtk skill install` installs it.',
@@ -58,6 +61,9 @@ export function program(): Command {
   registerRender(cli);
   registerVerify(cli);
   registerDeliver(cli);
+  cli.commandsGroup('Channels:');
+  registerChannels(cli);
+  registerGuide(cli);
   cli.commandsGroup('Viewing:');
   registerServe(cli);
   cli.commandsGroup('Publishing:');
@@ -68,7 +74,6 @@ export function program(): Command {
   cli.commandsGroup('Setup:');
   registerSettings(cli);
   registerDoctor(cli);
-  registerGuide(cli);
   registerFonts(cli);
   registerSkill(cli);
   registerDrive(cli);

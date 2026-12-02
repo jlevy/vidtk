@@ -7,13 +7,16 @@
  * (`tests/encoding-guide.test.ts` pins that table to this object).
  *
  * A value resolves in this order: a command-line flag (`--set <path>=<value>`, or a named
- * flag such as `--fps`), then the scenario or settings file, then `DEFAULTS`.
- * `resolveSettings` reports which of the three each value came from.
+ * flag such as `--fps`), then the scenario or settings file, then the channel profile the
+ * flags or the file name (src/core/channels.ts), then `DEFAULTS`. `resolveSettings`
+ * reports which of the four each value came from.
  */
 
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
+import { CHANNEL_NAMES, CHANNELS, type ChannelName, isChannelName } from './channels.js';
 import { CliError } from './errors.js';
+import { DELIVERY_NAMES, type DeliveryName } from './profiles.js';
 import { DEFAULT_PROFILE } from './typing.js';
 
 /** The stage's dark theme: ANSI colours 0–15, chosen for contrast on its background. */
@@ -44,6 +47,20 @@ const THEME = {
 const README_BUDGET = 5 * 1024 ** 2;
 
 export const DEFAULTS = {
+  /**
+   * A channel profile (`vidtk channels`): the values for one place a video is shown,
+   * applied under the file's and the flags'. null applies none.
+   */
+  channel: null as ChannelName | null,
+  /** What `make` delivers; `--gif`, `--webp`, `--webm`, and `--still` add to it. */
+  deliveries: ['web'] as DeliveryName[],
+  /** What `make` and `deliver` check a video against, as a channel states it; null checks nothing. */
+  limits: {
+    /** Seconds the video may run. */
+    max_seconds: null as number | null,
+    /** Width over height, as [narrowest, widest]. */
+    aspect: null as [number, number] | null,
+  },
   terminal: {
     cols: 100,
     rows: 30,
@@ -416,6 +433,22 @@ const Publish = z
 
 /** The settings fields, which a scenario file holds at its top level. */
 export const SETTINGS_SHAPE = {
+  channel: z.enum(CHANNEL_NAMES).nullable().default(D.channel),
+  deliveries: z
+    .array(z.enum(DELIVERY_NAMES))
+    .min(1)
+    .refine((list) => new Set(list).size === list.length, 'each delivery once')
+    .default(D.deliveries),
+  limits: z
+    .strictObject({
+      max_seconds: z.number().positive().nullable().default(D.limits.max_seconds),
+      aspect: z
+        .tuple([z.number().positive(), z.number().positive()])
+        .refine(([narrowest, widest]) => narrowest <= widest, '[narrowest, widest]')
+        .nullable()
+        .default(D.limits.aspect),
+    })
+    .prefault({}),
   terminal: Terminal,
   typing: Typing,
   lead_in: z.number().nonnegative().default(D.lead_in),
@@ -429,7 +462,8 @@ export type Settings = z.infer<typeof SettingsSchema>;
 export type VideoSettings = Settings['video'];
 export type PublishSettings = Settings['publish'];
 
-export type Source = 'flag' | 'file' | 'default';
+/** Where a value came from: a flag, the file, a channel (`channel:x`), or the default. */
+export type Source = 'flag' | 'file' | `channel:${ChannelName}` | 'default';
 export interface ResolvedSetting {
   key: string;
   value: unknown;
@@ -494,13 +528,47 @@ export function parseOverride(text: string): Override {
   return { key, value: parseYaml(text.slice(at + 1)) };
 }
 
-/** Apply overrides to a copy of a parsed file, ready for its schema. */
+/** `over` laid on `under`: records merge key by key; any other value replaces. */
+function layer(
+  under: Record<string, unknown>,
+  over: Record<string, unknown>,
+): Record<string, unknown> {
+  const merged = { ...under };
+  for (const [key, value] of Object.entries(over)) {
+    const below = merged[key];
+    merged[key] = isRecord(below) && isRecord(value) ? layer(below, value) : value;
+  }
+  return merged;
+}
+
+/** The channel the overrides name, else the one the file names: null, a name, or a typo. */
+function namedChannel(raw: Record<string, unknown>, overrides: readonly Override[]): unknown {
+  const flagged = overrides.filter((o) => o.key === 'channel').at(-1);
+  return flagged === undefined ? raw.channel : flagged.value;
+}
+
+/** A channel's values as a document, ready to lay a file over. */
+function channelDocument(name: ChannelName): Record<string, unknown> {
+  const document: Record<string, unknown> = {};
+  for (const [key, { value }] of Object.entries(CHANNELS[name].values)) {
+    setPath(document, key, structuredClone(value));
+  }
+  return document;
+}
+
+/**
+ * The document a schema reads: the named channel's values, then a copy of the parsed
+ * file over them, then the overrides over both. An unknown channel adds nothing here;
+ * the schema refuses it by name.
+ */
 export function withOverrides(raw: unknown, overrides: readonly Override[]): unknown {
   const copy = isRecord(raw) ? structuredClone(raw) : {};
+  const named = namedChannel(copy, overrides);
+  const layered = isChannelName(named) ? layer(channelDocument(named), copy) : copy;
   for (const { key, value } of overrides) {
-    setPath(copy, key, value);
+    setPath(layered, key, value);
   }
-  return copy;
+  return layered;
 }
 
 /** Each setting's value and where it came from. */
@@ -510,10 +578,18 @@ export function settingSources(
   overrides: readonly Override[],
 ): ResolvedSetting[] {
   const flagged = new Set(overrides.map((o) => o.key));
+  const { channel } = settings;
+  const fromChannel = new Set(channel === null ? [] : Object.keys(CHANNELS[channel].values));
   return settingKeys().map((key) => ({
     key,
     value: getPath(settings, key),
-    source: flagged.has(key) ? 'flag' : hasPath(raw, key) ? 'file' : 'default',
+    source: flagged.has(key)
+      ? 'flag'
+      : hasPath(raw, key)
+        ? 'file'
+        : channel !== null && fromChannel.has(key)
+          ? `channel:${channel}`
+          : 'default',
   }));
 }
 

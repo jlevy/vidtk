@@ -14,7 +14,7 @@ import {
 export function registerSettings(program: Command): void {
   const command = program
     .command('settings')
-    .description('list every setting with its value and source (flag, file, or default)')
+    .description('list every setting with its value and source (flag, file, channel, or default)')
     .argument('[file]', 'a scenario or settings YAML file');
   addSettingsOptions(command, { capture: true, budget: true, dryRun: false }).action(
     (file: string | undefined, opts: SettingsFlags, cmd: Command) => {

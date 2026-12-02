@@ -467,9 +467,13 @@ export async function deliver(
   return args;
 }
 
-/** Whether a setting shaped a render in `profile`: capture and appearance, and its own knobs. */
+/**
+ * Whether a setting shaped a render in `profile`: the channel, capture and appearance,
+ * and the profile's own knobs.
+ */
 export function renderSettingFor(profile: ProfileName, key: string): boolean {
   return (
+    key === 'channel' ||
     /^video\.(fps|scale|margin|hold_end)$/.test(key) ||
     /^terminal\.(font_size|font_family|line_height|theme)/.test(key) ||
     key.startsWith(`video.${profile}.`)

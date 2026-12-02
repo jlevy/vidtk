@@ -7,6 +7,7 @@ import { type DeliveryName, PROFILES } from '../../core/profiles.js';
 import { take } from '../../backends/terminal/take.js';
 import { loadScenario } from '../../scenario/terminal.js';
 import { capture, deliver, writeRenderReceipt } from '../../render/capture.js';
+import { limitWarnings } from '../../verify/limits.js';
 import { verify } from '../../verify/verify.js';
 import { findProgram, requireEncoderFor } from '../../core/tools.js';
 import { context, ensureFonts, stem } from '../lib/context.js';
@@ -46,13 +47,14 @@ export function registerMake(program: Command): void {
       const overrides = flagOverrides(opts);
       // Refuse a bad scenario or setting before any work.
       const scenario = loadScenario(scenarioFile, process.env, overrides);
-      const profiles: DeliveryName[] = [
-        'web',
+      // The `deliveries` setting (a channel's, the file's, or the default), then the flags'.
+      const flagged: DeliveryName[] = [
         ...(opts.gif ? (['gif'] as const) : []),
         ...(opts.webp ? (['webp'] as const) : []),
         ...(opts.webm ? (['webm'] as const) : []),
         ...(opts.still ? (['still'] as const) : []),
       ];
+      const profiles = [...new Set([...scenario.deliveries, ...flagged])];
       const name = stem(scenarioFile);
       if (!opts.dryRun) {
         // Refuse a delivery this ffmpeg cannot make before the take, not after it.
@@ -93,6 +95,10 @@ export function registerMake(program: Command): void {
         process.exitCode = EXIT_CHECK_FAILED;
         return;
       }
+      const limits = limitWarnings(captured, scenario.limits);
+      for (const warning of limits) {
+        out.warn(`${master}: ${warning}`);
+      }
       const deliveries = [];
       for (const profileName of profiles) {
         const video = join(opts.out, `${name}${PROFILES[profileName].extension}`);
@@ -112,7 +118,7 @@ export function registerMake(program: Command): void {
         deliveries.push({ video, size: receipt.size });
       }
       out.result(
-        { take: recorded, capture: captured, verify: verified, deliveries },
+        { take: recorded, capture: captured, verify: verified, limits, deliveries },
         `${out.colors.success('made')} ${deliveries.map((d) => out.colors.path(d.video)).join(', ')}\n` +
           recorded.steps
             .map((s) => `  ${s.label.padEnd(24)} ${s.wall_seconds.toFixed(3)} s`)

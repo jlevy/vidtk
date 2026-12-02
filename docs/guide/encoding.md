@@ -9,12 +9,16 @@ and what it costs in size or quality, with the measurements behind the defaults.
 A setting is a dotted path, such as `video.gif.fps`. It resolves in this order:
 
 1. A command-line flag: `--set <path>=<value>` (repeatable), or a named flag such as
-   `--fps` (`video.fps`), `--scale`, `--margin`, `--font-size`, or `--max-bytes`.
+   `--fps` (`video.fps`), `--scale`, `--margin`, `--font-size`, `--max-bytes`, or
+   `--channel` (`channel`).
    A later `--set` wins over a named flag.
 2. The scenario file, where settings sit at the top level beside `steps`, or the file
    `render`, `deliver`, and `serve` read with `--settings` (a scenario file works there
    too).
-3. The default, from `DEFAULTS` in [`src/core/settings.ts`](../../src/core/settings.ts),
+3. The channel profile that the flags or the file name with `channel`, such as
+   `github-readme` or `x`; see [Channels](#channels).
+   `vidtk settings` shows its values as `channel:<name>`.
+4. The default, from `DEFAULTS` in [`src/core/settings.ts`](../../src/core/settings.ts),
    where each default has its reason beside it.
 
 A `--set` value is read as YAML, so `--set video.webp.lossless=true` is a boolean and
@@ -33,6 +37,15 @@ Each receipt records the settings that shaped its file and where each came from.
 The tables list every setting.
 `tests/encoding-guide.test.ts` checks that they name each setting once and that every
 default shown matches `DEFAULTS`, so the tables cannot drift from the code.
+
+### Channel, Deliveries, and Limits
+
+| Setting | Default | Typical | Controls, and how to choose |
+| --- | --- | --- | --- |
+| `channel` | `null` | | The channel profile (`--channel`): the values for one place a video is shown, applied under the file’s and the flags’. `null` applies none. See [Channels](#channels). |
+| `deliveries` | `["web"]` | | What `make` writes, in this order; `--gif`, `--webp`, `--webm`, and `--still` add to it. Each channel names its own. |
+| `limits.max_seconds` | `null` | | The longest the video may run. `make` and `deliver` warn past it, as they do over a size budget; a channel sets its platform’s limit. |
+| `limits.aspect` | `null` | | Width over height, as `[narrowest, widest]`. `make` and `deliver` warn outside it and name `terminal.cols` and `terminal.rows`, which set a terminal take’s shape. |
 
 ### Terminal
 
@@ -172,7 +185,51 @@ The order is cheapest first:
 2. **Width.** Pixels are the next largest cost.
    Match the width the delivery will be shown at.
 3. **Length.** Shorten the take: drop a step or a hold.
-4. **Quality.** CRF for `web`, colours for `gif`, quality for `webp`.
+4. **Quality.** CRF for `web` and `webm`, colours for `gif`, quality for `webp`.
+
+A channel’s limits on length and shape (`limits.max_seconds`, `limits.aspect`) work the
+same way: outside them, `make` and `deliver` still write the file and warn with what to
+change.
+
+## Channels
+
+A channel profile names the values for one place a video is shown: the deliveries it
+needs and the settings that meet the platform’s limits.
+Select one with `--channel <name>` or `channel: <name>` in the scenario; any value it
+sets stays overridable by the file or a flag.
+
+```sh
+vidtk channels                      # every profile, with its deliveries
+vidtk channels x                    # one profile's values, each with its reason
+vidtk guide x                       # what to make, how to host and embed it, and the sources
+vidtk make demo.yaml --channel x --dry-run
+```
+
+The values live in [`src/core/channels.ts`](../../src/core/channels.ts), each with its
+reason, and each channel’s guide gives the platform limits behind them with their
+sources and the date each was checked.
+`tests/encoding-guide.test.ts` pins this table to the code.
+
+| Channel | Deliveries | Values beside the deliveries |
+| --- | --- | --- |
+| [`github-readme`](github-readme.md) | `webp gif still web` | `video.webp.fps=25`, `video.gif.fps=25`, `video.webp.max_bytes=5242880`, `video.gif.max_bytes=5242880`, `limits.max_seconds=30` |
+| [`docs-site`](docs-site.md) | `web still webp` | `video.still.at=0` |
+| [`npm`](npm.md) | `gif still web` | `video.gif.fps=25`, `video.gif.max_bytes=5242880`, `limits.max_seconds=30` |
+| [`pypi`](pypi.md) | `gif still web` | `video.gif.fps=25`, `video.gif.max_bytes=5242880`, `limits.max_seconds=30` |
+| [`landing-page`](landing-page.md) | `webm web still` | `video.still.at=0` |
+| [`x`](x.md) | `web` | `video.web.fps=30`, `video.web.scale=1`, `video.web.max_bytes=512000000`, `limits.max_seconds=140`, `limits.aspect=[0.419,2.39]` |
+| [`linkedin`](linkedin.md) | `web` | `video.web.max_bytes=5000000000`, `limits.max_seconds=600`, `limits.aspect=[0.417,2.4]` |
+| [`youtube`](youtube.md) | `web` | `video.web.max_bytes=256000000000`, `limits.max_seconds=900` |
+| [`bluesky`](bluesky.md) | `web` | `video.web.scale=1`, `video.web.max_bytes=25000000`, `limits.max_seconds=600` |
+| [`slack`](slack.md) | `web gif` | `video.web.max_bytes=1000000000` |
+| [`discord`](discord.md) | `webp web` | `video.webp.max_bytes=20000000`, `video.web.max_bytes=20000000` |
+| [`release-notes`](release-notes.md) | `gif web still` | `video.gif.fps=25`, `video.gif.max_bytes=10000000`, `video.web.max_bytes=10000000` |
+| [`slides`](slides.md) | `web gif still` | (none) |
+
+Where a platform’s pages disagree, as X’s help center and API do, a profile takes the
+stricter limit, so what it makes fits both.
+Where a limit could not be confirmed from the platform’s own pages, the guide marks it
+unverified.
 
 ## Overlays and Captions
 
@@ -198,8 +255,9 @@ those backends, as the
 
 Every number here is from one sample take, not a general rule: sizes depend on how much
 of the frame changes and for how long.
-`scripts/measure-deliveries.sh` derives the terminal variants from a kept master, so you
-can measure your own take the same way.
+`scripts/measure-deliveries.sh` derives the terminal variants from a kept master, and
+`scripts/measure-channels.sh` every channel’s deliveries, so you can measure your own
+take the same way.
 
 ### Terminal Sample
 
@@ -225,6 +283,53 @@ can measure your own take the same way.
 | still | (defaults) | 79 KB |
 
 Animated WebP was a third of the GIF’s size at the same frame rate.
+
+### Channels on the Terminal Sample
+
+A second take of `examples/terminal/hello.yaml`, made on 2026-12-02 on an Apple M1 Pro
+(macOS 26.5, Homebrew ffmpeg 7.1.1 with SVT-AV1): 15.6 s, 2088×952 at 2×, 60 fps, a
+563 KB master.
+Its deliveries differ slightly from the first take’s, since each take’s timing does.
+
+AV1 (`webm`) against the web MP4 (329 KB, luma SSIM 0.99967 against the master),
+at the default preset 6:
+
+| CRF (`video.webm.crf`) | Size | Share of the MP4 | Luma SSIM | Encode |
+| --- | --- | --- | --- | --- |
+| 20 | 305 KB | 93% | 0.99981 | 9 s |
+| 25 | 276 KB | 84% | 0.99978 | 8 s |
+| 30 | 238 KB | 72% | 0.99975 | 10 s |
+| 35 | 211 KB | 64% | 0.99970 | 11 s |
+| 40 | 183 KB | 56% | 0.99963 | 10 s |
+
+At CRF 35, preset 4 made 194 KB in 33 s, preset 8 229 KB in 8 s, and preset 10 264 KB
+in 4 s.
+A crop of the prompt and its output showed no visible difference between the MP4 and
+CRF 35.
+SSIM is the mean of ffmpeg’s per-frame luma SSIM against the master converted to 4:2:0
+BT.709, the conversion the deliveries use.
+
+Every channel profile’s deliveries from the same master, made with
+`scripts/measure-channels.sh`:
+
+| Channel | Deliveries | Within budgets and limits |
+| --- | --- | --- |
+| github-readme | webp 43 KB, gif 164 KB, still 79 KB, web 329 KB | yes |
+| docs-site | web 329 KB, still 22 KB, webp 43 KB | yes |
+| npm | gif 164 KB, still 79 KB, web 329 KB | yes |
+| pypi | gif 164 KB, still 79 KB, web 329 KB | yes |
+| landing-page | webm 211 KB, web 329 KB, still 22 KB | yes |
+| x | web 154 KB | yes |
+| linkedin | web 329 KB | yes |
+| youtube | web 329 KB | yes |
+| bluesky | web 167 KB | yes |
+| slack | web 329 KB, gif 164 KB | yes |
+| discord | webp 43 KB, web 329 KB | yes |
+| release-notes | gif 164 KB, web 329 KB, still 79 KB | yes |
+| slides | web 329 KB, gif 164 KB, still 79 KB | yes |
+
+The first-frame still (`docs-site`, `landing-page`) is the empty prompt, hence 22 KB.
+At 1×, the MP4 for `x` (also 30 fps) and `bluesky` is about half the 2× file.
 
 ### Window Sample
 
