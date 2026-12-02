@@ -20,6 +20,7 @@ import { publish, temporarySibling, writeJsonAtomic } from '../core/fsutil.js';
 import { type Provenance, provenance, receiptRelative } from '../core/provenance.js';
 import { masterArgs, type ProfileName, profile as getProfile } from '../core/profiles.js';
 import { type ChromePage, findChrome, launchChrome } from './chrome.js';
+import { encodeFrames } from './encoder.js';
 import { startStageServer } from './server.js';
 import { findProgram, programVersion, whichProgram } from '../core/tools.js';
 
@@ -155,7 +156,6 @@ export async function capture(
     throw error;
   });
   const started = performance.now();
-  mkdirSync(dirname(masterPath), { recursive: true });
   const temporary = temporarySibling(masterPath);
   /** Size the page in CSS pixels at the capture scale, as a viewport would be. */
   const resize = (width: number, height: number): Promise<unknown> =>
@@ -167,7 +167,10 @@ export async function capture(
       screenWidth: width,
       screenHeight: height,
     });
+  // Everything after the launch is inside the try, so the finally stops Chrome and the
+  // server however the capture ends.
   try {
+    mkdirSync(dirname(masterPath), { recursive: true });
     // Lay out in a viewport larger than any window, then shrink it to the stage.
     await resize(4000, 3000);
     const query = new URLSearchParams({
@@ -210,76 +213,44 @@ export async function capture(
     };
 
     const total = Math.ceil((stage.duration + (options.holdEnd ?? 2)) * fps);
-    const child = spawn(
-      ffmpeg,
-      [
-        '-y',
-        '-loglevel',
-        'error',
-        '-f',
-        'image2pipe',
-        '-framerate',
-        String(fps),
-        '-i',
-        '-',
-        ...masterArgs(fps),
-        '-r',
-        String(fps),
-        temporary,
-      ],
-      { stdio: ['pipe', 'inherit', 'inherit'] },
-    );
-    // If ffmpeg dies, report its exit status rather than a broken pipe.
-    let failed: Error | undefined;
-    const done = exited(child, 'ffmpeg').catch((error: unknown) => {
-      failed = error instanceof Error ? error : new Error(String(error));
-    });
-    const stdin = child.stdin;
-    stdin.on('error', () => undefined);
-    const send = (frame: Buffer): Promise<void> => {
-      if (failed) {
-        return Promise.reject(failed);
-      }
-      return new Promise((resolve) => {
-        if (stdin.write(frame)) {
-          resolve();
-          return;
+    const args = [
+      '-y',
+      '-loglevel',
+      'error',
+      '-f',
+      'image2pipe',
+      '-framerate',
+      String(fps),
+      '-i',
+      '-',
+      ...masterArgs(fps),
+      '-r',
+      String(fps),
+      temporary,
+    ];
+    const screenshots = await encodeFrames(ffmpeg, args, async (send) => {
+      let frame: Buffer | undefined;
+      let cursor = 0;
+      let taken = 0;
+      for (let i = 0; i < total; i++) {
+        const t = Math.min(i / fps, stage.duration);
+        let changed = frame === undefined;
+        while (cursor < stage.eventTimes.length && stage.eventTimes[cursor]! <= t) {
+          cursor++;
+          changed = true;
         }
-        const settle = (): void => {
-          stdin.off('drain', settle);
-          stdin.off('close', settle);
-          resolve();
-        };
-        stdin.on('drain', settle);
-        stdin.on('close', settle);
-      });
-    };
-
-    let frame: Buffer | undefined;
-    let cursor = 0;
-    let screenshots = 0;
-    for (let i = 0; i < total; i++) {
-      const t = Math.min(i / fps, stage.duration);
-      let changed = frame === undefined;
-      while (cursor < stage.eventTimes.length && stage.eventTimes[cursor]! <= t) {
-        cursor++;
-        changed = true;
+        if (changed) {
+          await browser.evaluate(`window.stage.seek(${JSON.stringify(t)})`);
+          frame = await screenshot();
+          taken++;
+        }
+        await send(frame!);
+        if (i % fps === 0) {
+          options.onProgress?.(i, total);
+        }
       }
-      if (changed) {
-        await browser.evaluate(`window.stage.seek(${JSON.stringify(t)})`);
-        frame = await screenshot();
-        screenshots++;
-      }
-      await send(frame!);
-      if (i % fps === 0) {
-        options.onProgress?.(i, total);
-      }
-    }
-    stdin.end();
-    await done;
-    if (failed) {
-      throw failed;
-    }
+      return taken;
+    });
     publish(temporary, masterPath);
     return {
       master: masterPath,
