@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { extractMarkers, formatCast, markerSequence, markerTimes, parseCast } from '../src/cast.js';
+import { extractMarkers, formatCast, markerSequence, markerTimes, parseCast } from '../src/backends/terminal/cast.js';
 
 const header = { version: 3 as const, term: { cols: 80, rows: 24 } };
 

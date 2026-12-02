@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { CliError } from '../src/errors.js';
-import { expandVars, parseScenario, stepLabel } from '../src/scenario.js';
-import { DEFAULT_PROFILE } from '../src/typing.js';
+import { CliError } from '../src/core/errors.js';
+import { expandVars, parseScenario, stepLabel } from '../src/scenario/terminal.js';
+import { DEFAULT_PROFILE } from '../src/core/typing.js';
 
 describe('scenario', () => {
   const file = '/demos/fdu/take.yaml';

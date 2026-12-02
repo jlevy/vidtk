@@ -10,9 +10,9 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CliError } from './errors.js';
-import { writeFileAtomic } from './fsutil.js';
-import { FONTS_DIR } from './paths.js';
+import { CliError } from '../core/errors.js';
+import { writeFileAtomic } from '../core/fsutil.js';
+import { FONTS_DIR } from '../core/paths.js';
 
 export const FONT_FAMILY = 'Planetaire Mono Text';
 const VERSION = 'v0.2.0';
@@ -40,7 +40,7 @@ export function stylesheet(): string {
       `@font-face {\n  font-family: '${FONT_FAMILY}';\n  font-style: ${face.style};\n  font-weight: ${face.weight};\n` +
       `  font-display: block;\n  src: url('${face.file}') format('woff2');\n}`,
   );
-  return `/* ${FONT_FAMILY} ${VERSION}, fetched by \`cli-animate fonts\`. SIL OFL 1.1. */\n\n${rules.join('\n\n')}\n`;
+  return `/* ${FONT_FAMILY} ${VERSION}, fetched by \`vidtk fonts\`. SIL OFL 1.1. */\n\n${rules.join('\n\n')}\n`;
 }
 
 /** Faces missing or not matching their pinned hash. */

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { baseInterval, DEFAULT_PROFILE, digraphFactor, keyIntervals, keyOf, REFERENCE_TEXT, Rng } from '../src/typing.js';
+import { baseInterval, DEFAULT_PROFILE, digraphFactor, keyIntervals, keyOf, REFERENCE_TEXT, Rng } from '../src/core/typing.js';
 
 const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
 

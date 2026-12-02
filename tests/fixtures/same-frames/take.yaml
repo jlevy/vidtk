@@ -1,0 +1,24 @@
+# The take the same-frames check renders. It exercises what the stage draws: the
+# prompt, bold commands, an italic comment, 256-colour and truecolour text, block
+# and shade characters, a wide glyph, a clear, and scrolling.
+title: "vidtk same-frames fixture"
+terminal: { cols: 60, rows: 10, font_size: 20 }
+typing: { seed: 3 }
+lead_in: 0.3
+tail: 0.6
+steps:
+  - comment: "# colours, blocks, and a clear"
+    hold: 0.3
+  - label: colours
+    run: "printf '\\e[31mred \\e[32mgreen \\e[1;34mbold blue\\e[0m \\e[38;5;208m208\\e[0m \\e[38;2;120;200;255mtrue\\e[0m\\n'"
+    hold: 0.4
+  - label: bars
+    run: "printf '█████▓▓▓▒▒░░  80%%\\n███▓▒░        35%%\\n漢字 wide\\n'"
+    hold: 0.4
+  - label: scroll
+    run: "for i in 1 2 3 4 5 6 7 8 9 10 11 12; do echo line $i; sleep 0.02; done"
+    hold: 0.4
+  - label: clear
+    run: "echo after clear"
+    clear: true
+    hold: 0.3

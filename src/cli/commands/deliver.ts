@@ -1,7 +1,7 @@
-/** `cli-animate deliver`: derive another delivery from a kept master, without capturing again. */
+/** `vidtk deliver`: derive another delivery from a kept master, without capturing again. */
 
 import { type Command, Option } from 'commander';
-import { deliver, masterInfo, writeRenderReceipt } from '../../render.js';
+import { deliver, masterInfo, writeRenderReceipt } from '../../render/capture.js';
 import { context, positive } from '../lib/context.js';
 
 export function registerDeliver(program: Command): void {

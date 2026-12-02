@@ -1,19 +1,18 @@
 {
-  "name": "cli-animate",
+  "name": "vidtk",
   "version": "0.1.0",
-  "private": true,
   "description": "Record real terminal sessions, replay them in a browser, and render them to video, with a frame-exact timing check",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "cli-animate": "dist/src/cli/main.js"
+    "vidtk": "dist/src/cli/main.js"
   },
   "engines": {
     "node": ">=22.12.0"
   },
   "files": [
-    "dist",
-    "stage/stage.html",
+    "dist/src",
+    "stage/terminal.html",
     "skill"
   ],
   "scripts": {
@@ -21,7 +20,7 @@
     "build": "npm run clean && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test \"dist/tests/*.test.js\" && uv run --no-project --no-config python -B -I -m unittest discover -s tests -p \"test_*.py\"",
-    "e2e": "npm run build && CLI_ANIMATE_E2E=1 node --test dist/tests/e2e.test.js"
+    "e2e": "npm run build && VIDTK_E2E=1 node --test dist/tests/e2e.test.js"
   },
   "dependencies": {
     "@xterm/xterm": "6.0.0",

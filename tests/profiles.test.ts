@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { h264Level, masterArgs, PROFILES } from '../src/profiles.js';
+import { h264Level, masterArgs, PROFILES } from '../src/core/profiles.js';
 
 describe('profiles', () => {
   const info = { width: 2972, height: 1792, fps: 60, scale: 2 };

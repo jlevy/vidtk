@@ -1,13 +1,13 @@
-/** `cli-animate record`: run a scenario for real and write its cast and receipt. */
+/** `vidtk take`: run a scenario for real and write its cast and receipt. */
 
 import { join } from 'node:path';
 import type { Command } from 'commander';
-import { record } from '../../record.js';
+import { take } from '../../backends/terminal/take.js';
 import { context, stem } from '../lib/context.js';
 
-export function registerRecord(program: Command): void {
+export function registerTake(program: Command): void {
   program
-    .command('record')
+    .command('take')
     .description('run a scenario for real and write its cast and receipt')
     .argument('<scenario>', 'scenario YAML file')
     .option('-o, --output <cast>', 'cast to write (default: out/<scenario>.cast)')
@@ -15,7 +15,7 @@ export function registerRecord(program: Command): void {
       const { options, out } = context(command);
       const cast = opts.output ?? join('out', `${stem(scenario)}.cast`);
       out.note(`recording ${scenario} (commands run for real; this takes as long as the take)`);
-      const receipt = record(scenario, cast, { quiet: options.quiet || options.json });
+      const receipt = take(scenario, cast, { quiet: options.quiet || options.json });
       const lines = receipt.steps.map(
         (s) => `  ${s.label.padEnd(24)} ${s.wall_seconds.toFixed(3)} s  exit ${String(s.exit_code ?? s.signal)}`,
       );

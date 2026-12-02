@@ -8,9 +8,9 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { parseCast } from './cast.js';
-import { CliError } from './errors.js';
-import { findProgram } from './tools.js';
+import { parseCast } from '../backends/terminal/cast.js';
+import { CliError } from '../core/errors.js';
+import { findProgram } from '../core/tools.js';
 
 export interface VerifyResult {
   ok: boolean;

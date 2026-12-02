@@ -7,20 +7,20 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { extractMarkers, formatCast, markerTimes, parseCast } from './cast.js';
 import { runHidden, type StepTiming } from './driver.js';
-import { CliError } from './errors.js';
-import { temporarySibling, writeFileAtomic, writeJsonAtomic } from './fsutil.js';
-import { CLI_MAIN } from './paths.js';
-import { loadScenario } from './scenario.js';
-import { findProgram, programVersion } from './tools.js';
+import { CliError } from '../../core/errors.js';
+import { temporarySibling, writeFileAtomic, writeJsonAtomic } from '../../core/fsutil.js';
+import { CLI_MAIN } from '../../core/paths.js';
+import { loadScenario } from '../../scenario/terminal.js';
+import { findProgram, programVersion } from '../../core/tools.js';
 
-export interface RecordReceipt {
-  kind: 'cli-animate.record';
+export interface TakeReceipt {
+  kind: 'vidtk.take';
   cast: string;
   scenario: string;
   title: string;
   terminal: string;
   duration_seconds: number;
-  typing: { model: 'cli-animate digraph model'; wpm: number; seed: number };
+  typing: { model: 'vidtk digraph model'; wpm: number; seed: number };
   command_output: 'real execution in the recording PTY, real timing';
   steps: (StepTiming & { cast_seconds: number | null })[];
   tools: Record<string, string>;
@@ -35,7 +35,7 @@ export function receiptPath(castPath: string): string {
   return castPath.replace(/\.cast$/, '') + '.receipt.json';
 }
 
-export function record(scenarioFile: string, castPath: string, options: { quiet?: boolean } = {}): RecordReceipt {
+export function take(scenarioFile: string, castPath: string, options: { quiet?: boolean } = {}): TakeReceipt {
   const scenario = loadScenario(scenarioFile);
   const asciinema = findProgram('asciinema');
   const version = programVersion(asciinema, ['--version']);
@@ -73,14 +73,14 @@ export function record(scenarioFile: string, castPath: string, options: { quiet?
 
     const timings = JSON.parse(readFileSync(sidecar, 'utf8')) as StepTiming[];
     const marks = markerTimes(events);
-    const receipt: RecordReceipt = {
-      kind: 'cli-animate.record',
+    const receipt: TakeReceipt = {
+      kind: 'vidtk.take',
       cast: castPath,
       scenario: scenario.file,
       title: scenario.title,
       terminal: `${scenario.terminal.cols}x${scenario.terminal.rows}`,
       duration_seconds: events.at(-1)?.time ?? 0,
-      typing: { model: 'cli-animate digraph model', wpm: scenario.typing.wpm, seed: scenario.typing.seed },
+      typing: { model: 'vidtk digraph model', wpm: scenario.typing.wpm, seed: scenario.typing.seed },
       command_output: 'real execution in the recording PTY, real timing',
       steps: timings.map((step) => ({ ...step, cast_seconds: marks.get(step.label) ?? null })),
       tools: { asciinema: version, node: process.version },

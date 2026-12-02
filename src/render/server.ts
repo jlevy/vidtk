@@ -8,7 +8,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { createRequire } from 'node:module';
 import { dirname, extname, join, normalize, sep } from 'node:path';
-import { FONTS_DIR, STAGE_DIR } from './paths.js';
+import { FONTS_DIR, STAGE_DIR } from '../core/paths.js';
 
 const resolvePackage = (name: string): string => dirname(createRequire(import.meta.url).resolve(`${name}/package.json`));
 const XTERM_DIR = resolvePackage('@xterm/xterm');
@@ -29,7 +29,7 @@ function within(root: string, relative: string): string | undefined {
 }
 
 function resolveRoute(pathname: string, castFile: string): string | undefined {
-  if (pathname === '/' || pathname === '/stage.html') return join(STAGE_DIR, 'stage.html');
+  if (pathname === '/' || pathname === '/terminal.html') return join(STAGE_DIR, 'terminal.html');
   if (pathname === '/recording.cast') return castFile;
   if (pathname.startsWith('/fonts/')) return within(FONTS_DIR, pathname.slice('/fonts/'.length));
   if (pathname.startsWith('/xterm/')) return within(XTERM_DIR, pathname.slice('/xterm/'.length));

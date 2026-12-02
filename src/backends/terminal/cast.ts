@@ -28,9 +28,9 @@ export interface Cast {
   events: CastEvent[];
 }
 
-/** The in-band step marker the driver writes: ESC ] 1337 ; cli-animate=<label> BEL. */
-export const MARKER_PREFIX = '\u001b]1337;cli-animate=';
-const MARKER = /\u001b\]1337;cli-animate=([^\u0007]*)\u0007/g;
+/** The in-band step marker the driver writes: ESC ] 1337 ; vidtk=<label> BEL. */
+export const MARKER_PREFIX = '\u001b]1337;vidtk=';
+const MARKER = /\u001b\]1337;vidtk=([^\u0007]*)\u0007/g;
 
 export function markerSequence(label: string): string {
   return `${MARKER_PREFIX}${label.replace(/[\u0000-\u001f]/g, ' ')}\u0007`;

@@ -1,8 +1,8 @@
-/** `cli-animate skill`: print the agent skill. */
+/** `vidtk skill`: print the agent skill. */
 
 import { readFileSync } from 'node:fs';
 import type { Command } from 'commander';
-import { SKILL_FILE } from '../../paths.js';
+import { SKILL_FILE } from '../../core/paths.js';
 
 export function registerSkill(program: Command): void {
   program

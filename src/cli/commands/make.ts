@@ -1,14 +1,14 @@
-/** `cli-animate make`: fonts, record, capture, verify, and deliver in one step. */
+/** `vidtk make`: fonts, record, capture, verify, and deliver in one step. */
 
 import { join } from 'node:path';
 import type { Command } from 'commander';
-import { EXIT_CHECK_FAILED } from '../../errors.js';
-import { fetchFonts } from '../../fonts.js';
-import { PROFILES } from '../../profiles.js';
-import { record } from '../../record.js';
-import { loadScenario } from '../../scenario.js';
-import { capture, deliver, writeRenderReceipt } from '../../render.js';
-import { verify } from '../../verify.js';
+import { EXIT_CHECK_FAILED } from '../../core/errors.js';
+import { fetchFonts } from '../../render/fonts.js';
+import { PROFILES } from '../../core/profiles.js';
+import { take } from '../../backends/terminal/take.js';
+import { loadScenario } from '../../scenario/terminal.js';
+import { capture, deliver, writeRenderReceipt } from '../../render/capture.js';
+import { verify } from '../../verify/verify.js';
 import { context, integer, nonNegativeInteger, positive, stem } from '../lib/context.js';
 
 interface MakeOptions {
@@ -38,7 +38,7 @@ export function registerMake(program: Command): void {
       const master = join(opts.out, `${name}.master.mp4`);
       await fetchFonts();
       out.note(`recording ${scenario} (commands run for real)`);
-      const recorded = record(scenario, cast, { quiet: options.quiet || options.json });
+      const recorded = take(scenario, cast, { quiet: options.quiet || options.json });
       out.note(`capturing ${master}`);
       const captured = await capture(cast, master, {
         fps: opts.fps,

@@ -1,7 +1,7 @@
-/** `cli-animate __drive`: the in-PTY half of `record`; hidden, not for direct use. */
+/** `vidtk __drive`: the in-PTY half of `take`; hidden, not for direct use. */
 
 import type { Command } from 'commander';
-import { drive } from '../../driver.js';
+import { drive } from '../../backends/terminal/driver.js';
 
 export function registerDrive(program: Command): void {
   program

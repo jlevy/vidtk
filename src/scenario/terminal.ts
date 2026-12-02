@@ -10,8 +10,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
-import { CliError } from './errors.js';
-import { DEFAULT_PROFILE } from './typing.js';
+import { CliError } from '../core/errors.js';
+import { DEFAULT_PROFILE } from '../core/typing.js';
 
 const Step = z
   .strictObject({

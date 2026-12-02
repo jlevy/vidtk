@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { expectedChangeFrames, firstFrameAtOrAfter, parseChangedFrames } from '../src/verify.js';
+import { expectedChangeFrames, firstFrameAtOrAfter, parseChangedFrames } from '../src/verify/verify.js';
 
 describe('frame mapping', () => {
   it('puts an event in the first frame at or after it, by the renderer’s comparison', () => {

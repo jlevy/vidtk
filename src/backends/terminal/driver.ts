@@ -11,9 +11,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pc from 'picocolors';
 import { markerSequence } from './cast.js';
-import { writeJsonAtomic } from './fsutil.js';
-import { loadScenario, type Scenario, type Step, stepLabel } from './scenario.js';
-import { DEFAULT_PROFILE, enterPause, keyIntervals, Rng, type TypingProfile } from './typing.js';
+import { writeJsonAtomic } from '../../core/fsutil.js';
+import { loadScenario, type Scenario, type Step, stepLabel } from '../../scenario/terminal.js';
+import { DEFAULT_PROFILE, enterPause, keyIntervals, Rng, type TypingProfile } from '../../core/typing.js';
 
 /** Home the cursor, clear the screen and the scrollback (ED 2 and ED 3). */
 const CLEAR_SCREEN = '\u001b[H\u001b[2J\u001b[3J';

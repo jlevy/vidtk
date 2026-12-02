@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>cli-animate stage</title>
+<title>vidtk stage</title>
 <!--
-  One page, two jobs. Opened in a browser (`cli-animate serve`) it plays a recording.
-  Driven by `cli-animate render` (?mode=capture) it is the video's frame source: it hides
+  One page, two jobs. Opened in a browser (`vidtk serve`) it plays a recording.
+  Driven by `vidtk render` (?mode=capture) it is the video's frame source: it hides
   the controls, shrinks to the terminal window plus a margin, and exposes window.stage,
   which seeks on the recording's own clock. The web replay and the video are the same
   pixels.
@@ -108,7 +108,7 @@ try {
   const faces = ["", "italic ", "800 ", "italic 800 "].map((f) => `${f}${requestedFontSize}px "${FAMILY}"`);
   await Promise.all(faces.map((f) => document.fonts.load(f)));
   const missing = faces.filter((f) => !document.fonts.check(f));
-  if (missing.length) throw new Error(`fonts not loaded: ${missing.join(", ")} (run \`cli-animate fonts\`)`);
+  if (missing.length) throw new Error(`fonts not loaded: ${missing.join(", ")} (run \`vidtk fonts\`)`);
 
   // Snap the font size so a cell is a whole number of device pixels. Block glyphs span
   // exactly one advance; at a fractional cell width their anti-aliased edges leave faint

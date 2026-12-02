@@ -1,8 +1,8 @@
-/** `cli-animate render`: capture a cast through the stage page and deliver one profile. */
+/** `vidtk render`: capture a cast through the stage page and deliver one profile. */
 
 import { type Command, Option } from 'commander';
-import { PROFILE_NAMES, PROFILES, type ProfileName } from '../../profiles.js';
-import { render } from '../../render.js';
+import { PROFILE_NAMES, PROFILES, type ProfileName } from '../../core/profiles.js';
+import { render } from '../../render/capture.js';
 import { context, integer, nonNegativeInteger, positive } from '../lib/context.js';
 
 interface RenderOptions {

@@ -1,11 +1,11 @@
-/** `cli-animate doctor`: report the external programs and assets the pipeline needs. */
+/** `vidtk doctor`: report the external programs and assets the pipeline needs. */
 
 import { existsSync } from 'node:fs';
 import type { Command } from 'commander';
 import { chromium } from 'playwright-core';
-import { EXIT_CHECK_FAILED } from '../../errors.js';
-import { missingFaces } from '../../fonts.js';
-import { programOutput, programVersion, whichProgram } from '../../tools.js';
+import { EXIT_CHECK_FAILED } from '../../core/errors.js';
+import { missingFaces } from '../../render/fonts.js';
+import { programOutput, programVersion, whichProgram } from '../../core/tools.js';
 import { context } from '../lib/context.js';
 import { ICONS } from '../lib/output.js';
 
@@ -28,7 +28,7 @@ function checks(): Record<string, Check> {
       detail: ffmpeg ? programVersion(ffmpeg, ['-version']) : 'not on PATH (needs libx264)',
     },
     chromium: { ok: existsSync(chromePath), detail: chromePath },
-    fonts: { ok: !fontsMissing, detail: fontsMissing ? 'run `cli-animate fonts`' : 'Planetaire Mono Text present' },
+    fonts: { ok: !fontsMissing, detail: fontsMissing ? 'run `vidtk fonts`' : 'Planetaire Mono Text present' },
   };
 }
 

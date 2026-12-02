@@ -2,7 +2,7 @@
  * End to end, through the real external programs: record a tiny scenario with asciinema,
  * capture a lossless master in Chromium, require a frame-exact verify, and check the web
  * delivery's colour tags and level. Opt-in, since it needs asciinema 3, ffmpeg, a
- * Chromium, and the fonts: `npm run e2e` sets CLI_ANIMATE_E2E=1.
+ * Chromium, and the fonts: `npm run e2e` sets VIDTK_E2E=1.
  */
 
 import assert from 'node:assert/strict';
@@ -10,16 +10,16 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { parseCast } from '../src/cast.js';
-import { record } from '../src/record.js';
-import { render } from '../src/render.js';
-import { verify } from '../src/verify.js';
+import { parseCast } from '../src/backends/terminal/cast.js';
+import { take } from '../src/backends/terminal/take.js';
+import { render } from '../src/render/capture.js';
+import { verify } from '../src/verify/verify.js';
 
-const enabled = process.env.CLI_ANIMATE_E2E === '1';
+const enabled = process.env.VIDTK_E2E === '1';
 
-describe('record, render, verify', { skip: !enabled && 'set CLI_ANIMATE_E2E=1 to run' }, () => {
+describe('record, render, verify', { skip: !enabled && 'set VIDTK_E2E=1 to run' }, () => {
   it('produces a cast whose lossless render changes exactly on its events', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'cli-animate-e2e-'));
+    const dir = mkdtempSync(join(tmpdir(), 'vidtk-e2e-'));
     const scenario = join(dir, 'tiny.yaml');
     writeFileSync(
       scenario,
@@ -36,7 +36,7 @@ describe('record, render, verify', { skip: !enabled && 'set CLI_ANIMATE_E2E=1 to
       ].join('\n'),
     );
     const cast = join(dir, 'tiny.cast');
-    const receipt = record(scenario, cast, { quiet: true });
+    const receipt = take(scenario, cast, { quiet: true });
     assert.equal(receipt.steps.length, 1);
     assert.equal(receipt.steps[0]!.exit_code, 0);
     assert.ok(receipt.steps[0]!.wall_seconds >= 0.3, 'the command’s own sleep is in its wall time');

@@ -8,7 +8,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { CLI_MAIN, PACKAGE_ROOT, SKILL_FILE } from '../src/paths.js';
+import { CLI_MAIN, PACKAGE_ROOT, SKILL_FILE } from '../src/core/paths.js';
 
 // An empty PATH: these contracts must hold on a host without asciinema, ffmpeg, or Chromium.
 const run = (...args: string[]) =>

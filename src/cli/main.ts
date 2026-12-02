@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * cli-animate: record real terminal sessions, replay them in a browser, render them to
+ * vidtk: record real terminal sessions, replay them in a browser, render them to
  * video, and check the video frame by frame against the recording.
  *
  * Each command lives in `commands/`; shared CLI helpers in `lib/`. The engine modules in
@@ -10,14 +10,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Command, CommanderError, Option } from 'commander';
-import { CliError, EXIT_USAGE } from '../errors.js';
-import { PACKAGE_ROOT } from '../paths.js';
+import { CliError, EXIT_USAGE } from '../core/errors.js';
+import { PACKAGE_ROOT } from '../core/paths.js';
 import { registerDeliver } from './commands/deliver.js';
 import { registerDoctor } from './commands/doctor.js';
 import { registerDrive } from './commands/drive.js';
 import { registerFonts } from './commands/fonts.js';
 import { registerMake } from './commands/make.js';
-import { registerRecord } from './commands/record.js';
+import { registerTake } from './commands/take.js';
 import { registerRender } from './commands/render.js';
 import { registerServe } from './commands/serve.js';
 import { registerSkill } from './commands/skill.js';
@@ -27,7 +27,7 @@ import { createOutput, type GlobalOptions } from './lib/output.js';
 const { version } = JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8')) as { version: string };
 
 export function program(): Command {
-  const cli = new Command('cli-animate')
+  const cli = new Command('vidtk')
     .description('Record real terminal sessions, replay them in a browser, and render them to video')
     .version(version)
     .option('--json', 'print results as JSON on stdout')
@@ -40,12 +40,12 @@ export function program(): Command {
     .addHelpText(
       'after',
       '\nPipeline: fonts → record → capture a lossless master → verify → deliver; `make` runs it all.\n' +
-        'Agents: `cli-animate skill` prints the workflow.',
+        'Agents: `vidtk skill` prints the workflow.',
     );
 
   cli.commandsGroup('Pipeline:');
   registerMake(cli);
-  registerRecord(cli);
+  registerTake(cli);
   registerRender(cli);
   registerVerify(cli);
   registerDeliver(cli);

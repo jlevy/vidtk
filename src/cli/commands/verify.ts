@@ -1,8 +1,8 @@
-/** `cli-animate verify`: check a lossless master frame-exactly against its cast. */
+/** `vidtk verify`: check a lossless master frame-exactly against its cast. */
 
 import type { Command } from 'commander';
-import { EXIT_CHECK_FAILED } from '../../errors.js';
-import { verify } from '../../verify.js';
+import { EXIT_CHECK_FAILED } from '../../core/errors.js';
+import { verify } from '../../verify/verify.js';
 import { context, integer } from '../lib/context.js';
 
 export function registerVerify(program: Command): void {

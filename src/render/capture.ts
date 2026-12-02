@@ -15,12 +15,12 @@ import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { chromium } from 'playwright-core';
-import { CliError } from './errors.js';
+import { CliError } from '../core/errors.js';
 import { missingFaces } from './fonts.js';
-import { publish, temporarySibling, writeJsonAtomic } from './fsutil.js';
-import { masterArgs, type ProfileName, profile as getProfile } from './profiles.js';
+import { publish, temporarySibling, writeJsonAtomic } from '../core/fsutil.js';
+import { masterArgs, type ProfileName, profile as getProfile } from '../core/profiles.js';
 import { startStageServer } from './server.js';
-import { findProgram, programVersion, whichProgram } from './tools.js';
+import { findProgram, programVersion, whichProgram } from '../core/tools.js';
 
 export interface RenderOptions {
   profile?: string;
@@ -63,7 +63,7 @@ export interface StreamInfo {
 }
 
 export interface RenderReceipt {
-  kind: 'cli-animate.render';
+  kind: 'vidtk.render';
   video: string;
   cast: string;
   profile: ProfileName;
@@ -94,7 +94,7 @@ function exited(child: ChildProcess, what: string): Promise<void> {
 /** Capture a cast into a lossless RGB master at `masterPath`. */
 export async function capture(castPath: string, masterPath: string, options: RenderOptions = {}): Promise<Capture> {
   if (!existsSync(castPath)) throw new CliError(`cast not found: ${castPath}`);
-  if (missingFaces().length > 0) throw new CliError('fonts are missing or unverified: run `cli-animate fonts` first');
+  if (missingFaces().length > 0) throw new CliError('fonts are missing or unverified: run `vidtk fonts` first');
   const fps = options.fps ?? 60;
   const scale = options.scale ?? 2;
   const margin = options.margin ?? 32;
@@ -125,7 +125,7 @@ export async function capture(castPath: string, masterPath: string, options: Ren
     // Lay out in a viewport larger than any window, then shrink it to the stage.
     const page = await browser.newPage({ viewport: { width: 4000, height: 3000 }, deviceScaleFactor: scale });
     const query = new URLSearchParams({ mode: 'capture', margin: String(margin), font: String(options.fontSize ?? 22) });
-    await page.goto(`${server.url}/stage.html?${query.toString()}`);
+    await page.goto(`${server.url}/terminal.html?${query.toString()}`);
     await page.waitForFunction(() => 'stageReady' in window || 'stageError' in window, null, { timeout: 30_000 });
     const failure = await page.evaluate(() => (window as unknown as { stageError?: string }).stageError);
     if (failure) throw new CliError(`stage failed: ${failure}`);
@@ -289,7 +289,7 @@ export function writeRenderReceipt(
   const ffmpeg = findProgram('ffmpeg');
   const { master, ...captureFields } = captured;
   const receipt: RenderReceipt = {
-    kind: 'cli-animate.render',
+    kind: 'vidtk.render',
     video: videoPath,
     cast: castPath,
     profile: profileName,
