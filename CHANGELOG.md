@@ -19,17 +19,21 @@ First release of vidtk, extracted from fdu’s `cli-animate`.
 - Every capture and encoding value is a setting, set by flag (`--set`), scenario, or
   default in that order; `vidtk settings` and `--dry-run` show each value and its
   source, and receipts record them.
-  The [encoding guide](docs/encoding-guide.md) covers how to choose each one.
+  The [encoding guide](docs/guide/encoding.md) covers how to choose each one.
 - Animated WebP delivery (`--webp`, `--profile webp`), and a still PNG (`--still`) for
-  reduced motion and fallbacks; the encoding guide covers delivering to a README.
+  reduced motion and fallbacks.
 - Size budgets: `--max-bytes` warns when a delivery is over and names what to lower.
 - Terminal font family, line height, and colour theme are settable.
-- `vidtk publish` attaches a demo’s README images and MP4 to a GitHub release (or, with
-  `--host attachments`, to an issue, for a README that is also a PyPI page), reads each
-  back by size and SHA-256, and only then writes a declaration and the README’s
-  `<picture>` embed. `vidtk check` checks the README against the declarations offline,
-  for a repository’s lint, and `vidtk check --release` checks the release.
-  See [Publishing a Demo](README.md#publishing-a-demo).
+- Publishing a demo to a README, on any host: `vidtk prepare` copies the deliveries to
+  a content-addressed set with a manifest and prints the commands that publish it;
+  `vidtk check <base-url>` reads the set back, all or none, by size and SHA-256;
+  `vidtk embed --write` writes the README’s `<picture>` embed and a declaration;
+  `vidtk check` holds the README to the declarations offline, for a repository’s lint;
+  and `vidtk referenced --unreferenced` lists old sets to prune. vidtk runs no host’s
+  commands. See [Publishing a Demo](README.md#publishing-a-demo).
+- `vidtk guide` prints the guides shipped with the package: `github` covers publishing
+  to a GitHub README with `gh`, and `encoding` every setting.
+- `vidtk doctor` reports whether the optional `gh` is installed and signed in.
 
 <!-- This document follows common-doc-guidelines.md.
 See github.com/jlevy/practical-prose and review guidelines before editing.

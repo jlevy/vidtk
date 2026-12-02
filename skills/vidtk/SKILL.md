@@ -3,7 +3,7 @@ name: vidtk
 description: >-
   Make verified demo videos of command-line programs: terminal recordings, README
   GIFs, screencasts, and MP4s of a CLI or TUI really running, with a frame-exact
-  timing check, and publish them to a GitHub release for a README. Use when asked for a
+  timing check, and prepare them for a README on any host. Use when asked for a
   demo video, README GIF, screencast, terminal recording, a video that shows how fast a
   command really runs, or to put a demo in a README.
 ---
@@ -76,30 +76,25 @@ default. `vidtk settings demo.yaml` and `vidtk make demo.yaml --dry-run` print e
 value and where it came from, without running anything.
 
 - For a README, add `--gif --webp --still`: WebP as the image, the GIF as the fallback
-  that npm and PyPI show, and the still for reduced motion; the guide has the markup.
+  that npm and PyPI show, and the still for reduced motion.
   A GIF rate must be 100/n (50, 33.333, 25, 20).
 - `--max-bytes 5MB` warns when a delivery is larger and names the knob to turn first:
   frame rate, then width, then quality.
-- The [encoding guide](https://github.com/jlevy/vidtk/blob/main/docs/encoding-guide.md)
-  gives each setting’s default, range, and measured cost. Add `--json` to any command for machine-readable
-results; exit 1 means a check failed, 2 a usage or environment error.
+- `vidtk guide encoding` gives each setting’s default, range, and measured cost.
+
+Add `--json` to any command for machine-readable results; exit 1 means a check failed,
+2 a usage or environment error. `vidtk --help` lists every command.
 
 ## Publish to a README
 
-Never commit demo media. With a signed-in `gh` and `<!-- vidtk:demo -->` and
-`<!-- /vidtk:demo -->` where the demo goes in the README:
+Never commit demo media. The loop: `prepare` → upload the set to a host →
+`check <base-url> --manifest <m> && embed <base-url> --manifest <m> --write` → commit; later,
+`referenced --unreferenced` lists old sets to prune. vidtk prints each step as a command
+and runs none of them; uploading and deleting change a host people can see, so get the
+user’s yes first.
 
-```sh
-vidtk publish demo.yaml --release v1.2.0   # upload, read back, then write the declaration and embed
-vidtk check                                # offline; add it to the repository's lint
-vidtk check --release                      # online: the release holds the declared bytes
-```
-
-`publish` changes a release that people can see: get the user’s yes for the tag first.
-It refuses a same-named asset with other bytes (it prints the `gh release delete-asset`
-command; run it only with the user’s yes), and declares nothing for a draft release.
-When the README is also a PyPI page, use `--host attachments --issue <n>` (gh 2.99+).
-Commit the declaration (`docs/demos/<name>.yaml`) and the README together.
+- `vidtk guide github`: what to make, where to host it, the embed, and the `gh` commands.
+- `vidtk doctor`: whether `gh` is installed and signed in.
 
 ## Done When
 

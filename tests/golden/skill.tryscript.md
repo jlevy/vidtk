@@ -72,7 +72,7 @@ name: vidtk
 description: >-
   Make verified demo videos of command-line programs: terminal recordings, README
   GIFs, screencasts, and MP4s of a CLI or TUI really running, with a frame-exact
-  timing check, and publish them to a GitHub release for a README. Use when asked for a
+  timing check, and prepare them for a README on any host. Use when asked for a
   demo video, README GIF, screencast, terminal recording, a video that shows how fast a
   command really runs, or to put a demo in a README.
 ---

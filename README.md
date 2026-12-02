@@ -79,10 +79,13 @@ It never writes into its own package, so it runs the same from a read-only `npx`
 | `verify <cast> <master>` | Check the lossless master frame by frame against the cast |
 | `deliver <master> -o video [--profile web\|gif\|webp\|still]` | Derive another delivery from a kept master |
 | `serve <cast>` | Serve the replay page on localhost |
-| `publish <scenario> --release <tag> [--host release\|attachments] [--issue n]` | Attach the README images and MP4 to a release or an issue, read them back, and write the declaration and the README’s embed |
-| `check [declaration...] [--release]` | Check that the README embeds the declared demo and Git tracks no demo media; `--release` also reads the host |
+| `prepare <scenario> [--base-url url \| --repo o/r --tag t]` | Copy the deliveries to a content-addressed set with its manifest, and print the commands that publish it |
+| `check [base-url] [--manifest file] [--remote]` | Check that the README embeds the declared set and Git tracks no demo media; with a base URL or `--remote`, read the set back from its host, all or none |
+| `embed <base-url> --manifest file [--write]` | Print the README embed of a set; `--write` puts it in the README and writes the declaration |
+| `referenced <file...> [--unreferenced dir\|listing]` | List the sets the files name; with `--unreferenced`, the files of known sets they do not, to prune |
 | `settings [file]` | List every setting with its value and where it came from |
-| `doctor` | Report the programs and fonts the pipeline needs |
+| `doctor` | Report the programs and fonts the pipeline needs, and whether the optional `gh` is signed in |
+| `guide [topic]` | List the guides, or print one, such as `github` |
 | `fonts` | Fetch the pinned Planetaire Mono fonts into the cache, verified by SHA-256 |
 | `skill` / `skill install [--user] [--dry-run]` | Print the agent skill, or install it |
 
@@ -141,77 +144,45 @@ Typing comes in bursts, fast within a word with irregular pauses between words; 
 | `still` | Reduced motion and fallbacks: one frame as PNG, the last by default |
 
 Every value behind them, from frame rate and scale to CRF, palette, and quality, is a
-setting. The [encoding guide](docs/encoding-guide.md) gives each one’s default, a typical
+setting. The [encoding guide](docs/guide/encoding.md) gives each one’s default, a typical
 range, how to choose it, and measured sizes, and covers size budgets (`--max-bytes`).
 
 ## Publishing a Demo
 
-A README demo needs no media in the repository.
-`vidtk publish` puts the README’s files on a GitHub release, reads each one back as
-GitHub serves it, and only then writes a small declaration of them and the README’s
-embed. It needs the [GitHub CLI](https://cli.github.com), signed in.
+A README demo needs no media in the repository, and vidtk needs no account anywhere: it
+prepares the files, prints the commands that upload them to whatever host you use, and
+changes the README only once that host serves every file.
 
-1. Make the deliveries a README needs:
+The loop, with any host:
 
-   ```sh
-   vidtk make demo.yaml --gif --webp --still
-   ```
+1. **Make** the deliveries a README needs:
+   `vidtk make demo.yaml --gif --webp --still`.
+2. **Prepare** a delivery set: `vidtk prepare demo.yaml --base-url <url>`.
+   It copies the animated WebP, the fallback GIF or still, the still for reduced motion,
+   and the MP4 to `out/sets/demo-<set id>.*`, with a manifest of their sizes and
+   SHA-256 digests. The set id is a hash of their bytes, so a new recording gets new
+   names and nothing a published README points at is ever replaced.
+   It then prints the remaining steps as commands.
+3. **Upload** every file of the set, the manifest included, so that `<url><name>`
+   serves each.
+4. **Check, then embed**:
+   `vidtk check <url> --manifest <manifest> && vidtk embed <url> --manifest <manifest> --write`.
+   `check` reads each file back, all or none; only if it passes does `embed --write`
+   replace what is between `<!-- vidtk:demo -->` and `<!-- /vidtk:demo -->` with a
+   `<picture>` and a link to the MP4, and write the declaration,
+   `docs/demos/demo.json`.
+5. **Commit** the README and the declaration, and run `vidtk check` in your lint: it
+   needs no network, and fails a README that embeds anything but the declared set, or a
+   repository that tracks demo media.
+6. **Prune** later: `vidtk referenced README.md --unreferenced <listing>` prints the
+   files of every set no README names.
 
-2. Mark where the demo goes in `README.md`.
-   The marker’s name is `vidtk:` and the scenario’s file name:
-
-   ```html
-   <!-- vidtk:demo -->
-   <!-- /vidtk:demo -->
-   ```
-
-3. Publish to the release the demo belongs to:
-
-   ```sh
-   vidtk publish demo.yaml --release v1.2.0
-   ```
-
-   It uploads the still PNG, the animated WebP, the fallback image, and the MP4 with
-   `gh release upload`, never with `--clobber`. A file the release already holds with the
-   same bytes is skipped, and one of the same name with other bytes is refused, with the
-   `gh release delete-asset` command that removes it.
-   It then reads the release back and requires GitHub’s size and SHA-256 digest for every
-   file. Only then does it write `docs/demos/demo.yaml` and replace what is between the
-   markers with a `<picture>` (the still for readers who prefer reduced motion, the WebP,
-   and a GIF or still fallback) and a link to the MP4.
-   It publishes only what vidtk delivered: each file’s receipt must record its bytes.
-
-4. Commit the declaration and the README.
-
-5. Run `vidtk check` in your lint.
-   It needs no network: each declaration is well formed, the README embeds exactly the
-   declared files by their tagged URLs and links the declared MP4, and Git tracks no
-   demo media. An embed inside an HTML comment or a code fence does not count.
-   `vidtk check --release` also reads the release: it is published, not a draft, and
-   holds every declared file with its declared size and digest.
-
-A draft release takes the files but gets no declaration, since its assets are not public
-and a README naming them would show a broken image.
-Publish the release, then run `vidtk publish` again: it uploads nothing and writes the
-declaration. This is how a demo reaches a repository whose releases are immutable once
-published. `publish` never creates, publishes, or deletes a release.
-
-PyPI shows a README’s images through a proxy that refuses anything not typed `image/*`,
-and GitHub serves release assets as `application/octet-stream`.
-When the README is also a PyPI page, attach the files to an issue instead; GitHub serves
-attachments with their image type.
-This needs gh 2.99 or later:
-
-```sh
-vidtk publish demo.yaml --host attachments --issue 12
-```
-
-The host, the image width, the fallback, the alt text, the markers, and the declaration’s
-path are settings (`publish.*`); the
-[encoding guide](docs/encoding-guide.md#publishing-publish) gives each one’s default and
-how to choose it, and its
-[Delivering to a GitHub README](docs/encoding-guide.md#delivering-to-a-github-readme)
-section explains the markup.
+For a GitHub release, `vidtk prepare demo.yaml --repo OWNER/REPO --tag demos` prints the
+loop as `gh` commands. `vidtk guide github` covers what to make, the settings, where to
+host for github.com, npm, and PyPI, the exact embed, and what has been verified, and
+`vidtk doctor` reports whether gh is installed and signed in.
+The `publish.*` settings are in the
+[encoding guide](docs/guide/encoding.md#publishing-publish).
 
 ## Receipts
 
