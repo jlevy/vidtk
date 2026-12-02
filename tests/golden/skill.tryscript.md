@@ -66,14 +66,15 @@ $ find .agents .claude -type f | sort
 ```
 
 ```console
-$ sed -n '1,9p' .agents/skills/vidtk/SKILL.md
+$ sed -n '1,10p' .agents/skills/vidtk/SKILL.md
 ---
 name: vidtk
 description: >-
   Make verified demo videos of command-line programs: terminal recordings, README
   GIFs, screencasts, and MP4s of a CLI or TUI really running, with a frame-exact
-  timing check. Use when asked for a demo video, README GIF, screencast, terminal
-  recording, or a video that shows how fast a command really runs.
+  timing check, and publish them to a GitHub release for a README. Use when asked for a
+  demo video, README GIF, screencast, terminal recording, a video that shows how fast a
+  command really runs, or to put a demo in a README.
 ---
 <!-- Installed by `vidtk skill install` (vidtk [VERSION]). It replaces this bundle on the next install. -->
 ? 0

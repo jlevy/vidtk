@@ -49,6 +49,7 @@ src/scenario/           the scenario schema (zod) for each backend
 src/backends/terminal/  asciinema take, the in-PTY driver, asciicast handling
 src/render/             DevTools session, stage server, fonts, capture and delivery
 src/verify/             the frame check
+src/publish/            release and attachment publishing, the declaration, the README check
 src/cli/                commands (one module each) and output helpers
 stage/terminal.html     the replay page, in play and capture modes
 skills/vidtk/           the agent skill

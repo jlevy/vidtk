@@ -24,6 +24,12 @@ First release of vidtk, extracted from fdu’s `cli-animate`.
   reduced motion and fallbacks; the encoding guide covers delivering to a README.
 - Size budgets: `--max-bytes` warns when a delivery is over and names what to lower.
 - Terminal font family, line height, and colour theme are settable.
+- `vidtk publish` attaches a demo’s README images and MP4 to a GitHub release (or, with
+  `--host attachments`, to an issue, for a README that is also a PyPI page), reads each
+  back by size and SHA-256, and only then writes a declaration and the README’s
+  `<picture>` embed. `vidtk check` checks the README against the declarations offline,
+  for a repository’s lint, and `vidtk check --release` checks the release.
+  See [Publishing a Demo](README.md#publishing-a-demo).
 
 <!-- This document follows common-doc-guidelines.md.
 See github.com/jlevy/practical-prose and review guidelines before editing.
