@@ -14,6 +14,7 @@ import {
   type ResolvedSetting,
   resolveSettings,
   type Settings,
+  SourceSchema,
   withOverrides,
 } from '../core/settings.js';
 
@@ -25,10 +26,7 @@ const TakeReceiptSchema = z.looseObject({
   title: z.string(),
   backend: z.string(),
   duration_seconds: z.number(),
-  settings: z.record(
-    z.string(),
-    z.object({ value: z.unknown(), source: z.enum(['flag', 'file', 'default']) }),
-  ),
+  settings: z.record(z.string(), z.object({ value: z.unknown(), source: SourceSchema })),
 });
 export type TakeReceiptSummary = z.infer<typeof TakeReceiptSchema>;
 

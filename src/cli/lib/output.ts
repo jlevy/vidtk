@@ -62,6 +62,14 @@ export function createOutput(options: GlobalOptions) {
         process.stdout.write(`${human}\n`);
       }
     },
+    /** A result that is a list, one item per line, for a pipe: nothing at all when empty. */
+    resultLines(value: unknown, lines: string[]): void {
+      if (options.json) {
+        process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
+      } else if (lines.length > 0) {
+        process.stdout.write(`${lines.join('\n')}\n`);
+      }
+    },
     /** A warning on stderr, even with --quiet; with --json the result carries it instead. */
     warn(message: string): void {
       if (!options.json) {

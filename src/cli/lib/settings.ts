@@ -1,6 +1,7 @@
 /** The settings flags the commands share, and how they print resolved settings. */
 
 import { type Command, Option } from 'commander';
+import { CHANNEL_NAMES } from '../../core/channels.js';
 import { type Override, parseOverride, type ResolvedSetting } from '../../core/settings.js';
 import { readDocument } from '../../scenario/envelope.js';
 import { integer, nonNegativeInteger, positive } from './context.js';
@@ -8,6 +9,7 @@ import type { Output } from './output.js';
 
 export interface SettingsFlags {
   set: string[];
+  channel?: string;
   settings?: string;
   fps?: number;
   scale?: number;
@@ -27,12 +29,19 @@ export function addSettingsOptions(
   command: Command,
   features: { file?: boolean; capture?: boolean; budget?: boolean; dryRun?: boolean } = {},
 ): Command {
-  command.option(
-    '--set <path=value>',
-    'set any setting, repeatable (`vidtk settings` lists them)',
-    collect,
-    [],
-  );
+  command
+    .option(
+      '--set <path=value>',
+      'set any setting, repeatable (`vidtk settings` lists them)',
+      collect,
+      [],
+    )
+    .addOption(
+      new Option(
+        '--channel <name>',
+        'apply a channel profile under the file and the flags (`vidtk channels` lists them)',
+      ).choices([...CHANNEL_NAMES]),
+    );
   if (features.file) {
     command.option(
       '--settings <file>',
@@ -81,11 +90,12 @@ export function flagOverrides(flags: SettingsFlags): Override[] {
       named.push({ key, value });
     }
   };
+  add('channel', flags.channel);
   add('video.fps', flags.fps);
   add('video.scale', flags.scale);
   add('video.margin', flags.margin);
   add('terminal.font_size', flags.fontSize);
-  for (const profile of ['web', 'gif', 'webp'] as const) {
+  for (const profile of ['web', 'gif', 'webp', 'webm'] as const) {
     add(`video.${profile}.max_bytes`, flags.maxBytes);
   }
   return [...named, ...flags.set.map(parseOverride)];

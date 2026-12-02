@@ -9,12 +9,16 @@ and what it costs in size or quality, with the measurements behind the defaults.
 A setting is a dotted path, such as `video.gif.fps`. It resolves in this order:
 
 1. A command-line flag: `--set <path>=<value>` (repeatable), or a named flag such as
-   `--fps` (`video.fps`), `--scale`, `--margin`, `--font-size`, or `--max-bytes`.
+   `--fps` (`video.fps`), `--scale`, `--margin`, `--font-size`, `--max-bytes`, or
+   `--channel` (`channel`).
    A later `--set` wins over a named flag.
 2. The scenario file (YAML, or the YAML front matter of a Markdown file), where settings
    sit at the top level beside `steps`, or the file `render`, `deliver`, and `serve`
    read with `--settings` (a scenario file works there too).
-3. The default, from `DEFAULTS` in [`src/core/settings.ts`](../src/core/settings.ts),
+3. The channel profile that the flags or the file name with `channel`, such as
+   `github-readme` or `x`; see [Channels](#channels).
+   `vidtk settings` shows its values as `channel:<name>`.
+4. The default, from `DEFAULTS` in [`src/core/settings.ts`](../../src/core/settings.ts),
    where each default has its reason beside it.
 
 A `--set` value is read as YAML, so `--set video.webp.lossless=true` is a boolean and
@@ -33,6 +37,15 @@ Each receipt records the settings that shaped its file and where each came from.
 The tables list every setting.
 `tests/encoding-guide.test.ts` checks that they name each setting once and that every
 default shown matches `DEFAULTS`, so the tables cannot drift from the code.
+
+### Channel, Deliveries, and Limits
+
+| Setting | Default | Typical | Controls, and how to choose |
+| --- | --- | --- | --- |
+| `channel` | `null` | | The channel profile (`--channel`): the values for one place a video is shown, applied under the file’s and the flags’. `null` applies none. See [Channels](#channels). |
+| `deliveries` | `["web"]` | | What `make` writes, in this order; `--gif`, `--webp`, `--webm`, and `--still` add to it. Each channel names its own. |
+| `limits.max_seconds` | `null` | | The longest the video may run. `make` and `deliver` warn past it, as they do over a size budget; a channel sets its platform’s limit. |
+| `limits.aspect` | `null` | | Width over height, as `[narrowest, widest]`. `make` and `deliver` warn outside it and name `terminal.cols` and `terminal.rows`, which set a terminal take’s shape. |
 
 ### Terminal
 
@@ -62,11 +75,11 @@ ratio is `video.scale`.
 
 | Setting | Default | Typical | Controls, and how to choose |
 | --- | --- | --- | --- |
-| `typing.wpm` | `220` | 120–250 | Typing speed, as a fast typist’s burst rate. Slower than about 150 makes viewers wait for the command; the model is in [`src/core/typing.ts`](../src/core/typing.ts). |
+| `typing.wpm` | `220` | 120–250 | Typing speed, as a fast typist’s burst rate. Slower than about 150 makes viewers wait for the command; the model is in [`src/core/typing.ts`](../../src/core/typing.ts). |
 | `typing.seed` | `1` | | Fixes the random typing rhythm. Change it to get a different rhythm, and keep it fixed to remake a demo identically. |
 | `typing.jitter` | `0.3` | 0.15–0.4 | Spread of each key interval (log-normal sigma). 0 types like a metronome, which reads as fake; a larger spread reads as hesitation. |
 | `pointer.seed` | `1` | | Fixes the random path and speed of every pointer move, as `typing.seed` fixes the typing. |
-| `pointer.fitts_a` | `0.12` | 0.05–0.2 | Seconds a GUI pointer move takes before distance counts. The model is in [`src/core/pointer.ts`](../src/core/pointer.ts). |
+| `pointer.fitts_a` | `0.12` | 0.05–0.2 | Seconds a GUI pointer move takes before distance counts. The model is in [`src/core/pointer.ts`](../../src/core/pointer.ts). |
 | `pointer.fitts_b` | `0.13` | 0.1–0.2 | Seconds per bit of Fitts difficulty (distance over target width). Studies of the mouse report 0.1–0.2 s; lower moves faster than a person does. |
 | `pointer.jitter` | `0.12` | 0.05–0.2 | Spread of a move’s duration (log-normal sigma). 0 makes every equal move take equal time, which reads as a script. |
 | `pointer.bow` | `0.06` | 0–0.1 | Typical bow of a path to one side, as a fraction of its length. 0 moves in straight lines. |
@@ -146,12 +159,47 @@ Homebrew’s `ffmpeg` has none; `ffmpeg-full` does.
 | `video.webp.loop` | `0` | | 0 loops forever; n plays n times. |
 | `video.webp.max_bytes` | `5242880` | 3–5 MB | Size budget (5 MiB); see [Size Budgets](#size-budgets). |
 
+### AV1 WebM (`webm`)
+
+AV1 needs an ffmpeg built with SVT-AV1 (`vidtk doctor` says whether yours has it);
+Homebrew’s `ffmpeg` and `ffmpeg-full` both have it.
+A page lists the WebM before the MP4, so browsers that decode AV1 fetch the smaller file
+and the rest the MP4; `vidtk guide landing-page` has the markup.
+Like `web`, it is converted with the BT.709 matrix in limited range and tagged so.
+
+| Setting | Default | Typical | Controls, and how to choose |
+| --- | --- | --- | --- |
+| `video.webm.fps` | `null` | 30–60 | Frame rate; `null` keeps the capture rate. |
+| `video.webm.scale` | `null` | 1–2 | Device pixels per CSS pixel; `null` keeps the capture scale. |
+| `video.webm.crf` | `35` | 30–40 | Quality, 0–63: lower is better and larger. On the terminal sample, 35 matched the web MP4’s luma SSIM against the master (0.99970 against 0.99967) at 64% of its size; 30 was 72%, and 40 was 56% with a lower SSIM (0.99963). |
+| `video.webm.preset` | `6` | 4–8 | Encoder speed, 0–13: lower is slower and smaller. At CRF 35 on the terminal sample, 4 was 8% smaller and took 33 s against 11 s; 8 was 8% larger and took 8 s. |
+| `video.webm.max_bytes` | `null` | | Size budget; see [Size Budgets](#size-budgets). |
+
 ### Still Image (`still`)
 
 | Setting | Default | Typical | Controls, and how to choose |
 | --- | --- | --- | --- |
 | `video.still.at` | `null` | | Seconds into the take; `null` is the last frame, which usually shows the outcome. Pick the moment that explains the tool on its own: it is what readers who prefer reduced motion see, and the fallback when a GIF is over budget. |
 | `video.still.width` | `null` | | Pixels; `null` is the 1× width, which matches the animated image it stands in for. |
+
+### Publishing (`publish`)
+
+These shape the delivery set `vidtk prepare` makes and the embed `vidtk embed` writes;
+`vidtk guide github` walks through the loop, and
+[Publishing a Demo](../../README.md#publishing-a-demo) has the short version.
+
+| Setting | Default | Typical | Controls, and how to choose |
+| --- | --- | --- | --- |
+| `publish.name` | `null` | | The demo's name in its files (`demo` gives `demo-<set id>.webp` and so on); `null` is the scenario file’s name. Give each demo in a repository its own. |
+| `publish.set_id_length` | `12` | 12–16 | Hex characters of the set id, the hash of the members' bytes that names every file. 12 is 48 bits: a demo's few sets collide with odds under 1 in 10^13, and the names stay readable. |
+| `publish.readme` | `README.md` | | The README `embed --write` updates and `check` reads, relative to the repository root. |
+| `publish.declaration` | `docs/demos/{name}.json` | | Where `embed --write` writes the declaration: the set's manifest plus `base_url`. `check` with no arguments reads every file this pattern matches, so give declarations a directory of their own. |
+| `publish.marker` | `vidtk:{name}` | | The comment pair around the embed, `<!-- vidtk:demo -->` and `<!-- /vidtk:demo -->`. `embed --write` replaces only what is between them, and refuses a README with neither. |
+| `publish.width` | `null` | 600–900 | The `<img>`’s `width` in CSS pixels; `null` leaves it out and the image shows at its own width, up to the column. GitHub turns a `height` into `max-height`, so none is written. |
+| `publish.alt` | `null` | | The image’s alt text; `null` is the scenario’s `title`, and `embed` refuses an image with neither. Say what the demo shows. |
+| `publish.fallback` | `auto` | | What the `<img>` shows, which is what npm and PyPI readers see. `auto` is the GIF unless it is missing or over `video.gif.max_bytes`, then the still; `gif` or `still` picks one. A set has a GIF only when the `<img>` shows it. |
+| `publish.link_text` | `Watch the demo as an MP4 video` | | The link to the MP4 under the image. GitHub never plays a release asset inline, so the MP4 is a link, not a `<video>`. |
+| `publish.timeout` | `120` | 30–900 | Seconds `check` waits for each file it reads back. Raise it to read a large MP4 over a slow link. |
 
 ## Size Budgets
 
@@ -167,7 +215,51 @@ The order is cheapest first:
 2. **Width.** Pixels are the next largest cost.
    Match the width the delivery will be shown at.
 3. **Length.** Shorten the take: drop a step or a hold.
-4. **Quality.** CRF for `web`, colours for `gif`, quality for `webp`.
+4. **Quality.** CRF for `web` and `webm`, colours for `gif`, quality for `webp`.
+
+A channel’s limits on length and shape (`limits.max_seconds`, `limits.aspect`) work the
+same way: outside them, `make` and `deliver` still write the file and warn with what to
+change.
+
+## Channels
+
+A channel profile names the values for one place a video is shown: the deliveries it
+needs and the settings that meet the platform’s limits.
+Select one with `--channel <name>` or `channel: <name>` in the scenario; any value it
+sets stays overridable by the file or a flag.
+
+```sh
+vidtk channels                      # every profile, with its deliveries
+vidtk channels x                    # one profile's values, each with its reason
+vidtk guide x                       # what to make, how to host and embed it, and the sources
+vidtk make demo.yaml --channel x --dry-run
+```
+
+The values live in [`src/core/channels.ts`](../../src/core/channels.ts), each with its
+reason, and each channel’s guide gives the platform limits behind them with their
+sources and the date each was checked.
+`tests/encoding-guide.test.ts` pins this table to the code.
+
+| Channel | Deliveries | Values beside the deliveries |
+| --- | --- | --- |
+| [`github-readme`](github-readme.md) | `webp gif still web` | `video.webp.fps=25`, `video.gif.fps=25`, `video.webp.max_bytes=5242880`, `video.gif.max_bytes=5242880`, `limits.max_seconds=30` |
+| [`docs-site`](docs-site.md) | `web still webp` | `video.still.at=0` |
+| [`npm`](npm.md) | `gif still web` | `video.gif.fps=25`, `video.gif.max_bytes=5242880`, `limits.max_seconds=30` |
+| [`pypi`](pypi.md) | `gif still web` | `video.gif.fps=25`, `video.gif.max_bytes=5242880`, `limits.max_seconds=30` |
+| [`landing-page`](landing-page.md) | `webm web still` | `video.still.at=0` |
+| [`x`](x.md) | `web` | `video.web.fps=30`, `video.web.scale=1`, `video.web.max_bytes=512000000`, `limits.max_seconds=140`, `limits.aspect=[0.419,2.39]` |
+| [`linkedin`](linkedin.md) | `web` | `video.web.max_bytes=5000000000`, `limits.max_seconds=600`, `limits.aspect=[0.417,2.4]` |
+| [`youtube`](youtube.md) | `web` | `video.web.max_bytes=256000000000`, `limits.max_seconds=900` |
+| [`bluesky`](bluesky.md) | `web` | `video.web.scale=1`, `video.web.max_bytes=25000000`, `limits.max_seconds=600` |
+| [`slack`](slack.md) | `web gif` | `video.web.max_bytes=1000000000` |
+| [`discord`](discord.md) | `webp web` | `video.webp.max_bytes=20000000`, `video.web.max_bytes=20000000` |
+| [`release-notes`](release-notes.md) | `gif web still` | `video.gif.fps=25`, `video.gif.max_bytes=10000000`, `video.web.max_bytes=10000000` |
+| [`slides`](slides.md) | `web gif still` | (none) |
+
+Where a platform’s pages disagree, as X’s help center and API do, a profile takes the
+stricter limit, so what it makes fits both.
+Where a limit could not be confirmed from the platform’s own pages, the guide marks it
+unverified.
 
 ## Overlays and Captions
 
@@ -177,7 +269,7 @@ title leaves the bar blank.
 
 A GUI take draws a cursor, click ripples, key badges, captions, chapters, and zooms over
 the filmed window (`video.overlays` turns the text off). The look of each is a constant,
-`LOOK` in [`src/core/overlays.ts`](../src/core/overlays.ts); the timings a scenario
+`LOOK` in [`src/core/overlays.ts`](../../src/core/overlays.ts); the timings a scenario
 plausibly changes are settings.
 
 | Setting | Default | Typical | Controls, and how to choose |
@@ -209,17 +301,18 @@ A GUI take waits on the page, so its waits and checks have thresholds.
 ## Not Yet Settable
 
 The look of the GUI overlays (margins, ripple and badge sizes and timings, the zoom’s
-pointer gap) is `LOOK` in [`src/core/overlays.ts`](../src/core/overlays.ts), kept
+pointer gap) is `LOOK` in [`src/core/overlays.ts`](../../src/core/overlays.ts), kept
 constant so every vidtk GUI video reads the same.
 The pointer’s remaining model constants (its duration bounds, bow cap and lean, and
-sample rate) are `DEFAULT_POINTER` in [`src/core/pointer.ts`](../src/core/pointer.ts).
+sample rate) are `DEFAULT_POINTER` in [`src/core/pointer.ts`](../../src/core/pointer.ts).
 
 ## Measurements
 
 Every number here is from one sample take, not a general rule: sizes depend on how much
 of the frame changes and for how long.
-`scripts/measure-deliveries.sh` derives the terminal variants from a kept master, so you
-can measure your own take the same way.
+`scripts/measure-deliveries.sh` derives the terminal variants from a kept master, and
+`scripts/measure-channels.sh` every channel’s deliveries, so you can measure your own
+take the same way.
 
 ### Terminal Sample
 
@@ -245,6 +338,53 @@ can measure your own take the same way.
 | still | (defaults) | 79 KB |
 
 Animated WebP was a third of the GIF’s size at the same frame rate.
+
+### Channels on the Terminal Sample
+
+A second take of `examples/terminal/hello.yaml`, made on 2026-12-02 on an Apple M1 Pro
+(macOS 26.5, Homebrew ffmpeg 7.1.1 with SVT-AV1): 15.6 s, 2088×952 at 2×, 60 fps, a
+563 KB master.
+Its deliveries differ slightly from the first take’s, since each take’s timing does.
+
+AV1 (`webm`) against the web MP4 (329 KB, luma SSIM 0.99967 against the master),
+at the default preset 6:
+
+| CRF (`video.webm.crf`) | Size | Share of the MP4 | Luma SSIM | Encode |
+| --- | --- | --- | --- | --- |
+| 20 | 305 KB | 93% | 0.99981 | 9 s |
+| 25 | 276 KB | 84% | 0.99978 | 8 s |
+| 30 | 238 KB | 72% | 0.99975 | 10 s |
+| 35 | 211 KB | 64% | 0.99970 | 11 s |
+| 40 | 183 KB | 56% | 0.99963 | 10 s |
+
+At CRF 35, preset 4 made 194 KB in 33 s, preset 8 229 KB in 8 s, and preset 10 264 KB
+in 4 s.
+A crop of the prompt and its output showed no visible difference between the MP4 and
+CRF 35.
+SSIM is the mean of ffmpeg’s per-frame luma SSIM against the master converted to 4:2:0
+BT.709, the conversion the deliveries use.
+
+Every channel profile’s deliveries from the same master, made with
+`scripts/measure-channels.sh`:
+
+| Channel | Deliveries | Within budgets and limits |
+| --- | --- | --- |
+| github-readme | webp 43 KB, gif 164 KB, still 79 KB, web 329 KB | yes |
+| docs-site | web 329 KB, still 22 KB, webp 43 KB | yes |
+| npm | gif 164 KB, still 79 KB, web 329 KB | yes |
+| pypi | gif 164 KB, still 79 KB, web 329 KB | yes |
+| landing-page | webm 211 KB, web 329 KB, still 22 KB | yes |
+| x | web 154 KB | yes |
+| linkedin | web 329 KB | yes |
+| youtube | web 329 KB | yes |
+| bluesky | web 167 KB | yes |
+| slack | web 329 KB, gif 164 KB | yes |
+| discord | webp 43 KB, web 329 KB | yes |
+| release-notes | gif 164 KB, web 329 KB, still 79 KB | yes |
+| slides | web 329 KB, gif 164 KB, still 79 KB | yes |
+
+The first-frame still (`docs-site`, `landing-page`) is the empty prompt, hence 22 KB.
+At 1×, the MP4 for `x` (also 30 fps) and `bluesky` is about half the 2× file.
 
 ### Window Sample
 
@@ -275,90 +415,6 @@ A second encode of the same take (25.8 s, 1200 px, duplicate frames dropped firs
 
 Dropping duplicate frames first saved only 3%, since `libwebp_anim` already merges
 identical frames, and it made the 50 fps GIF slightly larger (15.8 MB against 15.4 MB).
-
-## Delivering to a GitHub README
-
-A README image is seen in three places: on github.com, on npm, and on PyPI.
-The defaults aim at all three.
-These facts were checked on 2026-12-01; the
-[shared demo toolkit plan](https://github.com/jlevy/metabrowser/pull/1014) records how.
-
-### What to Deliver
-
-```sh
-vidtk make demo.yaml --gif --webp --still
-```
-
-- **Animated WebP as the image.** It is a third of the GIF’s size at the same rate on
-  the terminal sample, and about 40% on the window sample, and every current browser
-  plays it.
-- **A GIF as the fallback `<img>`.** github.com never downloads it, but npm and PyPI
-  always show the fallback, so it is what package-page readers see.
-  When the GIF is over its budget, use the still as the fallback instead.
-- **A still for reduced motion.** GitHub’s own pause control reaches only a bare GIF,
-  never WebP or anything inside `<picture>`, so readers who prefer reduced motion get
-  the still.
-- **The MP4 as a link.** GitHub removes a `<video>` that points at a release asset and
-  never plays video inline, so link the 2× MP4 under the image for readers who want full
-  resolution.
-- **Dark and light** are off by default.
-  A `prefers-color-scheme` pair of sources doubles the media, so make one only when the
-  app has both themes.
-
-When one frame shows the value, as with search output or a diff, embed the still alone.
-When a walkthrough runs over about 30 s, link the MP4 rather than animate it.
-
-### Width, Rate, and Length
-
-- **Width.** The README column is 838 CSS pixels on a desktop and 294–364 on phones.
-  Deliver about 1.5 times the shown width and set `width="800"` in the markup: a
-  1200 px image is then sharp on a desktop and over 3× on a phone.
-  The 1× width of a terminal take follows from `terminal.cols` and `font_size`; set
-  `video.webp.width` and `video.gif.width` when it is far from that.
-  Use 1600 px only for loops of about 12 s or less.
-- **Frame rate.** 25 fps; 50 only for scroll- or animation-heavy UI.
-  Most surveyed README loops run at 10–25 fps.
-- **Length.** 6–20 s keeps the image within its budget at 25 fps.
-- **Budget.** Aim for 3 MB; the default budget warns over 5 MiB, camo’s limit on a
-  proxied image. The median of 18 surveyed animated README demos was about 1.35 MB, and
-  only 3 were over 5 MB. 15 of 37 surveyed repositories lead with a still screenshot.
-
-### Hosting
-
-Host the files as assets of a published GitHub release, by default, or as attachments
-when the README is also a PyPI page.
-Until `vidtk publish` arrives (phase 3 of the plan), upload them yourself.
-
-- **A release** ties the media to a version and takes no repository space.
-  github.com and npm render its asset URLs unproxied, and Chromium, WebKit, and Firefox
-  play WebP and GIF from them inside `<img>`.
-  A draft release’s assets are not public, so publish the release first.
-- **Attachments** (`gh issue comment --attach`, gh 2.99 or later, or the web editor) are
-  served with their real `image/*` type.
-  PyPI proxies every README image through pypi-camo, which refuses any response not
-  typed `image/*`; release assets are typed `application/octet-stream`, so on PyPI only
-  attachments work. Images are capped at 10 MB.
-
-### Markup
-
-```html
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/OWNER/REPO/releases/download/v1.0.0/demo.png">
-  <source type="image/webp" srcset="https://github.com/OWNER/REPO/releases/download/v1.0.0/demo.webp">
-  <img src="https://github.com/OWNER/REPO/releases/download/v1.0.0/demo.gif" width="800" alt="What the demo shows">
-</picture>
-
-[Watch at full resolution](https://github.com/OWNER/REPO/releases/download/v1.0.0/demo.mp4)
-```
-
-- Put the reduced-motion source first: a browser takes the first source that matches.
-- Use absolute URLs: npm and PyPI render the README away from the repository.
-- Never wrap `<picture>` in `<a>`. Outside a repository page, as on npm, GitHub’s render
-  wraps the `<img>` in a link of its own and moves it out of the `<picture>`, which
-  orphans the WebP source.
-- Leave out `height`, `srcset` descriptors, `sizes`, `loading`, and `style`: GitHub strips
-  them or turns `height` into `max-height`.
-- PyPI keeps `<picture>` but strips `<source>`, so it always shows the `<img>`.
 
 <!-- This document follows common-doc-guidelines.md.
 See github.com/jlevy/practical-prose and review guidelines before editing.

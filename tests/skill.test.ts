@@ -11,8 +11,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'vitest';
+import { program } from '../src/cli/program.js';
 import { VERSION } from '../src/core/package.js';
 import { bundleFiles, installSkill, ownerLine, SKILL_ROOTS } from '../src/core/skill.js';
+import { parseScenario } from '../src/scenario/terminal.js';
 
 const project = (): string => mkdtempSync(join(tmpdir(), 'vidtk-skill-'));
 const snapshot = (root: string): string[] =>
@@ -29,6 +31,27 @@ describe('skill bundle', () => {
     assert.ok(pins.length > 0, 'the skill names a pinned fallback');
     assert.deepEqual([...new Set(pins)], [VERSION]);
     assert.ok(!skill.includes('Bash(npx'), 'the skill pre-approves no package runner');
+  });
+
+  it('names only commands and options this vidtk has, and a scenario it reads', () => {
+    const skill = bundleFiles().get('SKILL.md')!;
+    const cli = program();
+    const commands = new Map(cli.commands.map((c) => [c.name(), c]));
+    const named = [...skill.matchAll(/`vidtk (?:<command>|([a-z]+))([^`]*)`/g)];
+    assert.ok(named.length > 0);
+    for (const [whole, name, rest] of named) {
+      if (name === undefined) {
+        continue;
+      }
+      const command = commands.get(name);
+      assert.ok(command !== undefined, `the skill names ${whole}, not a command`);
+      for (const [flag] of (rest ?? '').matchAll(/--[\w-]+/g)) {
+        const known = [...command.options, ...cli.options].some((o) => o.long === flag);
+        assert.ok(known || flag === '--help', `${whole}: ${flag} is not an option`);
+      }
+    }
+    const example = /```yaml\n([\s\S]*?)```/.exec(skill)![1]!.replace(/^ {3}/gm, '');
+    assert.doesNotThrow(() => parseScenario(example, 'demo.yaml'));
   });
 });
 

@@ -6,7 +6,16 @@
  */
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, it } from 'vitest';
@@ -23,7 +32,7 @@ import {
 import { readTrack } from '../src/core/track.js';
 import { readTakeReceipt, takeBase, takeSettings } from '../src/gui/receipt.js';
 import { guiCompose, guiRenderSettingFor, startGuiStageServer } from '../src/render/gui.js';
-import { checkStill } from '../src/verify/gui.js';
+import { checkDelivery, checkStill } from '../src/verify/gui.js';
 
 const TAKE = join(import.meta.dirname, 'fixtures', 'same-frames-gui', 'take');
 const root = mkdtempSync(join(tmpdir(), 'vidtk-gui-take-files-'));
@@ -57,6 +66,24 @@ describe('a take read back', () => {
     assert.equal(settings.captions.min_seconds, 3);
     assert.equal(source('captions.min_seconds'), 'flag');
     assert.equal(source('verify.cursor_slack'), 'default');
+  });
+
+  it('reads back a value a channel set, and refuses a source that names no channel', () => {
+    const channelled = (source: string): string => {
+      const dir = join(root, `${source.replace(':', '-')}.take`);
+      mkdirSync(dir, { recursive: true });
+      copyFileSync(join(TAKE, 'track.jsonl'), join(dir, 'track.jsonl'));
+      const receipt = JSON.parse(readFileSync(join(TAKE, 'receipt.json'), 'utf8')) as {
+        settings: Record<string, { value: unknown; source: string }>;
+      };
+      receipt.settings['limits.max_seconds'] = { value: 140, source };
+      writeFileSync(join(dir, 'receipt.json'), JSON.stringify(receipt));
+      return dir;
+    };
+    const { settings, sources } = takeSettings(channelled('channel:x'));
+    assert.equal(settings.limits.max_seconds, 140);
+    assert.equal(sources.find((s) => s.key === 'limits.max_seconds')?.source, 'file');
+    assert.throws(() => takeSettings(channelled('channel:nowhere')), /not a GUI take receipt/);
   });
 
   it('is refused without its receipt and track', () => {
@@ -142,6 +169,17 @@ describe('what a render receipt records', () => {
     assert.equal(guiRenderSettingFor('gif', 'video.gif.fps'), true);
     assert.equal(guiRenderSettingFor('web', 'video.gif.fps'), false);
     assert.equal(guiRenderSettingFor('web', 'hygiene.deny'), false);
+  });
+});
+
+describe('the delivery check', () => {
+  it('does not apply when no web MP4 was delivered, and fails one that is missing', () => {
+    const none = checkDelivery(null, DEFAULTS.video);
+    assert.equal(none.ok, true);
+    assert.match(none.summary, /not applicable/);
+    const missing = checkDelivery(join(root, 'demo.mp4'), DEFAULTS.video);
+    assert.equal(missing.ok, false);
+    assert.equal(missing.summary, 'demo.mp4 is missing');
   });
 });
 

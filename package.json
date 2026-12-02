@@ -1,17 +1,24 @@
 {
   "name": "vidtk",
   "version": "0.1.0",
-  "description": "Make verified demo videos of software from scripts: terminal sessions and web GUIs, with macOS windows next",
+  "description": "Make verified demo and documentation videos of software in every format each channel needs: READMEs, docs, package pages, landing pages, social, chat, release notes, and slides",
   "keywords": [
     "demo",
+    "demo-video",
+    "documentation",
     "video",
     "screencast",
     "terminal",
+    "terminal-recording",
     "asciinema",
     "gif",
+    "webp",
+    "av1",
+    "readme",
+    "social-video",
     "cli",
     "recording",
-    "readme"
+    "agent-skill"
   ],
   "homepage": "https://github.com/jlevy/vidtk#readme",
   "bugs": {
@@ -32,7 +39,8 @@
     "stage/gui.html",
     "stage/terminal.html",
     "schemas",
-    "skills"
+    "skills",
+    "docs/guide"
   ],
   "engines": {
     "node": ">=22.12.0"
@@ -53,7 +61,7 @@
     "test": "npm run build && vitest run",
     "test:coverage": "npm run build && vitest run --coverage",
     "test:golden": "npm run build && tryscript run 'tests/golden/*.tryscript.md'",
-    "e2e": "npm run build && VIDTK_E2E=1 vitest run tests/e2e.test.ts",
+    "e2e": "npm run build && VIDTK_E2E=1 vitest run --no-file-parallelism tests/e2e.test.ts tests/embed-browser.test.ts",
     "e2e:gui": "npm run build && VIDTK_E2E=1 vitest run tests/gui-e2e.test.ts",
     "check:workflows": "npm run build && node dist/scripts/check-workflows.js",
     "check:package-age": "npm run build && node dist/scripts/check-package-age.js",

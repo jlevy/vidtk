@@ -71,7 +71,7 @@ const isNumber = (value: unknown): value is number => typeof value === 'number';
 const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
 
 /** The key two requests share when one repeats the other. */
-const requestKey = (fetched: RecordOf<'fetch'>): string =>
+const requestKey = (fetched: RecordOf<'request'>): string =>
   `${fetched.method} ${fetched.url}${fetched.body === '' ? '' : ` #${fetched.body}`}`;
 
 /** Audit a take's track; `ignore` names the requests that are not reads of the subject. */
@@ -103,7 +103,7 @@ export function auditTrack(
     windows.find((window) => t >= window.from && t < window.to) ?? windows.at(-1)!;
 
   const busy = ofKind(records, 'busy');
-  const fetches = ofKind(records, 'fetch').filter(
+  const fetches = ofKind(records, 'request').filter(
     (fetched) => !ignore.some((pattern) => pattern.test(fetched.url)),
   );
   const sent = new Map<string, number>();

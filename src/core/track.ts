@@ -23,7 +23,7 @@
  * | `page` | page helper | one page frame: DOM changes, whether a region moved, running animations, busy states shown |
  * | `region` | page helper | a named region's box, when it changes |
  * | `busy` | page helper | the busy selectors shown, when the set changes |
- * | `fetch` | page helper | one request the page made with `fetch`: its method, address, body hash, status, and how long it took |
+ * | `request` | page helper | one request the page made with `fetch`: its method, address, body hash, status, and how long it took |
  * | `text` | page helper | the visible text and title, for the hygiene scan |
  * | `frame` | camera | one captured frame: its file under `frames/` and its size |
  * | `title_bar` | camera | a still of the window's title bar, when a camera films it |
@@ -136,9 +136,9 @@ const KINDS = {
     busy: z.array(z.string()),
     where: z.array(z.string()).optional(),
   }),
-  fetch: z.looseObject({
+  request: z.looseObject({
     ...base,
-    kind: z.literal('fetch'),
+    kind: z.literal('request'),
     method: z.string(),
     url: z.string(),
     body: z.string(),

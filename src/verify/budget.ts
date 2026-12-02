@@ -9,13 +9,14 @@ import { statSync } from 'node:fs';
 import type { ProfileName } from '../core/profiles.js';
 
 /** The deliveries a budget applies to. */
-export type BudgetedProfile = 'web' | 'gif' | 'webp';
+export type BudgetedProfile = 'web' | 'gif' | 'webp' | 'webm';
 
 /** Each delivery's knobs: frame rate, width, and quality, the order to lower them. */
 export const SIZE_KNOBS: Record<BudgetedProfile, readonly [string, string, string]> = {
   web: ['video.web.fps', 'video.web.scale', 'video.web.crf'],
   gif: ['video.gif.fps', 'video.gif.width', 'video.gif.colors'],
   webp: ['video.webp.fps', 'video.webp.width', 'video.webp.quality'],
+  webm: ['video.webm.fps', 'video.webm.scale', 'video.webm.crf'],
 };
 
 const budgeted = (profile: ProfileName): profile is BudgetedProfile => profile in SIZE_KNOBS;
@@ -40,7 +41,7 @@ export function overBudgetAdvice(
   const [rate, width, quality] = SIZE_KNOBS[profile];
   return (
     `${formatBytes(bytes)} is over its ${formatBytes(maxBytes)} budget: lower ${rate} first, ` +
-    `then ${width}, then shorten the take, and ${quality} last (docs/encoding-guide.md)`
+    `then ${width}, then shorten the take, and ${quality} last (vidtk guide encoding)`
   );
 }
 

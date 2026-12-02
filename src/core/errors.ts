@@ -6,6 +6,7 @@ export const EXIT_USAGE = 2;
 export class CliError extends Error {
   readonly exitCode: number;
 
+  /** `options.cause` keeps the error this one explains, for `--verbose` and debuggers. */
   constructor(message: string, exitCode: number = EXIT_USAGE, options?: ErrorOptions) {
     super(message, options);
     this.name = 'CliError';

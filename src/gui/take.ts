@@ -234,7 +234,7 @@ export async function guiTake(
           taken.add(t, 'busy', { ...busy });
         }
         for (const { t, ...fetched } of logged.fetches) {
-          taken.add(t, 'fetch', { ...fetched });
+          taken.add(t, 'request', { ...fetched });
         }
       };
       let lastText = '';

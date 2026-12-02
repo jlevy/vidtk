@@ -14,7 +14,7 @@ const step = (index: number, t: number): unknown => ({
 });
 const fetched = (t: number, url: string, body = ''): unknown => ({
   t,
-  kind: 'fetch',
+  kind: 'request',
   method: body === '' ? 'GET' : 'POST',
   url,
   body,

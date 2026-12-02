@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
 import { deliveryWidth, gifRate, h264Level, masterArgs, PROFILES } from '../src/core/profiles.js';
 import { gifRateOk, resolveSettings } from '../src/core/settings.js';
+import { levelAndCodecs } from '../src/render/capture.js';
 
 const video = (overrides: { key: string; value: unknown }[] = []) =>
   resolveSettings({}, overrides).settings.video;
@@ -90,6 +91,43 @@ describe('profiles', () => {
     assert.equal(arg(webp, '-lossless'), '1');
     assert.match(arg(webp, '-vf') ?? '', /scale=800:-1/);
     assert.equal(deliveryWidth(info, null), info.width / info.scale);
+  });
+
+  it('converts and tags AV1 WebM as the web MP4 is, at the scale and rate asked', () => {
+    const webm = PROFILES.webm.deriveArgs(info, video());
+    assert.equal(arg(webm, '-c:v'), 'libsvtav1');
+    assert.equal(arg(webm, '-f'), 'webm');
+    assert.equal(arg(webm, '-crf'), String(video().webm.crf));
+    assert.ok(webm.join(' ').includes('out_color_matrix=bt709:out_range=tv'));
+    assert.equal(arg(webm, '-colorspace'), 'bt709');
+    assert.equal(arg(webm, '-color_range'), 'tv');
+    assert.ok(webm.includes('-an'));
+    const scaled = PROFILES.webm.deriveArgs(
+      info,
+      video([
+        { key: 'video.webm.scale', value: 1 },
+        { key: 'video.webm.fps', value: 30 },
+      ]),
+    );
+    assert.match(arg(scaled, '-vf') ?? '', /^fps=30,scale=1486:896:flags=lanczos:/);
+    assert.equal(arg(scaled, '-g'), '150');
+  });
+
+  it('names the level and codecs string a <source type> needs', () => {
+    assert.deepEqual(levelAndCodecs('h264', 'High', 42, 'yuv420p'), {
+      level: '4.2',
+      codecs: 'avc1.64002A',
+    });
+    assert.deepEqual(levelAndCodecs('h264', 'High', 31, 'yuv420p').codecs, 'avc1.64001F');
+    assert.deepEqual(levelAndCodecs('av1', 'Main', 9, 'yuv420p'), {
+      level: '4.1',
+      codecs: 'av01.0.09M.08',
+    });
+    assert.deepEqual(levelAndCodecs('av1', 'High', 12, 'yuv444p'), { level: '5.0' });
+    assert.deepEqual(levelAndCodecs('h264', 'High 4:4:4 Predictive', 40, 'gbrp'), {
+      level: '4.0',
+    });
+    assert.deepEqual(levelAndCodecs('png', undefined, -99, 'rgb24'), {});
   });
 
   it('takes the still from the last frame by default, or at a time within the take', () => {

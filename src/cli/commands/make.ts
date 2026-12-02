@@ -11,6 +11,7 @@ import { type DeliveryName, PROFILES } from '../../core/profiles.js';
 import { take } from '../../backends/terminal/take.js';
 import { loadAnyScenario } from '../../scenario/load.js';
 import { capture, deliver, writeRenderReceipt } from '../../render/capture.js';
+import { limitWarnings } from '../../verify/limits.js';
 import { verify } from '../../verify/verify.js';
 import { findProgram, requireEncoderFor } from '../../core/tools.js';
 import { context, ensureFonts, stem } from '../lib/context.js';
@@ -34,6 +35,7 @@ interface MakeOptions extends SettingsFlags {
   out: string;
   gif?: boolean;
   webp?: boolean;
+  webm?: boolean;
   still?: boolean;
   chrome?: string;
 }
@@ -46,6 +48,7 @@ export function registerMake(program: Command): void {
     .option('--out <dir>', 'output directory', 'out')
     .option('--gif', 'also deliver an animated GIF')
     .option('--webp', 'also deliver an animated WebP')
+    .option('--webm', 'also deliver AV1 in WebM')
     .option('--still', 'also deliver a still PNG (the last frame by default)')
     .option(
       '--chrome <path>',
@@ -57,12 +60,14 @@ export function registerMake(program: Command): void {
       const overrides = flagOverrides(opts);
       // Refuse a bad scenario or setting before any work.
       const loaded = loadAnyScenario(scenarioFile, process.env, overrides);
-      const profiles: DeliveryName[] = [
-        'web',
+      // The `deliveries` setting (a channel's, the file's, or the default), then the flags'.
+      const flagged: DeliveryName[] = [
         ...(opts.gif ? (['gif'] as const) : []),
         ...(opts.webp ? (['webp'] as const) : []),
+        ...(opts.webm ? (['webm'] as const) : []),
         ...(opts.still ? (['still'] as const) : []),
       ];
+      const profiles = [...new Set([...loaded.scenario.deliveries, ...flagged])];
       const name = stem(scenarioFile);
       const deliveries = profiles.map((p) => join(opts.out, `${name}${PROFILES[p].extension}`));
       if (loaded.backend !== 'terminal' && opts.dryRun) {
@@ -111,6 +116,10 @@ export function registerMake(program: Command): void {
         process.exitCode = EXIT_CHECK_FAILED;
         return;
       }
+      const limits = limitWarnings(captured, scenario.limits);
+      for (const warning of limits) {
+        out.warn(`${master}: ${warning}`);
+      }
       const delivered = [];
       for (const profileName of profiles) {
         const video = join(opts.out, `${name}${PROFILES[profileName].extension}`);
@@ -130,7 +139,7 @@ export function registerMake(program: Command): void {
         delivered.push({ video, size: receipt.size });
       }
       out.result(
-        { take: recorded, capture: captured, verify: verified, deliveries: delivered },
+        { take: recorded, capture: captured, verify: verified, limits, deliveries: delivered },
         `${out.colors.success('made')} ${delivered.map((d) => out.colors.path(d.video)).join(', ')}\n` +
           recorded.steps
             .map((s) => `  ${s.label.padEnd(24)} ${s.wall_seconds.toFixed(3)} s`)
@@ -180,6 +189,10 @@ async function makeGui(
   const request = guiRequest(out, scenario, scenario.sources, opts.chrome);
   out.note(`rendering ${master}`);
   const { capture: captured } = await renderGuiMasterFile(takeDir, master, request);
+  const limits = limitWarnings(captured, scenario.limits);
+  for (const warning of limits) {
+    out.warn(`${master}: ${warning}`);
+  }
   const delivered = [];
   let still: string | undefined;
   for (const profileName of profiles) {
@@ -200,12 +213,13 @@ async function makeGui(
   out.note('verifying');
   const verified = verifyGuiTake(takeDir, {
     master,
+    web: profiles.includes('web') ? join(opts.out, `${name}${PROFILES.web.extension}`) : null,
     settings: scenario,
     ...(still === undefined ? {} : { still }),
   });
   const passed = verified.checks.filter((check) => check.ok).length;
   out.result(
-    { take: taken, capture: captured, verify: verified, deliveries: delivered },
+    { take: taken, capture: captured, verify: verified, limits, deliveries: delivered },
     [
       `${verified.ok ? out.colors.success('made') : out.colors.error('made, but checks failed:')} ` +
         delivered.map((d) => out.colors.path(d.video)).join(', '),

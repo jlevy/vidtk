@@ -1,0 +1,4 @@
+#!/bin/sh
+# Serve a directory as a host would, run a command with ASSETS set to its origin, then stop
+# (asset-server.mjs).
+exec node "$(dirname "$0")/asset-server.mjs" "$@"

@@ -7,6 +7,92 @@
     {
       "type": "object",
       "properties": {
+        "channel": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "github-readme",
+                "docs-site",
+                "npm",
+                "pypi",
+                "landing-page",
+                "x",
+                "linkedin",
+                "youtube",
+                "bluesky",
+                "slack",
+                "discord",
+                "release-notes",
+                "slides"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deliveries": {
+          "default": [
+            "web"
+          ],
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "web",
+              "gif",
+              "webp",
+              "webm",
+              "still"
+            ]
+          }
+        },
+        "limits": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "max_seconds": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "aspect": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
         "terminal": {
           "default": {},
           "type": "object",
@@ -560,6 +646,70 @@
               },
               "additionalProperties": false
             },
+            "webm": {
+              "default": {},
+              "type": "object",
+              "properties": {
+                "fps": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 120
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "scale": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 4
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "crf": {
+                  "default": 35,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 63
+                },
+                "preset": {
+                  "default": 6,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 13
+                },
+                "max_bytes": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
             "still": {
               "default": {},
               "type": "object",
@@ -730,6 +880,90 @@
           },
           "additionalProperties": false
         },
+        "publish": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "name": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "set_id_length": {
+              "default": 12,
+              "type": "integer",
+              "minimum": 8,
+              "maximum": 64
+            },
+            "readme": {
+              "default": "README.md",
+              "type": "string",
+              "minLength": 1
+            },
+            "declaration": {
+              "default": "docs/demos/{name}.json",
+              "type": "string",
+              "minLength": 1
+            },
+            "marker": {
+              "default": "vidtk:{name}",
+              "type": "string",
+              "pattern": "^[A-Za-z0-9:._{}-]+$"
+            },
+            "width": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 7680
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "alt": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "fallback": {
+              "default": "auto",
+              "type": "string",
+              "enum": [
+                "auto",
+                "gif",
+                "still"
+              ]
+            },
+            "link_text": {
+              "default": "Watch the demo as an MP4 video",
+              "type": "string",
+              "minLength": 1
+            },
+            "timeout": {
+              "default": 120,
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
         "title": {
           "default": "",
           "type": "string"
@@ -842,6 +1076,92 @@
     {
       "type": "object",
       "properties": {
+        "channel": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "github-readme",
+                "docs-site",
+                "npm",
+                "pypi",
+                "landing-page",
+                "x",
+                "linkedin",
+                "youtube",
+                "bluesky",
+                "slack",
+                "discord",
+                "release-notes",
+                "slides"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deliveries": {
+          "default": [
+            "web"
+          ],
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "web",
+              "gif",
+              "webp",
+              "webm",
+              "still"
+            ]
+          }
+        },
+        "limits": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "max_seconds": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "aspect": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
         "terminal": {
           "default": {},
           "type": "object",
@@ -1396,6 +1716,70 @@
               },
               "additionalProperties": false
             },
+            "webm": {
+              "default": {},
+              "type": "object",
+              "properties": {
+                "fps": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 120
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "scale": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0,
+                      "maximum": 4
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "crf": {
+                  "default": 35,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 63
+                },
+                "preset": {
+                  "default": 6,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 13
+                },
+                "max_bytes": {
+                  "anyOf": [
+                    {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
             "still": {
               "default": {},
               "type": "object",
@@ -1565,6 +1949,90 @@
               "default": 0,
               "type": "number",
               "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "publish": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "name": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "set_id_length": {
+              "default": 12,
+              "type": "integer",
+              "minimum": 8,
+              "maximum": 64
+            },
+            "readme": {
+              "default": "README.md",
+              "type": "string",
+              "minLength": 1
+            },
+            "declaration": {
+              "default": "docs/demos/{name}.json",
+              "type": "string",
+              "minLength": 1
+            },
+            "marker": {
+              "default": "vidtk:{name}",
+              "type": "string",
+              "pattern": "^[A-Za-z0-9:._{}-]+$"
+            },
+            "width": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 7680
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "alt": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "fallback": {
+              "default": "auto",
+              "type": "string",
+              "enum": [
+                "auto",
+                "gif",
+                "still"
+              ]
+            },
+            "link_text": {
+              "default": "Watch the demo as an MP4 video",
+              "type": "string",
+              "minLength": 1
+            },
+            "timeout": {
+              "default": 120,
+              "type": "number",
+              "exclusiveMinimum": 0
             }
           },
           "additionalProperties": false

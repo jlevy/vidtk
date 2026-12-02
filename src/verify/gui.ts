@@ -12,7 +12,7 @@
  * | `cursor` | the page saw one press for each click step, and at each press's frame the modelled and drawn cursor's tip is inside the target, within `verify.cursor_slack`; with no click and no press, not applicable |
  * | `captions` | no caption covers the cursor or a target, and each stays `captions.min_seconds`; with overlays off, none is drawn |
  * | `hygiene` | nothing a viewer could read names this machine, its user, or its paths, outside `hygiene.allow`, which never passes a path |
- * | `delivery` | the web MP4 has the level, pixel format, and colour tags its profile sets |
+ * | `delivery` | the web MP4 has the level, pixel format, and colour tags its profile sets; with none delivered, not applicable |
  *
  * A still adds `still`: its PNG is the size the stage draws a still and keeps its alpha.
  */
@@ -564,7 +564,15 @@ export function readGuiRenderReceipt(video: string): RenderReceipt {
   return parsed.data;
 }
 
-export function checkDelivery(web: string, video: VideoSettings): Check {
+export function checkDelivery(web: string | null, video: VideoSettings): Check {
+  if (web === null) {
+    return {
+      name: 'delivery',
+      ok: true,
+      summary: 'no web MP4 was delivered: not applicable',
+      details: [],
+    };
+  }
   if (!existsSync(web)) {
     return {
       name: 'delivery',
@@ -646,8 +654,8 @@ function readComposite(master: string): CompositeEntry[] {
 export interface GuiVerifyOptions {
   /** The lossless master. */
   master: string;
-  /** The web MP4 the `delivery` check reads; beside the master by default. */
-  web?: string;
+  /** The web MP4 the `delivery` check reads; beside the master by default, null for none. */
+  web?: string | null;
   /** A still to check as well. */
   still?: string;
   settings: GuiVerifySettings;
@@ -672,7 +680,8 @@ export function verifyGuiTake(takeDir: string, options: GuiVerifyOptions): GuiVe
   const data = composeStage(takeDir, compose);
   const composite = readComposite(options.master);
   const { settings } = options;
-  const web = options.web ?? options.master.replace(/\.master\.mp4$/, '.mp4');
+  const web =
+    options.web === undefined ? options.master.replace(/\.master\.mp4$/, '.mp4') : options.web;
   const checks = [
     checkWaits(records),
     checkInput(records),
