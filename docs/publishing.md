@@ -17,12 +17,17 @@ every decision in it is a tested program, `scripts/release.ts`:
 5. **Publish to npm** (environment `npm`, the only job with `id-token: write`): read the
    registry’s state for the version; publish only when it is absent, accept identical
    bytes as a previous attempt’s, and fail on different bytes.
-   Then poll until the registry serves these bytes, install the version into an empty
-   directory, and run it.
+   The dist-tag is always explicit (`distTag` in `scripts/release.ts`): `next` for a
+   prerelease, `latest` for a version above the current `latest`, and
+   `release-<major>.<minor>` for a patch to an older line, so `latest` never moves
+   backwards. Then poll until the registry serves these bytes, install the version into
+   an empty directory, and run it.
 6. **GitHub Release** (the only job with `contents: write`): create it with the tarball,
    the manifest, and `SHA256SUMS` when absent, accept an identical one, and fail on a
    different one.
 
+Only a pushed `v*` tag publishes: a manual run is always a rehearsal, whatever ref it
+starts from, and a test holds both publishing jobs to that.
 Every publication of vidtk queues behind the one running; none is cancelled.
 npm trusted publishing (OIDC) authorizes the publish, and no npm token exists anywhere.
 
@@ -31,17 +36,32 @@ npm trusted publishing (OIDC) authorizes the publish, and no npm token exists an
 Only the maintainer can take these steps (each is a bead):
 
 1. **The npm bootstrap (vt-u6qx).** npm can register a trusted publisher only for a
-   package that exists, so the first version is published by hand from a clean checkout
-   of the release commit, signed in to npmjs.com with two-factor authentication:
+   package that exists, so the first version is published by hand.
+   It publishes the bytes a rehearsal froze, not a local build, so the tag’s run that
+   follows finds them on npm, skips its own publish, and creates the GitHub Release:
 
-   ```sh
-   npm ci && npm run build && npm pack
-   npm publish vidtk-0.1.0.tgz --access public
-   ```
+   1. Rehearse the release commit (below), and download its `release` artifact.
 
-   Then, on the package’s settings page, add a trusted publisher (GitHub Actions, owner
-   `jlevy`, repository `vidtk`, workflow `release.yml`, environment `npm`), and in its
-   publishing access settings require two-factor authentication and disallow tokens.
+   2. Signed in to npmjs.com with two-factor authentication, run its own copy of the
+      release program, which checks the tarball against the manifest and the registry,
+      and publishes without provenance (provenance needs a CI provider, and
+      `publishConfig` asks for it):
+
+      ```sh
+      node release/tool/scripts/release.js bootstrap release
+      ```
+
+   3. On the package’s settings page, add a trusted publisher (GitHub Actions, owner
+      `jlevy`, repository `vidtk`, workflow `release.yml`, environment `npm`), and in
+      its publishing access settings require two-factor authentication and disallow
+      tokens.
+
+   4. Push the tag on the same commit soon after, as in [Each Release](#each-release).
+      The tag’s run packs again and must produce the same bytes; when the runner’s Node
+      or npm has changed in between, the run stops at a conflict, and only a new version
+      recovers.
+
+   The first version carries no provenance attestation; every later one does.
 
 2. **The `npm` environment (vt-tx6t).** In the repository’s settings, create the
    environment `npm` and limit it to tags matching `v*`.

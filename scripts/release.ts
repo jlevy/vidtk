@@ -9,8 +9,12 @@
  *   manifest, SHA256SUMS, the release notes, and a copy of these programs into <dir>.
  * - `verify-artifact <dir>`: the tarball's bytes are the manifest's.
  * - `publish-npm <dir>`: classify the registry's state for the version as absent,
- *   identical, or conflicting; publish only when absent, fail on a conflict, then poll the
- *   registry until it serves these bytes and run the installed bin.
+ *   identical, or conflicting; publish only when absent, under an explicit dist-tag, fail
+ *   on a conflict, then poll the registry until it serves these bytes and run the
+ *   installed bin.
+ * - `bootstrap <dir>`: the maintainer's one-time first publish, by hand, of a
+ *   rehearsal's artifact, without provenance (which needs a CI provider), so the tag's
+ *   run later finds the same bytes on npm and goes on to the GitHub Release.
  * - `github-release <dir>`: create the GitHub Release with the artifacts when absent,
  *   accept an identical one, and fail on a different one.
  *
@@ -113,6 +117,56 @@ export function artifact(file: string, bytes: Uint8Array): Artifact {
 /** SHA256SUMS for a manifest, in `sha256sum -c` form. */
 export function checksums(manifest: Manifest): string {
   return manifest.artifacts.map((a) => `${a.sha256}  ${a.file}\n`).join('');
+}
+
+/** Order two versions by semver precedence: negative, zero, or positive. */
+export function compareVersions(a: string, b: string): number {
+  const [coreA = '', preA] = a.split(/-(.*)/s);
+  const [coreB = '', preB] = b.split(/-(.*)/s);
+  const partsA = coreA.split('.').map(Number);
+  const partsB = coreB.split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    const difference = (partsA[i] ?? 0) - (partsB[i] ?? 0);
+    if (difference !== 0) {
+      return difference;
+    }
+  }
+  if (preA === undefined || preB === undefined) {
+    // A release outranks its own prereleases.
+    return preA === undefined ? (preB === undefined ? 0 : 1) : -1;
+  }
+  return preA < preB ? -1 : preA > preB ? 1 : 0;
+}
+
+/**
+ * The dist-tag a version is published under, always passed explicitly: npm refuses to
+ * apply `latest` implicitly to a prerelease, or to a version below one it already has.
+ * A prerelease is `next`; a version above the current `latest` (or the first) is
+ * `latest`; any other, a patch to an older line, is `release-<major>.<minor>`, so
+ * `latest` never moves backwards.
+ */
+export function distTag(version: string, latest: string | undefined): string {
+  if (version.includes('-')) {
+    return 'next';
+  }
+  if (latest === undefined || compareVersions(version, latest) > 0) {
+    return 'latest';
+  }
+  const [major, minor] = version.split('.');
+  return `release-${major ?? '0'}.${minor ?? '0'}`;
+}
+
+/** `npm publish`'s arguments for a tarball; provenance needs a CI provider's OIDC. */
+export function publishArgs(tarball: string, tag: string, provenance: boolean): string[] {
+  return [
+    'publish',
+    tarball,
+    '--access',
+    'public',
+    '--tag',
+    tag,
+    provenance ? '--provenance' : '--provenance=false',
+  ];
 }
 
 export type RegistryState = 'absent' | 'identical' | 'conflicting';
@@ -236,6 +290,20 @@ async function fetchState(tarball: Artifact, version: string): Promise<RegistryS
   return registryState(response.status, body, tarball);
 }
 
+/** The registry's `latest` dist-tag for vidtk, or undefined before its first publish. */
+async function fetchLatest(): Promise<string | undefined> {
+  const response = await fetch('https://registry.npmjs.org/-/package/vidtk/dist-tags', {
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (response.status === 404) {
+    return undefined;
+  }
+  if (response.status !== 200) {
+    throw new Error(`the registry answered ${response.status} for vidtk's dist-tags`);
+  }
+  return ((await response.json()) as { latest?: string }).latest;
+}
+
 const POLLS = 10;
 const POLL_EVERY_MS = 30_000;
 
@@ -249,8 +317,8 @@ async function publishNpm(dir: string): Promise<void> {
     );
   }
   if (state === 'absent') {
-    const tag = manifest.version.includes('-') ? ['--tag', 'next'] : [];
-    run('npm', ['publish', join(dir, tarball.file), '--provenance', '--access', 'public', ...tag]);
+    const tag = distTag(manifest.version, await fetchLatest());
+    run('npm', publishArgs(join(dir, tarball.file), tag, true));
   }
   // Bounded: at most POLLS × POLL_EVERY_MS (5 minutes) for the registry to serve it.
   for (let poll = 1; ; poll++) {
@@ -281,6 +349,27 @@ async function publishNpm(dir: string): Promise<void> {
     rmSync(prefix, { recursive: true, force: true });
   }
   process.stdout.write(`npm: vidtk@${manifest.version} is published, served, and runs\n`);
+}
+
+/**
+ * The one-time first publish, by the maintainer, of a rehearsal's verified artifact. It
+ * publishes only when npm has no such version, and never anything but the manifest's
+ * bytes, so the tag's run that follows finds them identical, skips its own publish, and
+ * creates the GitHub Release.
+ */
+async function bootstrap(dir: string): Promise<void> {
+  const { manifest, tarball } = verifiedTarball(dir);
+  const state = await fetchState(tarball, manifest.version);
+  if (state === 'conflicting') {
+    throw new Error(`npm already has vidtk@${manifest.version} with other bytes`);
+  }
+  if (state === 'absent') {
+    run('npm', publishArgs(join(dir, tarball.file), distTag(manifest.version, undefined), false));
+  }
+  process.stdout.write(
+    `bootstrap: npm has vidtk@${manifest.version} from ${manifest.commit}; now register the ` +
+      `trusted publisher, then push ${manifest.tag} on that commit\n`,
+  );
 }
 
 function githubRelease(dir: string): void {
@@ -335,7 +424,7 @@ async function main([step, dir]: string[]): Promise<void> {
     planStep();
   } else if (dir === undefined) {
     throw new Error(
-      'usage: release plan | package|verify-artifact|publish-npm|github-release <dir>',
+      'usage: release plan | package|verify-artifact|publish-npm|github-release|bootstrap <dir>',
     );
   } else if (step === 'package') {
     packageStep(dir);
@@ -346,6 +435,8 @@ async function main([step, dir]: string[]): Promise<void> {
     await publishNpm(dir);
   } else if (step === 'github-release') {
     githubRelease(dir);
+  } else if (step === 'bootstrap') {
+    await bootstrap(dir);
   } else {
     throw new Error(`unknown step ${step ?? '(none)'}`);
   }

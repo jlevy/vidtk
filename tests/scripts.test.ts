@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it } from 'vitest';
+import { parse } from 'yaml';
 import { lockedPackages, staleExemptions, tooNew } from '../scripts/check-package-age.js';
 import { validationGroup, verifyProblems, workflowProblems } from '../scripts/check-workflows.js';
 import {
@@ -9,7 +12,16 @@ import {
   type Fragment,
 } from '../scripts/changelog.js';
 import { githubNotes, releaseNotes } from '../scripts/release-notes.js';
-import { artifact, checksums, plan, registryState } from '../scripts/release.js';
+import {
+  artifact,
+  checksums,
+  compareVersions,
+  distTag,
+  plan,
+  publishArgs,
+  registryState,
+} from '../scripts/release.js';
+import { PACKAGE_ROOT } from '../src/core/paths.js';
 
 const SHA = 'd23441a48e516b6c34aea4fa41551a30e30af803';
 
@@ -342,6 +354,58 @@ describe('release plan', () => {
       () => plan({ event: 'dispatch', commit, version: '1.2.0', requested: '1.2.1', onMain: true }),
       /asked for 1\.2\.1/,
     );
+  });
+});
+
+describe('release publishing', () => {
+  it('orders versions by semver precedence', () => {
+    assert.ok(compareVersions('0.10.0', '0.9.9') > 0);
+    assert.ok(compareVersions('1.0.0', '1.0.0-rc.1') > 0);
+    assert.ok(compareVersions('1.0.0-rc.1', '1.0.0-rc.2') < 0);
+    assert.equal(compareVersions('0.1.0', '0.1.0'), 0);
+  });
+
+  it('always names a dist-tag, and never moves latest backwards', () => {
+    assert.equal(distTag('0.1.0', undefined), 'latest');
+    assert.equal(distTag('0.2.0', '0.1.0'), 'latest');
+    assert.equal(distTag('0.3.0-rc.1', '0.2.0'), 'next');
+    // A patch to an older line, which npm refuses to tag latest by default.
+    assert.equal(distTag('0.1.1', '0.2.0'), 'release-0.1');
+    assert.equal(distTag('0.2.0', '0.2.0'), 'release-0.2');
+  });
+
+  it('publishes with provenance from CI and without it by hand, always with the tag', () => {
+    assert.deepEqual(publishArgs('r/vidtk-0.1.0.tgz', 'latest', true), [
+      'publish',
+      'r/vidtk-0.1.0.tgz',
+      '--access',
+      'public',
+      '--tag',
+      'latest',
+      '--provenance',
+    ]);
+    assert.equal(publishArgs('t.tgz', 'next', false).at(-1), '--provenance=false');
+  });
+
+  it('reaches npm only from a pushed v* tag, never from a manual run', () => {
+    const workflow = parse(
+      readFileSync(join(PACKAGE_ROOT, '.github/workflows/release.yml'), 'utf8'),
+    ) as {
+      on: { push: { tags: string[]; branches?: unknown } };
+      jobs: Record<string, { needs?: string[]; if?: string; environment?: string }>;
+    };
+    assert.deepEqual(workflow.on.push, { tags: ['v*'] });
+    const publishing = Object.entries(workflow.jobs).filter(
+      ([, job]) => job.environment !== undefined || job.needs?.includes('publish-npm'),
+    );
+    assert.deepEqual(
+      publishing.map(([name]) => name),
+      ['publish-npm', 'github-release'],
+    );
+    for (const [, job] of publishing) {
+      assert.ok(job.needs?.includes('plan'));
+      assert.equal(job.if, "needs.plan.outputs.rehearsal == 'false'");
+    }
   });
 });
 
