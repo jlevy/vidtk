@@ -20,8 +20,8 @@ The profile’s values, each of which a flag or the scenario overrides:
   size it offers.
 - **16:9 fills the player.** Another shape plays with bars; size the terminal’s columns
   and rows, or the window, toward 16:9 when that matters.
-- **Captions.** Home and search play videos muted with captions on. vidtk writes no
-  caption file; upload an SRT or WebVTT file in YouTube Studio.
+- **Captions.** Home and search play videos muted with captions on.
+  vidtk writes no caption file; upload an SRT or WebVTT file in YouTube Studio.
 
 ## Host and Embed
 

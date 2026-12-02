@@ -1,11 +1,11 @@
 # Publishing a Demo to a GitHub README
 
-A README image is seen in three places: on github.com, on npm, and on PyPI.
-This guide covers what to make for all three, where to host it, the embed, and the
-publishing loop as `gh` commands.
-vidtk itself talks to no host: `vidtk prepare` prints these commands, and you run them.
-The values in double braces in this file’s source are filled in from vidtk’s defaults,
-and the embed from the code that writes it, when `vidtk guide github` prints it.
+A README image is seen in three places: on github.com, on npm, and on PyPI. This guide
+covers what to make for all three, where to host it, the embed, and the publishing loop
+as `gh` commands. vidtk itself talks to no host: `vidtk prepare` prints these commands,
+and you run them. The values in double braces in this file’s source are filled in from
+vidtk’s defaults, and the embed from the code that writes it, when `vidtk guide github`
+prints it.
 
 ## What to Make
 
@@ -36,9 +36,9 @@ When a walkthrough runs over about 30 s, link the MP4 rather than animate it.
 
 The defaults are the WebP at {{video.webp.fps}} fps and quality {{video.webp.quality}},
 the GIF at {{video.gif.fps}} fps, and the still from the take’s last frame
-(`video.still.at` is `{{video.still.at}}`).
-The smooth choice, which Metabrowser’s README demo uses, is a WebP at 60 fps, quality
-90, and 1200 px, a GIF at 50 fps, and the still from the first frame:
+(`video.still.at` is `{{video.still.at}}`). The smooth choice, which Metabrowser’s
+README demo uses, is a WebP at 60 fps, quality 90, and 1200 px, a GIF at 50 fps, and the
+still from the first frame:
 
 ```sh
 vidtk make demo.yaml --gif --webp --still --set video.webp.fps=60 \
@@ -46,8 +46,8 @@ vidtk make demo.yaml --gif --webp --still --set video.webp.fps=60 \
   --set video.gif.fps=50 --set video.still.at=0
 ```
 
-The same values can sit in the scenario file, as `video: {webp: {fps: 60, …}}`.
-A smoother image is a larger one: on the window sample, a 50 fps WebP at quality 90 was
+The same values can sit in the scenario file, as `video: {webp: {fps: 60, …}}`. A
+smoother image is a larger one: on the window sample, a 50 fps WebP at quality 90 was
 twice the size of a 25 fps one at quality 80.
 
 - **Width.** The README column is 838 CSS pixels on a desktop and 294–364 on phones.
@@ -66,25 +66,25 @@ A host that names each upload itself gives each file its own URL instead, which 
 declaration records ([Attachments](#attachments)).
 
 - **A GitHub release** takes no repository space, and github.com renders its asset URLs
-  unproxied. Its base URL is `https://github.com/OWNER/REPO/releases/download/TAG/`.
-  Keep the demo on a release of its own, such as `demos`, not on a version’s release:
-  each new set is added to it, and old ones are pruned.
+  unproxied. Its base URL is `https://github.com/OWNER/REPO/releases/download/TAG/`. Keep
+  the demo on a release of its own, such as `demos`, not on a version’s release: each
+  new set is added to it, and old ones are pruned.
   A draft release’s assets are not public, so the release must be published.
-  An immutable release takes no new assets once published, so the demo release must
-  not be one: `gh release view demos --json isImmutable --jq .isImmutable` prints
-  `false` for a release that can take a new set.
+  An immutable release takes no new assets once published, so the demo release must not
+  be one: `gh release view demos --json isImmutable --jq .isImmutable` prints `false`
+  for a release that can take a new set.
 - **PyPI** shows every README image through pypi-camo, which refuses any response not
   typed `image/*`. A release asset is typed `application/octet-stream`, so a README that
   is also a PyPI page needs a host that serves images with their own types; `vidtk
   check` notes each image that PyPI would refuse.
-  GitHub attachments are typed `image/*`, and each gets an opaque URL rather than a
-  name under a base URL, which `--url` gives vidtk ([Attachments](#attachments)).
+  GitHub attachments are typed `image/*`, and each gets an opaque URL rather than a name
+  under a base URL, which `--url` gives vidtk ([Attachments](#attachments)).
 - **Git itself** is the wrong place: `vidtk check` fails when Git tracks demo media.
 
 ## The Embed
 
-`vidtk embed` writes this between the `publish.marker` comments, and `vidtk check`
-fails a README whose embed strays from it:
+`vidtk embed` writes this between the `publish.marker` comments, and `vidtk check` fails
+a README whose embed strays from it:
 
 ```html
 {{embed}}
@@ -103,11 +103,10 @@ fails a README whose embed strays from it:
 Each recording is a new set with new names, so nothing a published README points at is
 ever replaced. With the release as the host:
 
-1. **Make and prepare.**
-   `vidtk prepare demo.yaml --repo OWNER/REPO --tag demos` copies the deliveries to
-   `out/sets/demo-<set id>.*` with their manifest, and prints the next four steps as
-   commands. `--release-url https://github.com/OWNER/REPO/releases/tag/demos` says the
-   same.
+1. **Make and prepare.** `vidtk prepare demo.yaml --repo OWNER/REPO --tag demos` copies
+   the deliveries to `out/sets/demo-<set id>.*` with their manifest, and prints the next
+   four steps as commands.
+   `--release-url https://github.com/OWNER/REPO/releases/tag/demos` says the same.
 2. **Upload** the whole set, manifest included:
    ```sh
    gh release upload demos out/sets/demo-<set id>.* --repo OWNER/REPO
@@ -145,8 +144,8 @@ and delete steps left to you.
 ### Attachments
 
 GitHub names each file attached to an issue or pull request comment with an opaque URL,
-`https://github.com/user-attachments/assets/<id>`, so a set there has no base URL.
-Give each file its own URL instead:
+`https://github.com/user-attachments/assets/<id>`, so a set there has no base URL. Give
+each file its own URL instead:
 
 1. **Prepare** with no host: `vidtk prepare demo.yaml`.
 2. **Upload** the four media files as attachments, not the manifest: drag them into a
@@ -160,16 +159,16 @@ Give each file its own URL instead:
        --url webp=URL --url gif=URL --url still=URL --url video=URL \
        --write --settings demo.yaml
    ```
-   A file can also be named by its name, as `--url demo-<set id>.webp=URL`.
-   The declaration records each file’s `url` and has no `base_url`.
-   With no base URL, the manifest has no URL either, so `check` reads the four files
-   alone.
-4. **Commit** as above. `vidtk check --remote` reads each file from its declared URL,
-   and `vidtk referenced` keeps a set whose declared URLs a README shows, so
+   A file can also be named by its name, as `--url demo-<set id>.webp=URL`. The
+   declaration records each file’s `url` and has no `base_url`. With no base URL, the
+   manifest has no URL either, so `check` reads the four files alone.
+4. **Commit** as above.
+   `vidtk check --remote` reads each file from its declared URL, and `vidtk referenced`
+   keeps a set whose declared URLs a README shows, so
    `vidtk referenced README.md --unreferenced out/sets` lists only older sets.
 
-A member’s own URL can also stand beside a base URL: it overrides `<base_url><name>`
-for that member alone.
+A member’s own URL can also stand beside a base URL: it overrides `<base_url><name>` for
+that member alone.
 
 ## Requirements
 
@@ -192,8 +191,8 @@ Each fact, what showed it, and when:
   `x-content-type-options: nosniff`, to `release-assets.githubusercontent.com`, which
   answers with `application/octet-stream` and `content-disposition: attachment`.
   `curl -sIL` on a published `.webp` asset, 2026-12-02.
-- **An attachment URL answers 302 to storage that answers `image/png`.**
-  `curl -sIL` on a `user-attachments/assets/` URL, 2026-12-02.
+- **An attachment URL answers 302 to storage that answers `image/png`.** `curl -sIL` on
+  a `user-attachments/assets/` URL, 2026-12-02.
 - **pypi-camo refuses `application/octet-stream` and passes `image/*`.**
   `tests/camo.test.ts` runs a port of its `proxy.go` against the local stand-in for both
   hosts, 2026-12-02.
@@ -206,14 +205,13 @@ Each fact, what showed it, and when:
 - **Chrome shows the still under reduced motion and the animated WebP otherwise**, from
   octet-stream attachments behind a 302; both the WebP and the GIF animate.
   `tests/embed-browser.test.ts` in headless Chrome, sampling the screen, 2026-12-02.
-- **WebKit decodes and animates the octet-stream WebP and GIF, and the `<picture>`
-  shows the WebP.** The same test through `scripts/webkit-report.swift` on a Mac with
-  reduced motion off, 2026-12-02. WebKit takes the setting from the system, so where the
-  system asks for reduced motion, as GitHub’s macos-latest runner did, the test checks
-  that the `<picture>` shows the still instead.
+- **WebKit decodes and animates the octet-stream WebP and GIF, and the `<picture>` shows
+  the WebP.** The same test through `scripts/webkit-report.swift` on a Mac with reduced
+  motion off, 2026-12-02. WebKit takes the setting from the system, so where the system
+  asks for reduced motion, as GitHub’s macos-latest runner did, the test checks that the
+  `<picture>` shows the still instead.
 - **`gh release view --json` has an `isImmutable` field**, in `gh release view --help`
-  of gh 2.98.0; cli/cli v2.76.0 (2025-07-17) added it to `release view`.
-  2026-12-02.
+  of gh 2.98.0; cli/cli v2.76.0 (2025-07-17) added it to `release view`. 2026-12-02.
 - **`gh issue comment --attach` arrived in gh 2.99.0.** The cli/cli release notes, and
   its absence from gh 2.98.0’s help, 2026-12-02.
 
@@ -225,8 +223,9 @@ Each fact, what showed it, and when:
   file loads, so if Safari refused the WebP, the GIF would not take its place.
 - **Attachments end to end**: uploading a set in the browser or with gh 2.99 or later
   (this machine has gh 2.98.0), and which of its files GitHub accepts as attachments,
-  the WebP and the MP4 among them. The local stand-in answers as the attachment URL
-  above did: a 302 to storage that serves the file with its own type.
+  the WebP and the MP4 among them.
+  The local stand-in answers as the attachment URL above did: a 302 to storage that
+  serves the file with its own type.
 - **npm’s rendering of the embed.** npm uses its own renderer, not GitHub’s.
 - **Which tokens may upload release assets.** GitHub’s documentation covers it; no test
   here does.

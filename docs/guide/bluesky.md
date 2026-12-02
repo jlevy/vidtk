@@ -17,9 +17,8 @@ The profile’s values, each of which a flag or the scenario overrides:
 - **1× and under the re-encode threshold.** The app re-encodes, at 3 Mbps and at most
   1920 px, a video wider than 1920 px or, on the web, a file of 25 MB or more.
   At 1× most takes are under both, so readers see the encode vidtk made.
-- **Captions.** Bluesky takes WebVTT caption files of up to 20 KB.
-  vidtk writes none; narrate with `comment` steps, or write a `.vtt` file and attach it
-  when posting.
+- **Captions.** Bluesky takes WebVTT caption files of up to 20 KB. vidtk writes none;
+  narrate with `comment` steps, or write a `.vtt` file and attach it when posting.
 
 ## Host and Embed
 
@@ -28,8 +27,8 @@ vidtk calls no host, so there is no command to print here.
 
 ## Platform Limits
 
-Bluesky publishes few of these in prose; most come from its open-source app and
-protocol definitions.
+Bluesky publishes few of these in prose; most come from its open-source app and protocol
+definitions.
 
 | Fact | Value | Source, checked | Status |
 | --- | --- | --- | --- |

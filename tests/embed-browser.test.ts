@@ -60,7 +60,9 @@ function assertBareImagesAnimate(seen: Seen): void {
   }
 }
 
-describe.skipIf(!enabled)('the embed in real browsers (VIDTK_E2E=1)', () => {
+// A raise scoped to this file: it launches Chrome and WebKit. The CI step that runs it with
+// e2e.test.ts took at most 81 s on macOS (run 46962073617, 2026-12-02).
+describe.skipIf(!enabled)('the embed in real browsers (VIDTK_E2E=1)', { timeout: 20_000 }, () => {
   let server: AssetServer;
   let url: string;
   let hosted: string;

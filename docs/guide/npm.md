@@ -23,9 +23,8 @@ The profile’s values, each of which a flag or the scenario overrides:
 ## Host and Embed
 
 npm shows the README from the published package, not from the repository, so image URLs
-must be absolute.
-Host the files on a GitHub release or another HTTPS host; `vidtk guide github` gives the
-`gh` commands for a release.
+must be absolute. Host the files on a GitHub release or another HTTPS host;
+`vidtk guide github` gives the `gh` commands for a release.
 The `github-readme` embed works here unchanged: npm shows its `<img>`.
 
 ## Platform Limits
@@ -48,8 +47,8 @@ The `github-readme` embed works here unchanged: npm shows its `<img>`.
 
 ## Not Yet Verified
 
-- An npm package page itself: npmjs.com refuses automated reads, so the camo rewrite
-  and size limit are known from GitHub’s API, not from npm.
+- An npm package page itself: npmjs.com refuses automated reads, so the camo rewrite and
+  size limit are known from GitHub’s API, not from npm.
 
 <!-- This document follows common-doc-guidelines.md.
 See github.com/jlevy/practical-prose and review guidelines before editing.

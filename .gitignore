@@ -3,3 +3,5 @@ dist/
 coverage/
 out/
 *.tgz
+# Agents' transient working files: never read by the build, the tests, or the gate.
+attic/

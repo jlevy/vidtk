@@ -4,10 +4,12 @@
 
 First release of vidtk, extracted from fdu’s `cli-animate`.
 
+### Features
+
 - Terminal demos: `take` runs a scripted session for real under asciinema, `render`
   captures it frame by frame in headless Chrome into a lossless master, `verify` checks
-  every frame against the recording, and `make` runs it all and delivers a web MP4 and
-  a README GIF only when the check passes.
+  every frame against the recording, and `make` runs it all and delivers a web MP4 and a
+  README GIF only when the check passes.
 - Zero install: `npx vidtk@0.1.0` works from a read-only npm cache; the stage fonts are
   fetched into the user cache on first use.
 - Chrome is driven over the DevTools Protocol directly, with no browser-automation
@@ -24,30 +26,30 @@ First release of vidtk, extracted from fdu’s `cli-animate`.
   reduced motion and fallbacks.
 - Size budgets: `--max-bytes` warns when a delivery is over and names what to lower.
 - Terminal font family, line height, and colour theme are settable.
-- Publishing a demo to a README, on any host: `vidtk prepare` copies the deliveries to
-  a content-addressed set with a manifest and prints the commands that publish it;
+- Publishing a demo to a README, on any host: `vidtk prepare` copies the deliveries to a
+  content-addressed set with a manifest and prints the commands that publish it;
   `vidtk check <base-url>` reads the set back, all or none, by size and SHA-256;
-  `vidtk embed --write` writes the README’s `<picture>` embed and a declaration;
-  `--url` gives a file its own URL, for a host such as GitHub’s attachments that names
-  each upload itself;
-  `vidtk check` holds the README to the declarations offline, for a repository’s lint;
-  and `vidtk referenced --unreferenced` lists old sets to prune. vidtk runs no host’s
-  commands. See [Publishing a Demo](README.md#publishing-a-demo).
+  `vidtk embed --write` writes the README’s `<picture>` embed and a declaration; `--url`
+  gives a file its own URL, for a host such as GitHub’s attachments that names each
+  upload itself; `vidtk check` holds the README to the declarations offline, for a
+  repository’s lint; and `vidtk referenced --unreferenced` lists old sets to prune.
+  vidtk runs no host’s commands.
+  See [Publishing a Demo](README.md#publishing-a-demo).
 - `vidtk guide` prints the guides shipped with the package: `github` covers publishing
   to a GitHub README with `gh`, and `encoding` every setting.
 - `vidtk doctor` reports whether the optional `gh` is installed and signed in.
 - Channel profiles: `--channel <name>`, or `channel:` in a scenario, applies the
   deliveries and values one place needs, for a GitHub README, a docs site, npm, PyPI, a
-  landing page, X, LinkedIn, YouTube, Bluesky, Slack, Discord, release notes, or
-  slides. A flag beats the file, which beats the channel, which beats the default;
+  landing page, X, LinkedIn, YouTube, Bluesky, Slack, Discord, release notes, or slides.
+  A flag beats the file, which beats the channel, which beats the default;
   `vidtk settings` shows `channel:<name>` as a value’s source.
   `vidtk channels` lists them, and `vidtk guide <channel>` says how to host and embed
   each, with its platform limits, their sources, and what is not yet verified.
 - AV1 in WebM delivery (`--webm`, `--profile webm`), for a page you host; `vidtk doctor`
   reports whether ffmpeg has SVT-AV1. Receipts record each video stream’s RFC 6381
   `codecs` string for a `<source type>`.
-- Length and shape limits (`limits.max_seconds`, `limits.aspect`): like a size budget,
-  a video outside them is still made, with a warning that names what to change.
+- Length and shape limits (`limits.max_seconds`, `limits.aspect`): like a size budget, a
+  video outside them is still made, with a warning that names what to change.
 - `vidtk doctor` takes the Node.js version it requires from `package.json`.
 - The agent skill points at the CLI’s own documentation (`--help`, `vidtk channels`,
   `vidtk guide`) instead of restating it.

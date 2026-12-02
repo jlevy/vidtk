@@ -16,14 +16,14 @@ The profile’s values, each of which a flag or the scenario overrides:
 - **The GIF animates in place** for members who allow animation, so a reader sees the
   demo without opening anything; it keeps the GIF’s default budget.
 - **The MP4** is for full resolution.
-- Slack’s documentation does not list animated WebP among the types it previews, so
-  the profile uses a GIF.
+- Slack’s documentation does not list animated WebP among the types it previews, so the
+  profile uses a GIF.
 
 ## Host and Embed
 
 Drag the files into a message, or upload them with Slack’s API and your own token
-(`files.getUploadURLExternal`, then `files.completeUploadExternal`).
-vidtk calls no host, so there is no command to print here.
+(`files.getUploadURLExternal`, then `files.completeUploadExternal`). vidtk calls no
+host, so there is no command to print here.
 
 ## Platform Limits
 

@@ -224,7 +224,7 @@ $ vidtk guide --json
 $ vidtk guide github | head -3; vidtk guide nope; echo "exit $?"
 # Publishing a Demo to a GitHub README
 
-A README image is seen in three places: on github.com, on npm, and on PyPI.
+A README image is seen in three places: on github.com, on npm, and on PyPI. This guide
 ✗ error: no guide named nope; the guides are bluesky, discord, docs-site, encoding, github-readme, github, landing-page, linkedin, npm, pypi, release-notes, slack, slides, x, youtube
 exit 2
 ? 0

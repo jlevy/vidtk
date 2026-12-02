@@ -3,9 +3,10 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
-    // The command-line tests spawn the compiled CLI, and `take` runs it again inside
-    // asciinema; a test run starts from `npm run build` (the `test` script).
-    testTimeout: 20_000,
+    setupFiles: ['tests/setup.ts'],
+    // vitest's 5 s default test timeout holds: the slowest unit test took 1.0 s on
+    // 2026-12-02 (tests/cli.test.ts, which spawns the compiled CLI). The e2e files that
+    // launch browsers raise it for themselves.
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],

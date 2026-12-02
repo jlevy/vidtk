@@ -99,12 +99,12 @@ It never writes into its own package, so it runs the same from a read-only `npx`
 | `fonts` | Fetch the pinned Planetaire Mono fonts into the cache, verified by SHA-256 |
 | `skill` / `skill install [--user] [--dry-run]` | Print the agent skill, or install it |
 
-Every command takes `--json`, `--quiet`, `--verbose`, and `--color <when>`.
-The pipeline commands take `--channel <name>`, `--set <path>=<value>` for any setting,
-and `--dry-run` to print the resolved settings without running anything.
+Every command takes `--json`, `--quiet`, `--verbose`, and `--color <when>`. The pipeline
+commands take `--channel <name>`, `--set <path>=<value>` for any setting, and
+`--dry-run` to print the resolved settings without running anything.
 Results go to standard output and progress to standard error.
-The exit status is 0 for success, 1 for a failed check, and 2 for a usage or
-environment error.
+The exit status is 0 for success, 1 for a failed check, and 2 for a usage or environment
+error.
 
 ## Scenarios
 
@@ -132,15 +132,16 @@ steps:
 video: { gif: { fps: 50 } }  # any setting; see the encoding guide
 ```
 
-Commands run with only an allowlist of vidtk’s environment: HOME, USER, LOGNAME,
-SHELL, PATH, the locale (LANG, LANGUAGE, LC_*), TZ, TMPDIR, TERM, and COLORTERM, plus
-`COLUMNS` and `LINES` from `terminal`, the scenario’s `env`, and the variables named in
+Commands run with only an allowlist of vidtk’s environment: HOME, USER, LOGNAME, SHELL,
+PATH, the locale (LANG, LANGUAGE, LC_*), TZ, TMPDIR, TERM, and COLORTERM, plus `COLUMNS`
+and `LINES` from `terminal`, the scenario’s `env`, and the variables named in
 `pass_env`. A token exported where vidtk runs never reaches a recorded command.
 [`src/core/env.ts`](src/core/env.ts) holds the list.
 
 Typed commands are bold, and `comment` steps are italic magenta, so narration never
 reads as output.
-Typing comes in bursts, fast within a word with irregular pauses between words; [`src/core/typing.ts`](src/core/typing.ts) documents the model.
+Typing comes in bursts, fast within a word with irregular pauses between
+words; [`src/core/typing.ts`](src/core/typing.ts) documents the model.
 `examples/terminal/hello.yaml` is a small complete example.
 
 ## Channels
@@ -155,11 +156,11 @@ vidtk make demo.yaml --channel landing-page      # AV1 WebM, the MP4, and a post
 vidtk guide landing-page                         # the embed, the sources, what is verified
 ```
 
-A scenario can name its channel with `channel: <name>`.
-A flag beats the scenario file, which beats the channel, which beats the default, and
-`vidtk settings demo.yaml` shows each value’s source, `channel:<name>` included.
-Over a channel’s length or outside its shape, `make` still delivers and warns with
-what to change, as it does over a size budget.
+A scenario can name its channel with `channel: <name>`. A flag beats the scenario file,
+which beats the channel, which beats the default, and `vidtk settings demo.yaml` shows
+each value’s source, `channel:<name>` included.
+Over a channel’s length or outside its shape, `make` still delivers and warns with what
+to change, as it does over a size budget.
 Each channel’s guide records the platform limits behind its values, with their sources
 and the date each was checked, and marks what could not be confirmed.
 
@@ -175,7 +176,8 @@ and the date each was checked, and marks what could not be confirmed.
 | `still` | Reduced motion and fallbacks: one frame as PNG, the last by default |
 
 Every value behind them, from frame rate and scale to CRF, palette, and quality, is a
-setting. The [encoding guide](docs/guide/encoding.md) gives each one’s default, a typical
+setting.
+The [encoding guide](docs/guide/encoding.md) gives each one’s default, a typical
 range, how to choose it, and measured sizes, and covers size budgets (`--max-bytes`).
 
 ## Publishing a Demo
@@ -188,20 +190,19 @@ The loop, with any host:
 
 1. **Make** the deliveries a README needs:
    `vidtk make demo.yaml --channel github-readme`.
-2. **Prepare** a delivery set: `vidtk prepare demo.yaml --base-url <url>`.
-   It copies the animated WebP, the fallback GIF or still, the still for reduced motion,
-   and the MP4 to `out/sets/demo-<set id>.*`, with a manifest of their sizes and
-   SHA-256 digests. The set id is a hash of their bytes, so a new recording gets new
-   names and nothing a published README points at is ever replaced.
+2. **Prepare** a delivery set: `vidtk prepare demo.yaml --base-url <url>`. It copies the
+   animated WebP, the fallback GIF or still, the still for reduced motion, and the MP4
+   to `out/sets/demo-<set id>.*`, with a manifest of their sizes and SHA-256 digests.
+   The set id is a hash of their bytes, so a new recording gets new names and nothing a
+   published README points at is ever replaced.
    It then prints the remaining steps as commands.
-3. **Upload** every file of the set, the manifest included, so that `<url><name>`
-   serves each.
+3. **Upload** every file of the set, the manifest included, so that `<url><name>` serves
+   each.
 4. **Check, then embed**:
    `vidtk check <url> --manifest <manifest> && vidtk embed <url> --manifest <manifest> --write`.
    `check` reads each file back, all or none; only if it passes does `embed --write`
    replace what is between `<!-- vidtk:demo -->` and `<!-- /vidtk:demo -->` with a
-   `<picture>` and a link to the MP4, and write the declaration,
-   `docs/demos/demo.json`.
+   `<picture>` and a link to the MP4, and write the declaration, `docs/demos/demo.json`.
    A host that names each upload itself, such as GitHub’s issue attachments, gives each
    file its own URL: pass each with `--url <member>=<url>` to both commands instead of
    the base URL, and the declaration records them.
@@ -212,9 +213,10 @@ The loop, with any host:
    files of every set no README names.
 
 For a GitHub release, `vidtk prepare demo.yaml --repo OWNER/REPO --tag demos` prints the
-loop as `gh` commands. `vidtk guide github` covers what to make, the settings, where to
-host for github.com, npm, and PyPI, the exact embed, and what has been verified, and
-`vidtk doctor` reports whether gh is installed and signed in.
+loop as `gh` commands.
+`vidtk guide github` covers what to make, the settings, where to host for github.com,
+npm, and PyPI, the exact embed, and what has been verified, and `vidtk doctor` reports
+whether gh is installed and signed in.
 The `publish.*` settings are in the
 [encoding guide](docs/guide/encoding.md#publishing-publish).
 
@@ -222,9 +224,8 @@ The `publish.*` settings are in the
 
 Each take and each delivered video has a JSON receipt beside it: what ran, each
 command’s exit status and wall time, the encoder settings, and the stream’s tags.
-A receipt also records its provenance: vidtk’s version, the Git commit of the
-scenario’s repository and whether its tree was dirty, and the SHA-256 of every source
-and output.
+A receipt also records its provenance: vidtk’s version, the Git commit of the scenario’s
+repository and whether its tree was dirty, and the SHA-256 of every source and output.
 It holds no absolute path: outputs are named relative to the receipt, and the scenario
 relative to its repository’s root.
 
@@ -238,11 +239,10 @@ The skill itself is [`skills/vidtk/SKILL.md`](skills/vidtk/SKILL.md).
 ## Development
 
 See the [development guide](docs/development.md), the
-[supply-chain policy](SUPPLY-CHAIN-SECURITY.md), and
-[publishing](docs/publishing.md).
+[supply-chain policy](SUPPLY-CHAIN-SECURITY.md), and [publishing](docs/publishing.md).
 The design of the terminal pipeline is in
-[its plan](docs/project/specs/active/plan-2026-10-04-cli-animate.md), and the survey
-of about 45 tools behind it in
+[its plan](docs/project/specs/active/plan-2026-10-04-cli-animate.md), and the survey of
+about 45 tools behind it in
 [the research brief](docs/project/research/research-2026-10-04-terminal-demo-recordings.md).
 
 vidtk began as [fdu](https://github.com/jlevy/fdu)’s `packages/cli-animate`, whose

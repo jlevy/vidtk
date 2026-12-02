@@ -1,5 +1,5 @@
 /**
- * Print one version's section of CHANGELOG.md, for its GitHub Release:
+ * Print one version's GitHub Release notes from CHANGELOG.md:
  * `node dist/scripts/release-notes.js 0.1.0`. Exits 1 if the changelog has no section
  * for that version, so a release never ships with empty notes.
  */
@@ -20,6 +20,21 @@ export function releaseNotes(changelog: string, version: string): string | undef
   return body === '' ? undefined : body;
 }
 
+/**
+ * A version's section as a GitHub Release body: its introduction, then its sections under
+ * "What's Changed" (`tbd guidelines release-notes-guidelines`).
+ */
+export function githubNotes(section: string): string {
+  const lines = section.split('\n');
+  const first = lines.findIndex((line) => line.startsWith('### '));
+  if (first < 0) {
+    return section;
+  }
+  const intro = lines.slice(0, first).join('\n').trim();
+  const changes = lines.slice(first).join('\n').trim();
+  return `${intro === '' ? '' : `${intro}\n\n`}## What's Changed\n\n${changes}`;
+}
+
 if (process.argv[1]?.endsWith('release-notes.js')) {
   const version = process.argv[2] ?? '';
   const notes = releaseNotes(readFileSync('CHANGELOG.md', 'utf8'), version.replace(/^v/, ''));
@@ -27,6 +42,6 @@ if (process.argv[1]?.endsWith('release-notes.js')) {
     process.stderr.write(`CHANGELOG.md has no notes for ${version}\n`);
     process.exitCode = 1;
   } else {
-    process.stdout.write(`${notes}\n`);
+    process.stdout.write(`${githubNotes(notes)}\n`);
   }
 }

@@ -32,7 +32,7 @@ The epic is vt-xblh, with 46 beads; `tbd blocked` shows their order.
 | typescript-rules | Track TypeScript ^6.0.3 | Pinned at 5.9.3; 6.0.3 is past the cool-off | fix vt-zzd6 |
 | typescript-rules, filesystem | Atomic writes; restrict every `fs` spelling | Only `node:fs` is restricted; the Chrome screencast camera writes with `fs/promises` | fix vt-2wqe; call site vt-atk4 (GUI agent) |
 | typescript-rules | No `index.ts` source modules | `src/backends/index.ts` | vt-g205 (GUI agent) |
-| cli-tool | Colours, `NO_COLOR` and `--color` | Present, but stdout results are coloured by stderr's TTY, and pre-parse misses `--color X` | fix vt-mi5t |
+| cli-tool | Colours, `NO_COLOR` and `--color` | Present, but stdout results are coloured by stderr’s TTY, and pre-parse misses `--color X` | fix vt-mi5t |
 | cli-tool, error-handling | EPIPE on stdout and stderr, tested; SIGINT exits 130 | stdout only, untested; no SIGINT handler | fix vt-mi5t |
 | cli-tool | Unexpected errors exit 1 | They exit 2 | decided: follow the guideline (vt-51bv) |
 | cli-tool | BaseCommand pattern | A functional `context()` | fix vt-sqxi (after the command set settles) |
@@ -50,19 +50,19 @@ The epic is vt-xblh, with 46 beads; `tbd blocked` shows their order.
 | release-eng | The tag is on main; rehearse with an explicit commit; the full gate at publish | Not checked; dispatch releases any ref; e2e and zero-install are skipped | fix vt-5x8v |
 | release-eng | Manifest and checksums; smoke-test the packed artifact; channel state; post-publish verification | None | fix vt-5x8v |
 | release-eng | Recovery for every state; a checklist | Covers only a defective release | fix vt-1310 |
-| release-notes | What's Changed sections; one fragment per change | One flat CHANGELOG list that every PR edits | fix vt-s28s |
+| release-notes | What’s Changed sections; one fragment per change | One flat CHANGELOG list that every PR edits | fix vt-s28s |
 | commit-conventions | Conventional Commits | Plain subjects | fix vt-t9yp (from now on, no rewrites) |
 | general-coding | Hashes only where a reader checks them | Receipt digests have no reader | fix vt-nesm |
 | backward-compat | State the requirements once | Not stated | fix vt-fcb8 |
-| common-doc | Standard footer; describe the present | AGENTS.md and SKILL.md lack the footer; the README says GUIs "are next" | fix vt-vhs8; vt-bbsk (channels agent) |
+| common-doc | Standard footer; describe the present | AGENTS.md and SKILL.md lack the footer; the README says GUIs “are next” | fix vt-vhs8; vt-bbsk (channels agent) |
 | agent-policy-grants | Policy block in AGENTS.md | None; all 8 policies unanswered | user: vt-1k9t |
 | packages | `exports` encapsulation; packed-content check | No `exports` | fix vt-been |
 | repo | SECURITY.md; private vulnerability reporting | Missing; reporting disabled | fix vt-202k; user: vt-1tp8 |
 
-These conform: fail-fast gate order, the Node floor leg, the generated-schema drift test,
-the tsconfig and lint floors 2–5, global CLI flags, data on stdout and diagnostics on
-stderr, command groups, the e2e tier, the pinned and local-first skill install, the npm
-cool-off and lockfile, OIDC with provenance and promoting the same bytes, ESM and
+These conform: fail-fast gate order, the Node floor leg, the generated-schema drift
+test, the tsconfig and lint floors 2–5, global CLI flags, data on stdout and diagnostics
+on stderr, command groups, the e2e tier, the pinned and local-first skill install, the
+npm cool-off and lockfile, OIDC with provenance and promoting the same bytes, ESM and
 `engines`, the `files` allowlist, LICENSE, and the comment style.
 
 ## Deliberate Improvements (recorded in docs/development.md, vt-fcb8)
@@ -70,27 +70,29 @@ cool-off and lockfile, OIDC with provenance and promoting the same bytes, ESM an
 1. CLI parity: a check fails for any command with neither a golden nor a named e2e
    exemption (vt-8232).
 2. Every value is a setting, with its source printed and the guide pinned by a test.
-3. Host-agnostic core: no host CLI is spawned from `src/`, enforced by a check
-   (needs vt-8x9v).
+3. Host-agnostic core: no host CLI is spawned from `src/`, enforced by a check (needs
+   vt-8x9v).
 4. Content-addressed delivery sets: the same name always means the same bytes.
-5. `switch-exhaustiveness-check` as an error, in place of hand-written `never`
-   defaults.
-6. A packed-file-list check plus an installed-bin smoke test in place of publint,
-   valid only while vidtk exposes no library entry point.
-7. Changelog fragments, an addition the guideline doesn't cover.
+5. `switch-exhaustiveness-check` as an error, in place of hand-written `never` defaults.
+6. A packed-file-list check plus an installed-bin smoke test in place of publint, valid
+   only while vidtk exposes no library entry point.
+7. Changelog fragments, an addition the guideline doesn’t cover.
 
-Not taken, because each would trade a property away: exit 2 for unexpected errors,
-and skipping BaseCommand.
+Not taken, because each would trade a property away: exit 2 for unexpected errors, and
+skipping BaseCommand.
 
 ## Steps Only the Maintainer Can Take
 
 - **vt-1k9t: policy grants for vidtk.**
-  - Recommended: github-workflows, github-editing, github-stacked-prs, and subagents granted; github-merge confirm-session; pr-review-requirements standard; pr-delivery opt-in; linear asked separately.
+  - Recommended: github-workflows, github-editing, github-stacked-prs, and subagents
+    granted; github-merge confirm-session; pr-review-requirements standard; pr-delivery
+    opt-in; linear asked separately.
   - Metabrowser has: merge autonomous, linear custom.
 - **vt-tx6t:** create the GitHub `npm` environment, limited to `v*` tags.
 - **vt-5ffz:** add rulesets for `main` and `v*` tags.
 - **vt-1tp8:** turn on private vulnerability reporting (Settings → Code security).
-- **vt-j129:** approve first-party exemptions (tryscript; flowmark-rs on PyPI), or accept pinning versions already past the cool-off.
+- **vt-j129:** approve first-party exemptions (tryscript; flowmark-rs on PyPI), or
+  accept pinning versions already past the cool-off.
 - **vt-u6qx:** the npm bootstrap publish and trusted-publisher registration.
 
 <!-- This document follows common-doc-guidelines.md.

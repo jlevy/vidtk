@@ -1,9 +1,8 @@
 # Product or Landing Page
 
 A hero or feature video on a page you host: muted, autoplaying, and looping, with a
-poster.
-The page lists the AV1 WebM first and the H.264 MP4 second, so browsers that decode AV1
-fetch the smaller file and every other browser plays the MP4.
+poster. The page lists the AV1 WebM first and the H.264 MP4 second, so browsers that
+decode AV1 fetch the smaller file and every other browser plays the MP4.
 
 ## What to Make
 
@@ -17,10 +16,9 @@ The profile’s values, each of which a flag or the scenario overrides:
 
 - **AV1 at 64% of the MP4.** On the terminal sample, AV1 at `video.webm.crf` 35 matched
   the MP4’s luma SSIM against the master at 64% of its size (`vidtk guide encoding`,
-  Channels).
-  It needs an ffmpeg with SVT-AV1; `vidtk doctor` says whether yours has it.
-- **The MP4 stays.** Safari decodes AV1 only on devices with an AV1 hardware decoder,
-  so every page needs the H.264 file too.
+  Channels). It needs an ffmpeg with SVT-AV1; `vidtk doctor` says whether yours has it.
+- **The MP4 stays.** Safari decodes AV1 only on devices with an AV1 hardware decoder, so
+  every page needs the H.264 file too.
 - **A first-frame poster** avoids a jump when playback starts.
 
 ## Host and Embed
@@ -36,9 +34,9 @@ Put the files beside the page or on a CDN that serves them over HTTPS with their
 ```
 
 - Take each codecs string from the delivery’s receipt, `stream.codecs` in
-  `demo.webm.json`; the one above is the terminal sample’s.
-  A browser skips a `<source>` whose codecs it cannot decode, which is what sends Safari
-  without AV1 hardware to the MP4.
+  `demo.webm.json`; the one above is the terminal sample’s. A browser skips a `<source>`
+  whose codecs it cannot decode, which is what sends Safari without AV1 hardware to the
+  MP4.
 - `muted` lets the video autoplay in Chrome and WebKit; `playsinline` keeps it in the
   page on an iPhone.
 - vidtk’s videos have no audio track.
@@ -59,8 +57,8 @@ Put the files beside the page or on a CDN that serves them over HTTPS with their
 
 ## Verified
 
-- The profile’s deliveries were made from the terminal sample on 2026-12-02, and the
-  AV1 and H.264 receipts carry the codecs strings above.
+- The profile’s deliveries were made from the terminal sample on 2026-12-02, and the AV1
+  and H.264 receipts carry the codecs strings above.
 - AV1’s size and SSIM against the MP4, measured on 2026-12-02.
 - The embed above, served from localhost with the WebM receipt’s codecs string, on
   2026-12-02 on an Apple M1 Pro (macOS 26.5.2): headless Chrome 152 chose the WebM and
@@ -72,9 +70,11 @@ Put the files beside the page or on a CDN that serves them over HTTPS with their
 
 - Muted autoplay in Safari: the `WKWebView`, off screen, did not autoplay, which says
   nothing about Safari itself.
-- Safari on a Mac or iPhone with AV1 hardware decoding, and Firefox. vidtk’s tests do not run this check; it was run once by hand.
-- AV1 in a WebM container in Safari. If a page must serve AV1 to Safari, an MP4
-  container is the one WebKit’s example uses; vidtk does not make AV1 in MP4.
+- Safari on a Mac or iPhone with AV1 hardware decoding, and Firefox.
+  vidtk’s tests do not run this check; it was run once by hand.
+- AV1 in a WebM container in Safari.
+  If a page must serve AV1 to Safari, an MP4 container is the one WebKit’s example uses;
+  vidtk does not make AV1 in MP4.
 
 <!-- This document follows common-doc-guidelines.md.
 See github.com/jlevy/practical-prose and review guidelines before editing.

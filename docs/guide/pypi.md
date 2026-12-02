@@ -3,9 +3,9 @@
 The README on a project’s pypi.org page.
 PyPI keeps `<picture>` but strips `<source>` and `<video>`, so it shows only the
 `<img>`, and it loads that image through its own camo proxy, which refuses any response
-not typed `image/*`.
-When the README is the same file as the repository’s, use the `github-readme` profile
-and host on attachments; this profile is for a README that only PyPI shows.
+not typed `image/*`. When the README is the same file as the repository’s, use the
+`github-readme` profile and host on attachments; this profile is for a README that only
+PyPI shows.
 
 ## What to Make
 
@@ -54,8 +54,8 @@ Embed with absolute URLs and only the attributes PyPI keeps on `<img>`: `src`, `
 
 - The profile’s deliveries were made from the terminal sample on 2026-12-02
   (`vidtk guide encoding`, Channels).
-- The tag and attribute allow-list, and the proxy’s content-type rule, from their
-  source code on 2026-12-02.
+- The tag and attribute allow-list, and the proxy’s content-type rule, from their source
+  code on 2026-12-02.
 
 ## Not Yet Verified
 

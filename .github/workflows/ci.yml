@@ -8,23 +8,60 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request cancels the run for its previous commit; every run on
-# main is a group of its own, so none is ever cancelled.
+# vidtk restores and saves no Actions cache: every job installs from the lockfile.
+cache-mode: none
+
+# A newer push to a pull request cancels the run for its previous commit; every other run
+# is a group of its own, so a run on main is never cancelled or replaced. The namespace is
+# this file's own (check-workflows enforces both).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  group: ci-yml-validation-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NPM_CONFIG_IGNORE_SCRIPTS: 'true'
   NPM_CONFIG_FUND: 'false'
 
-# Timeouts are provisional, about three times each job's duration in this workflow's
-# first runs; replace them with three times the 95th percentile once there are enough.
+# Each job answers one question, and together they run every part of `npm run verify`
+# (check-workflows enforces that). Timeouts are three times the slowest healthy run of
+# the job's slowest leg, rounded up to the next 5 minutes, with a floor of 10: from 104
+# successful jobs in the 16 completed runs between 2026-12-02 07:35 and 20:51 UTC, timed
+# from start to completion (queue time excluded). The sample is one day; the values are
+# provisional until a 30-day window replaces them.
 jobs:
   quality:
-    name: Format, lint, types, supply chain
+    name: Format, lint, types, workflows, commits
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Slowest healthy run 1.7 minutes (15 jobs), when it also ran the dependency policy.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+        with:
+          version: '0.11.26'
+          checksum: '6426a73c3837e6e2483ee344cbc00f36394d179afcba6183cb77437e67db4af0'
+          enable-cache: false
+      - run: npm ci
+      - run: npm run ci:quality
+      # The pull request's own commits; commits from before the convention are not rewritten.
+      - name: Conventional Commit subjects
+        if: github.event_name == 'pull_request'
+        env:
+          RANGE: ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
+        run: npm run check:commits -- "$RANGE"
+
+  dependency-policy:
+    name: Dependency policy (cool-off, signatures, advisories)
+    runs-on: ubuntu-latest
+    # New job; the same checks took under 1.7 minutes inside the quality job.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -32,23 +69,15 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
+          package-manager-cache: false
       - run: npm ci
-      - run: npm run ci:quality
-      - name: Every locked package is past the 14-day cool-off
-        run: npm run check:package-age
-      - name: Registry signatures of every installed package
-        run: npm audit signatures
-      - name: Advisories against what users install
-        run: npm audit --omit=dev --audit-level=moderate
-      # Development-only advisories are reported, not gated, while a fix is inside the
-      # cool-off; SUPPLY-CHAIN-SECURITY.md says how an exception is approved.
-      - name: Advisories against development tools (report only)
-        run: npm audit --audit-level=moderate || echo "::warning::npm audit reports development-tool advisories; see the log"
+      - run: npm run ci:deps
 
   test:
     name: Unit and golden tests (${{ matrix.os }}, Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # Slowest healthy leg macOS, 1.7 minutes (41 jobs over three legs).
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -63,14 +92,33 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: ${{ matrix.node }}
+          package-manager-cache: false
       - run: npm ci
       - run: npm run test:coverage
       - run: npm run test:golden
 
+  package:
+    name: Packed package (file list, installed bin)
+    runs-on: ubuntu-latest
+    # New job: a build, a pack, and an install of the tarball; provisional.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run check:package
+
   e2e:
     name: End to end and zero install (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    # Slowest healthy leg Ubuntu, 10.9 minutes (22 jobs over two legs), 9 of them in one
+    # apt-get install of ffmpeg; the next slowest run took 3.1.
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -82,23 +130,21 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
+          package-manager-cache: false
+      - run: npm ci
       - name: Install asciinema and ffmpeg
         run: |
-          scripts/ci/install-asciinema.sh "$RUNNER_TEMP/bin"
+          npm run ci:install-tools -- "$RUNNER_TEMP/bin"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; else brew install ffmpeg; fi
-      - run: npm ci
       - name: End-to-end test (take, render, verify)
         run: npm run e2e
       - name: Zero install from the packed tarball
-        run: |
-          npm run build
-          npm pack
-          scripts/ci/zero-install.sh vidtk-*.tgz
+        run: npm run ci:zero-install
 
   same-frames:
     name: Same frames as before the transport change (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # Slowest healthy leg macOS, 5.5 minutes (23 jobs over two legs).
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -112,11 +158,11 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
-      - name: Install ffmpeg
-        run: if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; else brew install ffmpeg; fi
+          package-manager-cache: false
       - run: npm ci
-      - run: npm run build
-      - run: scripts/ci/same-frames.sh "$RUNNER_TEMP/same-frames"
+      - name: Install ffmpeg
+        run: npm run ci:install-tools -- "$RUNNER_TEMP/bin" --ffmpeg-only
+      - run: npm run ci:same-frames -- "$RUNNER_TEMP/same-frames"
       - name: Keep both renders for a failed comparison
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

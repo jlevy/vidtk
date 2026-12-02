@@ -1,0 +1,24 @@
+# Git hooks, for local feedback only: CI runs every check again, so a commit made with
+# --no-verify cannot land unchecked. Install them with `npm run hooks-install` (npm
+# lifecycle scripts stay off, so installing the package does not).
+#
+# Each command runs through scripts/scrub-git-env.mjs, which drops the GIT_* variables a
+# hook exports, so nothing the gate runs can act on this repository by accident. The
+# commands run whole-tree, so each tool applies its own ignore file.
+pre-commit:
+  # The fixers stage what they change, and concurrent `git add`s contend for the index.
+  parallel: false
+  commands:
+    fix:
+      run: node scripts/scrub-git-env.mjs npm run fix
+      stage_fixed: true
+
+pre-push:
+  commands:
+    verify:
+      run: node scripts/scrub-git-env.mjs npm run verify
+
+commit-msg:
+  commands:
+    conventional:
+      run: node scripts/check-commits.mjs --message-file {1}

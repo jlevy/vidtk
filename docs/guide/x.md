@@ -20,9 +20,9 @@ The profile’s values, each of which a flag or the scenario overrides:
   Keep the 1× size within 1280×1024, the API’s maximum.
 - **Length and shape.** `make` warns when the take runs past the profile’s length limit
   or its shape is outside the profile’s aspect range.
-- **Captions.** The timeline plays muted. vidtk writes no caption file; narrate with
-  `comment` steps in a terminal take, or write an SRT file and attach it in X’s
-  composer.
+- **Captions.** The timeline plays muted.
+  vidtk writes no caption file; narrate with `comment` steps in a terminal take, or
+  write an SRT file and attach it in X’s composer.
 
 ## Host and Embed
 

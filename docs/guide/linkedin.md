@@ -19,8 +19,9 @@ The profile’s values, each of which a flag or the scenario overrides:
 - **Bit rate.** LinkedIn lists 192 Kbps as the lowest bit rate it takes.
   A terminal take that is mostly still frames can be below it (the terminal sample’s MP4
   averaged about 170 Kbps); if an upload fails to process, lower `video.web.crf`.
-- **Captions.** The feed plays muted. vidtk writes no caption file; narrate with
-  `comment` steps, or write an SRT file and add it when posting from a desktop.
+- **Captions.** The feed plays muted.
+  vidtk writes no caption file; narrate with `comment` steps, or write an SRT file and
+  add it when posting from a desktop.
 
 ## Host and Embed
 

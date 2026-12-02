@@ -36,7 +36,9 @@ export function lockedPackages(lock: {
     const name = path.slice(path.lastIndexOf('node_modules/') + 'node_modules/'.length);
     found.set(`${name}@${entry.version}`, { name, version: entry.version });
   }
-  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return [...found.values()].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version),
+  );
 }
 
 /** Packages published less than `days` before `now`, given each one's publication time. */
@@ -66,9 +68,22 @@ async function publishedAt(pkg: Locked): Promise<string> {
   return time;
 }
 
+/** Exemptions that name no locked package: an exemption outlives its reason otherwise. */
+export function staleExemptions(packages: Locked[], firstParty: string[]): string[] {
+  return firstParty.filter((name) => !packages.some((pkg) => pkg.name === name));
+}
+
 async function main(): Promise<number> {
   const policy = JSON.parse(readFileSync('supply-chain-policy.json', 'utf8')) as Policy;
   const packages = lockedPackages(JSON.parse(readFileSync('package-lock.json', 'utf8')) as object);
+  // A lockfile always installs something; an empty list means it was not read.
+  if (packages.length === 0) {
+    throw new Error('package-lock.json lists no packages');
+  }
+  const stale = staleExemptions(packages, policy.firstParty);
+  if (stale.length > 0) {
+    throw new Error(`supply-chain-policy.json exempts ${stale.join(', ')}, which nothing installs`);
+  }
   const published: { pkg: Locked; time: string }[] = [];
   for (let i = 0; i < packages.length; i += CONCURRENCY) {
     const batch = packages.slice(i, i + CONCURRENCY);

@@ -16,8 +16,8 @@ The profile’s values, each of which a flag or the scenario overrides:
 - **The WebP animates in the message**: Discord plays animated WebP in attachments and
   embeds on every platform.
 - **The MP4** is for full resolution.
-- Both stay within a free account’s upload limit, so anyone can post them; with Nitro
-  or a boosted server, raise the budgets.
+- Both stay within a free account’s upload limit, so anyone can post them; with Nitro or
+  a boosted server, raise the budgets.
 
 ## Host and Embed
 

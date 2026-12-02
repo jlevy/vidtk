@@ -19,13 +19,13 @@ The profile’s values, each of which a flag or the scenario overrides:
 - **A first-frame poster** avoids a jump when playback starts.
   For a video that plays only on a click, the outcome reads better as the poster: set
   `video.still.at` to a moment that explains the demo on its own.
-- **The WebP** suits a site whose pages are Markdown with no HTML.
-  It is a third of the GIF’s size at the same rate on the terminal sample.
+- **The WebP** suits a site whose pages are Markdown with no HTML. It is a third of the
+  GIF’s size at the same rate on the terminal sample.
 
 ## Host and Embed
 
-Put the files beside the page in the site’s static directory, or on any host that
-serves them over HTTPS, and commit or deploy them with the site.
+Put the files beside the page in the site’s static directory, or on any host that serves
+them over HTTPS, and commit or deploy them with the site.
 
 ```html
 <video autoplay muted loop playsinline poster="demo.png" width="800">
@@ -41,7 +41,8 @@ serves them over HTTPS, and commit or deploy them with the site.
 - To honour reduced motion, drop `autoplay` for readers who ask for it: a small script
   that checks `matchMedia('(prefers-reduced-motion: reduce)')`, or show the still.
 
-For a Markdown-only page, embed the WebP as an image: `![What the demo shows](demo.webp)`.
+For a Markdown-only page, embed the WebP as an image:
+`![What the demo shows](demo.webp)`.
 
 ## Platform Limits
 

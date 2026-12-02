@@ -10,8 +10,7 @@ A setting is a dotted path, such as `video.gif.fps`. It resolves in this order:
 
 1. A command-line flag: `--set <path>=<value>` (repeatable), or a named flag such as
    `--fps` (`video.fps`), `--scale`, `--margin`, `--font-size`, `--max-bytes`, or
-   `--channel` (`channel`).
-   A later `--set` wins over a named flag.
+   `--channel` (`channel`). A later `--set` wins over a named flag.
 2. The scenario file, where settings sit at the top level beside `steps`, or the file
    `render`, `deliver`, and `serve` read with `--settings` (a scenario file works there
    too).
@@ -42,10 +41,10 @@ default shown matches `DEFAULTS`, so the tables cannot drift from the code.
 
 | Setting | Default | Typical | Controls, and how to choose |
 | --- | --- | --- | --- |
-| `channel` | `null` | | The channel profile (`--channel`): the values for one place a video is shown, applied under the file’s and the flags’. `null` applies none. See [Channels](#channels). |
-| `deliveries` | `["web"]` | | What `make` writes, in this order; `--gif`, `--webp`, `--webm`, and `--still` add to it. Each channel names its own. |
-| `limits.max_seconds` | `null` | | The longest the video may run. `make` and `deliver` warn past it, as they do over a size budget; a channel sets its platform’s limit. |
-| `limits.aspect` | `null` | | Width over height, as `[narrowest, widest]`. `make` and `deliver` warn outside it and name `terminal.cols` and `terminal.rows`, which set a terminal take’s shape. |
+| `channel` | `null` |  | The channel profile (`--channel`): the values for one place a video is shown, applied under the file’s and the flags’. `null` applies none. See [Channels](#channels). |
+| `deliveries` | `["web"]` |  | What `make` writes, in this order; `--gif`, `--webp`, `--webm`, and `--still` add to it. Each channel names its own. |
+| `limits.max_seconds` | `null` |  | The longest the video may run. `make` and `deliver` warn past it, as they do over a size budget; a channel sets its platform’s limit. |
+| `limits.aspect` | `null` |  | Width over height, as `[narrowest, widest]`. `make` and `deliver` warn outside it and name `terminal.cols` and `terminal.rows`, which set a terminal take’s shape. |
 
 ### Terminal
 
@@ -53,19 +52,19 @@ default shown matches `DEFAULTS`, so the tables cannot drift from the code.
 | --- | --- | --- | --- |
 | `terminal.cols` | `100` | 60–120 | Width in characters. Size it to the widest output in the take: every extra column shrinks the text when the video is shown at a fixed width. |
 | `terminal.rows` | `30` | 8–40 | Height in lines. Use the fewest that hold the tallest screen; empty rows are pixels that carry nothing. |
-| `terminal.font_size` | `22` | 16–28 | CSS pixels. It sets the video's size with `cols` and `rows`: smaller fits more columns in the same width but reads worse when the video is scaled down in a page. |
-| `terminal.font_family` | `Planetaire Mono Text` | | The default is fetched and verified by `vidtk fonts`, so every machine draws the same pixels. Any other family must be installed where vidtk runs, and a render refuses one that is not. |
+| `terminal.font_size` | `22` | 16–28 | CSS pixels. It sets the video’s size with `cols` and `rows`: smaller fits more columns in the same width but reads worse when the video is scaled down in a page. |
+| `terminal.font_family` | `Planetaire Mono Text` |  | The default is fetched and verified by `vidtk fonts`, so every machine draws the same pixels. Any other family must be installed where vidtk runs, and a render refuses one that is not. |
 | `terminal.line_height` | `1.1` | 1.0–1.3 | Line spacing. Below about 1.1, full-block glyphs (`█`) in bar charts merge from row to row. |
-| `terminal.theme.foreground` | `#d7dce6` | | Text colour. Keep contrast with the background well above 4.5:1. |
-| `terminal.theme.background` | `#0f1420` | | Window background; the window frame takes it too. |
-| `terminal.theme.palette` | see `THEME` | | The 16 ANSI colours, normal then bright. Choose colours that stay distinct after 4:2:0 chroma subsampling: saturated reds and blues on a dark background lose the most. |
+| `terminal.theme.foreground` | `#d7dce6` |  | Text colour. Keep contrast with the background well above 4.5:1. |
+| `terminal.theme.background` | `#0f1420` |  | Window background; the window frame takes it too. |
+| `terminal.theme.palette` | see `THEME` |  | The 16 ANSI colours, normal then bright. Choose colours that stay distinct after 4:2:0 chroma subsampling: saturated reds and blues on a dark background lose the most. |
 
 ### Pacing
 
 | Setting | Default | Typical | Controls, and how to choose |
 | --- | --- | --- | --- |
 | `typing.wpm` | `220` | 120–250 | Typing speed, as a fast typist’s burst rate. Slower than about 150 makes viewers wait for the command; the model is in [`src/core/typing.ts`](../../src/core/typing.ts). |
-| `typing.seed` | `1` | | Fixes the random typing rhythm. Change it to get a different rhythm, and keep it fixed to remake a demo identically. |
+| `typing.seed` | `1` |  | Fixes the random typing rhythm. Change it to get a different rhythm, and keep it fixed to remake a demo identically. |
 | `typing.jitter` | `0.3` | 0.15–0.4 | Spread of each key interval (log-normal sigma). 0 types like a metronome, which reads as fake; a larger spread reads as hesitation. |
 | `lead_in` | `0.6` | 0.3–1.0 | Seconds of prompt before the first keystroke, so a viewer’s eye lands first. |
 | `hold` | `1.5` | 0.5–3 | Seconds each step stays on screen after its prompt returns; a step’s own `hold` overrides it. Allow about a second per line the viewer must read. |
@@ -96,11 +95,11 @@ an intermediate: keep it to derive more deliveries later, and do not publish it.
 | `video.web.scale` | `null` | 1–2 | Device pixels per CSS pixel; `null` keeps the capture scale. 1× was half the size on the terminal sample, but small text blurs on high-density screens. Use 1× only where the player is shown at 1× width. |
 | `video.web.crf` | `16` | 14–23 | Quality: lower is better and larger. CRF 22 saved 15% on the terminal sample. Raise it only while text edges stay clean at the size the video is shown. |
 | `video.web.preset` | `slow` | medium–veryslow | Encoder effort: slower is smaller at the same quality, and only costs encode time. |
-| `video.web.tune` | `animation` | | `animation` suits flat colour and sharp edges; `none` drops the tune. `film` and `grain` are for camera video. |
-| `video.web.level` | `auto` | | The H.264 level written in the stream. `auto` picks the lowest the size and rate allow. A level set too low makes hardware decoders refuse the file; one too high is what x264 writes on its own with `-tune animation`, and some decoders refuse that too. |
+| `video.web.tune` | `animation` |  | `animation` suits flat colour and sharp edges; `none` drops the tune. `film` and `grain` are for camera video. |
+| `video.web.level` | `auto` |  | The H.264 level written in the stream. `auto` picks the lowest the size and rate allow. A level set too low makes hardware decoders refuse the file; one too high is what x264 writes on its own with `-tune animation`, and some decoders refuse that too. |
 | `video.web.bframes` | `0` | 0 | B-frames. Some players freeze on the first frame of a stream that has them. |
-| `video.web.range` | `tv` | | `tv` (limited) is what players assume for BT.709 video. `pc` (full) keeps a few more levels but plays washed out where a player ignores the tag. The BT.709 matrix itself is not a setting: any other would be mis-tagged or mis-read. |
-| `video.web.max_bytes` | `null` | | Size budget; see [Size Budgets](#size-budgets). |
+| `video.web.range` | `tv` |  | `tv` (limited) is what players assume for BT.709 video. `pc` (full) keeps a few more levels but plays washed out where a player ignores the tag. The BT.709 matrix itself is not a setting: any other would be mis-tagged or mis-read. |
+| `video.web.max_bytes` | `null` |  | Size budget; see [Size Budgets](#size-budgets). |
 
 ### README GIF (`gif`)
 
@@ -109,9 +108,9 @@ an intermediate: keep it to derive more deliveries later, and do not publish it.
 | `video.gif.fps` | `25` | 20–50 | Frame rate; it must be 100/n. GIF frame delays are whole centiseconds, and browsers play a delay of 1 cs or less as 10 cs, so the only rates that play as encoded are 50, 33.333, 25, 20, and lower. 50 is the smoothest; on the window sample it was 59% larger than 25. |
 | `video.gif.width` | `null` | 600–1200 | Pixels; `null` is the 1× width. A README column is narrower than most demos, and every pixel of width costs size. |
 | `video.gif.colors` | `256` | 64–256 | Palette size. Terminal frames use few colours; 128 saved 12% on the terminal sample. Fewer colours band the anti-aliased edges of text, so check a crop before going lower. |
-| `video.gif.stats_mode` | `full` | | How the palette is built: `full` from every frame, `diff` from the changing parts (better when a small area moves over a still UI), and `single` a palette per frame (best colour, larger). |
-| `video.gif.dither` | `none` | | Dithering. Off by default: it adds noise that makes flat UI capture larger and makes edges crawl between frames. Try `sierra2_4a` only for gradients. |
-| `video.gif.loop` | `0` | | 0 loops forever, -1 plays once, and n repeats n more times. |
+| `video.gif.stats_mode` | `full` |  | How the palette is built: `full` from every frame, `diff` from the changing parts (better when a small area moves over a still UI), and `single` a palette per frame (best colour, larger). |
+| `video.gif.dither` | `none` |  | Dithering. Off by default: it adds noise that makes flat UI capture larger and makes edges crawl between frames. Try `sierra2_4a` only for gradients. |
+| `video.gif.loop` | `0` |  | 0 loops forever, -1 plays once, and n repeats n more times. |
 | `video.gif.max_bytes` | `5242880` | 3–5 MB | Size budget (5 MiB): over it, a README on npm or PyPI shows the GIF broken or slow; see [Size Budgets](#size-budgets). |
 
 ### Animated WebP (`webp`)
@@ -123,10 +122,10 @@ Homebrew’s `ffmpeg` has none; `ffmpeg-full` does.
 | --- | --- | --- | --- |
 | `video.webp.fps` | `25` | 25–50 | Frame rate. 25 cost two thirds of 50 on the window sample; use 50 for scroll- or animation-heavy UI. Delays are milliseconds, so any rate plays, but one that divides 1000 (50, 40, 25, 20) gives every frame the same length. |
 | `video.webp.quality` | `80` | 75–90 | Lossy quality; with `lossless`, encoder effort instead. On the window sample, 80 and 90 both showed no visible fringing on UI text, and 90 was 35% larger at 50 fps. |
-| `video.webp.lossless` | `false` | | Exact pixels. 3.2 times the size of quality 80 on the terminal sample and 4.2 times on the window sample; use it only when exact colour matters more than size. |
+| `video.webp.lossless` | `false` |  | Exact pixels. 3.2 times the size of quality 80 on the terminal sample and 4.2 times on the window sample; use it only when exact colour matters more than size. |
 | `video.webp.compression_level` | `6` | 4–6 | 0–6: higher is slower to encode and smaller. |
 | `video.webp.width` | `null` | 600–1200 | Pixels; `null` is the 1× width. |
-| `video.webp.loop` | `0` | | 0 loops forever; n plays n times. |
+| `video.webp.loop` | `0` |  | 0 loops forever; n plays n times. |
 | `video.webp.max_bytes` | `5242880` | 3–5 MB | Size budget (5 MiB); see [Size Budgets](#size-budgets). |
 
 ### AV1 WebM (`webm`)
@@ -143,14 +142,14 @@ Like `web`, it is converted with the BT.709 matrix in limited range and tagged s
 | `video.webm.scale` | `null` | 1–2 | Device pixels per CSS pixel; `null` keeps the capture scale. |
 | `video.webm.crf` | `35` | 30–40 | Quality, 0–63: lower is better and larger. On the terminal sample, 35 matched the web MP4’s luma SSIM against the master (0.99970 against 0.99967) at 64% of its size; 30 was 72%, and 40 was 56% with a lower SSIM (0.99963). |
 | `video.webm.preset` | `6` | 4–8 | Encoder speed, 0–13: lower is slower and smaller. At CRF 35 on the terminal sample, 4 was 8% smaller and took 33 s against 11 s; 8 was 8% larger and took 8 s. |
-| `video.webm.max_bytes` | `null` | | Size budget; see [Size Budgets](#size-budgets). |
+| `video.webm.max_bytes` | `null` |  | Size budget; see [Size Budgets](#size-budgets). |
 
 ### Still Image (`still`)
 
 | Setting | Default | Typical | Controls, and how to choose |
 | --- | --- | --- | --- |
-| `video.still.at` | `null` | | Seconds into the take; `null` is the last frame, which usually shows the outcome. Pick the moment that explains the tool on its own: it is what readers who prefer reduced motion see, and the fallback when a GIF is over budget. |
-| `video.still.width` | `null` | | Pixels; `null` is the 1× width, which matches the animated image it stands in for. |
+| `video.still.at` | `null` |  | Seconds into the take; `null` is the last frame, which usually shows the outcome. Pick the moment that explains the tool on its own: it is what readers who prefer reduced motion see, and the fallback when a GIF is over budget. |
+| `video.still.width` | `null` |  | Pixels; `null` is the 1× width, which matches the animated image it stands in for. |
 
 ### Publishing (`publish`)
 
@@ -160,15 +159,15 @@ These shape the delivery set `vidtk prepare` makes and the embed `vidtk embed` w
 
 | Setting | Default | Typical | Controls, and how to choose |
 | --- | --- | --- | --- |
-| `publish.name` | `null` | | The demo's name in its files (`demo` gives `demo-<set id>.webp` and so on); `null` is the scenario file’s name. Give each demo in a repository its own. |
-| `publish.set_id_length` | `12` | 12–16 | Hex characters of the set id, the hash of the members' bytes that names every file. 12 is 48 bits: a demo's few sets collide with odds under 1 in 10^13, and the names stay readable. |
-| `publish.readme` | `README.md` | | The README `embed --write` updates and `check` reads, relative to the repository root. |
-| `publish.declaration` | `docs/demos/{name}.json` | | Where `embed --write` writes the declaration: the set's manifest plus `base_url`. `check` with no arguments reads every file this pattern matches, so give declarations a directory of their own. |
-| `publish.marker` | `vidtk:{name}` | | The comment pair around the embed, `<!-- vidtk:demo -->` and `<!-- /vidtk:demo -->`. `embed --write` replaces only what is between them, and refuses a README with neither. |
+| `publish.name` | `null` |  | The demo’s name in its files (`demo` gives `demo-<set id>.webp` and so on); `null` is the scenario file’s name. Give each demo in a repository its own. |
+| `publish.set_id_length` | `12` | 12–16 | Hex characters of the set id, the hash of the members’ bytes that names every file. 12 is 48 bits: a demo’s few sets collide with odds under 1 in 10^13, and the names stay readable. |
+| `publish.readme` | `README.md` |  | The README `embed --write` updates and `check` reads, relative to the repository root. |
+| `publish.declaration` | `docs/demos/{name}.json` |  | Where `embed --write` writes the declaration: the set’s manifest plus `base_url`. `check` with no arguments reads every file this pattern matches, so give declarations a directory of their own. |
+| `publish.marker` | `vidtk:{name}` |  | The comment pair around the embed, `<!-- vidtk:demo -->` and `<!-- /vidtk:demo -->`. `embed --write` replaces only what is between them, and refuses a README with neither. |
 | `publish.width` | `null` | 600–900 | The `<img>`’s `width` in CSS pixels; `null` leaves it out and the image shows at its own width, up to the column. GitHub turns a `height` into `max-height`, so none is written. |
-| `publish.alt` | `null` | | The image’s alt text; `null` is the scenario’s `title`, and `embed` refuses an image with neither. Say what the demo shows. |
-| `publish.fallback` | `auto` | | What the `<img>` shows, which is what npm and PyPI readers see. `auto` is the GIF unless it is missing or over `video.gif.max_bytes`, then the still; `gif` or `still` picks one. A set has a GIF only when the `<img>` shows it. |
-| `publish.link_text` | `Watch the demo as an MP4 video` | | The link to the MP4 under the image. GitHub never plays a release asset inline, so the MP4 is a link, not a `<video>`. |
+| `publish.alt` | `null` |  | The image’s alt text; `null` is the scenario’s `title`, and `embed` refuses an image with neither. Say what the demo shows. |
+| `publish.fallback` | `auto` |  | What the `<img>` shows, which is what npm and PyPI readers see. `auto` is the GIF unless it is missing or over `video.gif.max_bytes`, then the still; `gif` or `still` picks one. A set has a GIF only when the `<img>` shows it. |
+| `publish.link_text` | `Watch the demo as an MP4 video` |  | The link to the MP4 under the image. GitHub never plays a release asset inline, so the MP4 is a link, not a `<video>`. |
 | `publish.timeout` | `120` | 30–900 | Seconds `check` waits for each file it reads back. Raise it to read a large MP4 over a slow link. |
 
 ## Size Budgets
@@ -287,12 +286,13 @@ Animated WebP was a third of the GIF’s size at the same frame rate.
 ### Channels on the Terminal Sample
 
 A second take of `examples/terminal/hello.yaml`, made on 2026-12-02 on an Apple M1 Pro
-(macOS 26.5, Homebrew ffmpeg 7.1.1 with SVT-AV1): 15.6 s, 2088×952 at 2×, 60 fps, a
-563 KB master.
-Its deliveries differ slightly from the first take’s, since each take’s timing does.
+(macOS 26.5, Homebrew ffmpeg 7.1.1 with SVT-AV1): 15.6 s, 2088×952 at 2×, 60 fps, a 563
+KB master.
+Its deliveries differ slightly from the first take’s, since each take’s timing
+does.
 
-AV1 (`webm`) against the web MP4 (329 KB, luma SSIM 0.99967 against the master),
-at the default preset 6:
+AV1 (`webm`) against the web MP4 (329 KB, luma SSIM 0.99967 against the master), at the
+default preset 6:
 
 | CRF (`video.webm.crf`) | Size | Share of the MP4 | Luma SSIM | Encode |
 | --- | --- | --- | --- | --- |
@@ -302,12 +302,10 @@ at the default preset 6:
 | 35 | 211 KB | 64% | 0.99970 | 11 s |
 | 40 | 183 KB | 56% | 0.99963 | 10 s |
 
-At CRF 35, preset 4 made 194 KB in 33 s, preset 8 229 KB in 8 s, and preset 10 264 KB
-in 4 s.
-A crop of the prompt and its output showed no visible difference between the MP4 and
-CRF 35.
-SSIM is the mean of ffmpeg’s per-frame luma SSIM against the master converted to 4:2:0
-BT.709, the conversion the deliveries use.
+At CRF 35, preset 4 made 194 KB in 33 s, preset 8 229 KB in 8 s, and preset 10 264 KB in
+4 s. A crop of the prompt and its output showed no visible difference between the MP4
+and CRF 35. SSIM is the mean of ffmpeg’s per-frame luma SSIM against the master
+converted to 4:2:0 BT.709, the conversion the deliveries use.
 
 Every channel profile’s deliveries from the same master, made with
 `scripts/measure-channels.sh`:
@@ -328,8 +326,8 @@ Every channel profile’s deliveries from the same master, made with
 | release-notes | gif 164 KB, web 329 KB, still 79 KB | yes |
 | slides | web 329 KB, gif 164 KB, still 79 KB | yes |
 
-The first-frame still (`docs-site`, `landing-page`) is the empty prompt, hence 22 KB.
-At 1×, the MP4 for `x` (also 30 fps) and `bluesky` is about half the 2× file.
+The first-frame still (`docs-site`, `landing-page`) is the empty prompt, hence 22 KB. At
+1×, the MP4 for `x` (also 30 fps) and `bluesky` is about half the 2× file.
 
 ### Window Sample
 

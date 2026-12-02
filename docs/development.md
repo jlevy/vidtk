@@ -3,35 +3,50 @@
 ## Setup
 
 ```sh
-npm ci            # installs from package-lock.json; lifecycle scripts stay off (.npmrc)
-npm run build     # compiles src/ and scripts/ into dist/
+npm ci                  # installs from package-lock.json; lifecycle scripts stay off (.npmrc)
+npm run build           # compiles src/ and scripts/ into dist/
+npm run hooks-install   # once per clone: lefthook's pre-commit, commit-msg, and pre-push hooks
 ```
 
+Markdown formatting runs flowmark-rs through `uvx`, so install
+[uv](https://docs.astral.sh/uv/) too.
 Read [SUPPLY-CHAIN-SECURITY.md](../SUPPLY-CHAIN-SECURITY.md) before adding or upgrading
 any dependency.
 
-## Checks
+## The Gate
 
-| Command | Runs |
+One command in each mode:
+
+- `npm run fix` rewrites what can be fixed: Prettier, flowmark-rs, and ESLint’s fixes.
+- `npm run verify` is the handoff gate; it changes nothing, and CI runs every part of it
+  (`check-workflows` fails if a part has no CI step).
+
+| Part of `npm run verify` | Checks |
 | --- | --- |
-| `npm run ci:quality` | Prettier check, ESLint with zero warnings, `tsc`, and the workflow gate |
-| `npm test` | Build, then the vitest unit tests |
-| `npm run test:coverage` | The same with V8 coverage and its floor |
-| `npm run test:golden` | The tryscript golden sessions in `tests/golden/` |
-| `npm run e2e` | Take, render, and verify through real asciinema, Chrome, and ffmpeg; render the README embed in Chrome and, on macOS, WebKit |
-| `npm run check:package-age` | Every locked package is past the 14-day cool-off |
-| `npm run format` / `npm run lint` | Rewrite formatting and apply lint fixes |
+| `ci:quality` | Prettier and flowmark-rs in check mode, ESLint with zero warnings, `tsc`, the lint contract (`scripts/check-eslint-contract.ts`), the workflows (`scripts/check-workflows.ts`), and the changelog fragments |
+| `ci:deps` | Every locked package is past the 14-day cool-off, registry signatures, and advisories (`scripts/check-advisories.ts`) |
+| `test:coverage` | Build, then the vitest unit tests with V8 coverage and its floor |
+| `test:golden` | The tryscript golden sessions in `tests/golden/` |
+| `check:package` | The packed file list, and the installed bin (`scripts/check-package.ts`) |
 
-CI (`.github/workflows/ci.yml`) runs all of them, and two checks that need the system
-tools and a packed package:
+CI (`.github/workflows/ci.yml`) splits these into jobs by the question each answers, and
+adds the checks that need asciinema, Chrome, and ffmpeg:
 
-- `scripts/ci/zero-install.sh vidtk-<version>.tgz` installs the tarball with `npx`
-  into an empty `HOME`, makes the installed package read-only, and runs `doctor` and a
-  terminal `make`, which proves vidtk writes nothing into its own package.
-- `scripts/ci/same-frames.sh <dir>` renders the fixture take
+- `npm run e2e` takes, renders, and verifies through the real tools, and renders the
+  README embed in Chrome and, on macOS, WebKit.
+- `npm run ci:zero-install` installs the packed tarball with `npx` into an empty `HOME`,
+  makes the installed package read-only, and runs `doctor` and a terminal `make`, which
+  proves vidtk writes nothing into its own package.
+- `npm run ci:same-frames -- <dir>` renders the fixture take
   (`tests/fixtures/same-frames/`) with this checkout and with the toolkit before its
   capture changed (main at `248bbea`, driven through playwright-core), in the same
   Chrome, and compares the frames with `scripts/compare-frames.ts`.
+- `npm run ci:install-tools -- <bin-dir>` installs the pinned asciinema and ffmpeg.
+
+Every gate decision is a TypeScript program in `scripts/` with tests beside it
+(`tests/gates.test.ts`, `tests/scripts.test.ts`); workflows and package scripts only
+call them. Each program that could pass while checking nothing fails instead: no
+workflows, no jobs, no commits in a range, or a lint probe that draws no report.
 
 `scripts/measure-deliveries.sh <master> <dir>` derives each delivery variant the
 [encoding guide](guide/encoding.md) compares from a kept master and prints their sizes;
@@ -39,9 +54,29 @@ rerun it when a profile changes, and update the guide’s measurements.
 `scripts/measure-channels.sh <master> <dir>` does the same for every channel profile’s
 deliveries, with whether each is within its budgets and limits.
 
-Update a golden after an intended change with
-`node_modules/.bin/tryscript run --update 'tests/golden/*.tryscript.md'`, then review
-the diff.
+## Hooks
+
+`lefthook.yml` runs `npm run fix` before a commit (staging what it fixes), checks the
+commit’s subject, and runs `npm run verify` before a push.
+Hooks are local feedback: CI runs everything again, so a `--no-verify` commit cannot
+land unchecked. Each hook command runs through `scripts/scrub-git-env.mjs`, which drops
+the `GIT_*` variables Git exports into hooks, and `tests/setup.ts` does the same for
+every test, so a fixture repository never acts on this one.
+
+## Tests and Goldens
+
+vitest’s default 5-second test timeout holds for the unit tests; a file that needs more
+raises it for itself, with the measurement beside it (`tests/embed-browser.test.ts`).
+
+A golden session (`tests/golden/*.tryscript.md`) is a command line and its exact output.
+After an intended change:
+
+1. Run `node_modules/.bin/tryscript run --update 'tests/golden/*.tryscript.md'`.
+2. Review the diff as you would code: every changed line is a change a user sees.
+3. Commit the goldens with the change that caused them.
+
+`npm run check:docs` refuses a golden holding a path from the machine that recorded it,
+such as a home directory.
 
 ## Layout
 
@@ -56,7 +91,8 @@ src/cli/                commands (one module each) and output helpers
 stage/terminal.html     the replay page, in play and capture modes
 skills/vidtk/           the agent skill
 docs/guide/             the guides `vidtk guide` prints, one topic per file, shipped in the package
-scripts/                the CI gates and helpers
+changelog.d/            one fragment per user-visible change, assembled at release
+scripts/                the gate and release programs
 tests/                  unit tests, golden sessions, fixtures, the browser and pypi-camo harnesses
 ```
 
@@ -65,13 +101,53 @@ output. The in-PTY driver is the exception: it is the recorded session itself.
 
 ## Conventions
 
-- Results on standard output, progress on standard error; exit 0, 1 for a failed
-  check, 2 for a usage or environment error.
+- Results on standard output, progress on standard error; exit 0, 1 for a failed check
+  or an unexpected error, 2 for a usage or environment error.
 - Files another step reads later are written whole (`src/core/fsutil.ts`); ESLint
-  refuses a bare `writeFileSync`.
+  refuses every spelling of a direct write.
 - Nothing writes into the package at run time; anything fetched or built goes in the
   cache (`src/core/cache.ts`).
+- Commit subjects follow Conventional Commits with the agentic types
+  (`tbd guidelines commit-conventions`): `feat`, `fix`, `style`, `refactor`, `test`,
+  `chore`, `docs`, `plan`, `research`, `ops`, and `process`. The commit-msg hook checks
+  each one, and CI checks a pull request’s own commits; commits from before the
+  convention are not rewritten.
+- Each user-visible change adds a fragment to [changelog.d](../changelog.d/README.md).
 - Track work as tbd beads (prefix `vt`).
+
+## Compatibility
+
+Answers to `tbd guidelines backward-compatibility-rules`, for every change until one of
+them stops holding:
+
+- **Internal code:** DO NOT MAINTAIN. One package; every caller updates in the change.
+- **Library APIs:** N/A. vidtk exposes no library: `exports` names only `package.json`.
+- **Command line:** DO NOT MAINTAIN during 0.x. Users pin a version
+  (`npx vidtk@<version>`), so a changed command, flag, or exit code ships as a breaking
+  change in a new version, with a changelog fragment and `!` in the commit subject.
+- **Server APIs, plugin APIs, persisted client state, database schemas:** N/A.
+- **File formats:** VERSION + FAIL FAST once released.
+  Scenarios, receipts, and delivery-set manifests are written by one version and read by
+  another; no released version has written one yet (0.1.0 is unpublished), so today they
+  change freely.
+- **The agent skill:** DO NOT MAINTAIN. It is pinned to the package version it ships
+  with (`tests/skill.test.ts`).
+
+Revisit these after the first release to npm.
+
+## Divergences From the Guidelines
+
+Each is a strict improvement: it keeps everything the guideline’s rule protects and adds
+a property, and a check enforces it.
+
+| Guideline and rule | vidtk | Why it is stricter | Enforced by |
+| --- | --- | --- | --- |
+| ci-and-gates: save caches only from the default branch | No Actions cache at all: `cache-mode: none` in every workflow, setup-node and setup-uv caching off | No cache can change a gate’s result or a release’s bytes, so there is no cache trust to establish | `scripts/check-workflows.ts` |
+| ci-and-gates and release-eng: serialize a release identity with `queue: max` | One queue for every publication of vidtk to npm | Two versions can never publish at once either | `scripts/check-workflows.ts` |
+| typescript-cli-tool: a `never` default proves a switch exhaustive | `switch-exhaustiveness-check` at error | The compiler finds the missing case at lint time, including in switches nobody wrote a default for | `scripts/check-eslint-contract.ts` |
+| pnpm-monorepo-patterns and release-eng: check a package with publint | The packed file list is derived from the sources and tracked files, and the installed bin runs | Equivalent while vidtk exposes no library entry point; it also refuses a stray file and checks the installed bin and `exports` | `scripts/check-package.ts` |
+| release-notes: one section per release | One fragment per change in `changelog.d/`, assembled at release | No two pull requests edit the same changelog lines, and each fragment’s form is checked | `scripts/changelog.ts check` |
+| cli-agent-skill-patterns: the CLI documents itself | No command may spawn a host’s CLI (`gh`, `glab`); it prints the steps instead | The core works for every host, and a test fails on any new spawn | `tests/no-host-cli.test.ts` |
 
 <!-- This document follows common-doc-guidelines.md.
 See github.com/jlevy/practical-prose and review guidelines before editing.
