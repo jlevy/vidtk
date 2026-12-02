@@ -28,6 +28,8 @@ First release of vidtk, extracted from fdu’s `cli-animate`.
   a content-addressed set with a manifest and prints the commands that publish it;
   `vidtk check <base-url>` reads the set back, all or none, by size and SHA-256;
   `vidtk embed --write` writes the README’s `<picture>` embed and a declaration;
+  `--url` gives a file its own URL, for a host such as GitHub’s attachments that names
+  each upload itself;
   `vidtk check` holds the README to the declarations offline, for a repository’s lint;
   and `vidtk referenced --unreferenced` lists old sets to prune. vidtk runs no host’s
   commands. See [Publishing a Demo](README.md#publishing-a-demo).

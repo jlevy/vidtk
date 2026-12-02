@@ -89,9 +89,10 @@ Add `--json` to any command for machine-readable results; exit 1 means a check f
 
 Never commit demo media. The loop: `prepare` → upload the set to a host →
 `check <base-url> --manifest <m> && embed <base-url> --manifest <m> --write` → commit; later,
-`referenced --unreferenced` lists old sets to prune. vidtk prints each step as a command
-and runs none of them; uploading and deleting change a host people can see, so get the
-user’s yes first.
+`referenced --unreferenced` lists old sets to prune. A host that gives each upload its own
+URL (GitHub attachments) takes `--url <member>=<url>` per file instead of the base URL.
+vidtk prints each step as a command and runs none of them; uploading and deleting change a
+host people can see, so get the user’s yes first.
 
 - `vidtk guide github`: what to make, where to host it, the embed, and the `gh` commands.
 - `vidtk doctor`: whether `gh` is installed and signed in.

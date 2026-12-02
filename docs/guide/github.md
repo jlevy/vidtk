@@ -62,6 +62,8 @@ twice the size of a 25 fps one at quality 80.
 
 A delivery set is served from a base URL: each file’s name is appended to it.
 Any host that serves files by name works.
+A host that names each upload itself gives each file its own URL instead, which the
+declaration records ([Attachments](#attachments)).
 
 - **A GitHub release** takes no repository space, and github.com renders its asset URLs
   unproxied. Its base URL is `https://github.com/OWNER/REPO/releases/download/TAG/`.
@@ -75,9 +77,8 @@ Any host that serves files by name works.
   typed `image/*`. A release asset is typed `application/octet-stream`, so a README that
   is also a PyPI page needs a host that serves images with their own types; `vidtk
   check` notes each image that PyPI would refuse.
-  GitHub attachments (`gh issue comment N --attach FILE`, gh 2.99 or later) are typed
-  `image/*`, but each gets an opaque URL rather than a name under one base URL, so
-  `vidtk embed` and `vidtk check` cannot address them.
+  GitHub attachments are typed `image/*`, and each gets an opaque URL rather than a
+  name under a base URL, which `--url` gives vidtk ([Attachments](#attachments)).
 - **Git itself** is the wrong place: `vidtk check` fails when Git tracks demo media.
 
 ## The Embed
@@ -141,10 +142,40 @@ ever replaced. With the release as the host:
 `vidtk prepare --base-url URL` prints the same loop for any other host, with the upload
 and delete steps left to you.
 
+### Attachments
+
+GitHub names each file attached to an issue or pull request comment with an opaque URL,
+`https://github.com/user-attachments/assets/<id>`, so a set there has no base URL.
+Give each file its own URL instead:
+
+1. **Prepare** with no host: `vidtk prepare demo.yaml`.
+2. **Upload** the four media files as attachments, not the manifest: drag them into a
+   comment, or run `gh issue comment N --attach FILE` with gh 2.99 or later.
+   GitHub writes each file’s URL into the comment.
+3. **Check, then embed**, naming each file’s URL by its role:
+   ```sh
+   vidtk check --manifest out/sets/demo-<set id>.json \
+       --url webp=URL --url gif=URL --url still=URL --url video=URL \
+     && vidtk embed --manifest out/sets/demo-<set id>.json \
+       --url webp=URL --url gif=URL --url still=URL --url video=URL \
+       --write --settings demo.yaml
+   ```
+   A file can also be named by its name, as `--url demo-<set id>.webp=URL`.
+   The declaration records each file’s `url` and has no `base_url`.
+   With no base URL, the manifest has no URL either, so `check` reads the four files
+   alone.
+4. **Commit** as above. `vidtk check --remote` reads each file from its declared URL,
+   and `vidtk referenced` keeps a set whose declared URLs a README shows, so
+   `vidtk referenced README.md --unreferenced out/sets` lists only older sets.
+
+A member’s own URL can also stand beside a base URL: it overrides `<base_url><name>`
+for that member alone.
+
 ## Requirements
 
 - **gh**, for the commands above; `vidtk doctor` reports its version and whether it is
-  signed in. vidtk never runs it.
+  signed in. No publishing command runs it; `doctor` runs only `gh --version` and
+  `gh auth status`.
 - **Sign-in.** `gh auth status` shows the account and the token’s scopes.
   Uploading and deleting assets needs write access to the repository.
 - **gh 2.99 or later** only for `--attach`: cli/cli v2.99.0 (2026-09-01) added it to
@@ -192,7 +223,10 @@ Each fact, what showed it, and when:
   stand-in from 127.0.0.1, not GitHub’s storage host.
   A browser picks a `<source>` by whether it supports the format, not by whether the
   file loads, so if Safari refused the WebP, the GIF would not take its place.
-- **Attachments with gh 2.99 or later**, end to end: this machine has gh 2.98.0.
+- **Attachments end to end**: uploading a set in the browser or with gh 2.99 or later
+  (this machine has gh 2.98.0), and which of its files GitHub accepts as attachments,
+  the WebP and the MP4 among them. The local stand-in answers as the attachment URL
+  above did: a 302 to storage that serves the file with its own type.
 - **npm’s rendering of the embed.** npm uses its own renderer, not GitHub’s.
 - **Which tokens may upload release assets.** GitHub’s documentation covers it; no test
   here does.

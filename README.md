@@ -80,8 +80,8 @@ It never writes into its own package, so it runs the same from a read-only `npx`
 | `deliver <master> -o video [--profile web\|gif\|webp\|still]` | Derive another delivery from a kept master |
 | `serve <cast>` | Serve the replay page on localhost |
 | `prepare <scenario> [--base-url url \| --repo o/r --tag t]` | Copy the deliveries to a content-addressed set with its manifest, and print the commands that publish it |
-| `check [base-url] [--manifest file] [--remote]` | Check that the README embeds the declared set and Git tracks no demo media; with a base URL or `--remote`, read the set back from its host, all or none |
-| `embed <base-url> --manifest file [--write]` | Print the README embed of a set; `--write` puts it in the README and writes the declaration |
+| `check [base-url] [--manifest file] [--url member=url] [--remote]` | Check that the README embeds the declared set and Git tracks no demo media; with a base URL, `--url`, or `--remote`, read the set back from its host, all or none |
+| `embed [base-url] --manifest file [--url member=url] [--write]` | Print the README embed of a set; `--write` puts it in the README and writes the declaration |
 | `referenced <file...> [--unreferenced dir\|listing]` | List the sets the files name; with `--unreferenced`, the files of known sets they do not, to prune |
 | `settings [file]` | List every setting with its value and where it came from |
 | `doctor` | Report the programs and fonts the pipeline needs, and whether the optional `gh` is signed in |
@@ -171,6 +171,9 @@ The loop, with any host:
    replace what is between `<!-- vidtk:demo -->` and `<!-- /vidtk:demo -->` with a
    `<picture>` and a link to the MP4, and write the declaration,
    `docs/demos/demo.json`.
+   A host that names each upload itself, such as GitHub’s issue attachments, gives each
+   file its own URL: pass each with `--url <member>=<url>` to both commands instead of
+   the base URL, and the declaration records them.
 5. **Commit** the README and the declaration, and run `vidtk check` in your lint: it
    needs no network, and fails a README that embeds anything but the declared set, or a
    repository that tracks demo media.
