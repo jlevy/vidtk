@@ -130,7 +130,45 @@ export const DEFAULTS = {
       width: null as number | null,
     },
   },
+  /** How `vidtk publish` hosts the README images and the MP4, and how it embeds them. */
+  publish: {
+    /**
+     * A tagged release ties the media to a version and takes no repository space; only
+     * attachments are served with an `image/*` type, which pypi-camo requires.
+     */
+    host: 'release' as PublishHost,
+    /** The repository, as OWNER/REPO; null is the one `gh` resolves for this directory. */
+    repo: null as string | null,
+    /** The issue `--host attachments` comments on; it has no default. */
+    issue: null as number | null,
+    /** The asset files' base name; null is the scenario file's name without its extension. */
+    name: null as string | null,
+    /** Relative to the repository root. */
+    readme: 'README.md',
+    /** The committed declaration, relative to the repository root; `{name}` is the name. */
+    declaration: 'docs/demos/{name}.yaml',
+    /** The comment pair around the embed: `<!-- vidtk:demo -->` … `<!-- /vidtk:demo -->`. */
+    marker: 'vidtk:{name}',
+    /** CSS pixels: a 1200 px image is then about 1.5× in an 838 px README column. */
+    width: 800 as number | null,
+    /** The image's alt text; null is the scenario's `title`. */
+    alt: null as string | null,
+    /**
+     * The `<img>` npm and PyPI show: `auto` is the GIF unless it is missing or over
+     * `video.gif.max_bytes`, then the still.
+     */
+    fallback: 'auto' as PublishFallback,
+    /** The text of the link to the MP4 under the image. */
+    link_text: 'Watch at full resolution',
+    /** Seconds each `gh` command or download may take; uploads run as long as the link needs. */
+    timeout: 900,
+  },
 };
+
+export const PUBLISH_HOSTS = ['release', 'attachments'] as const;
+export type PublishHost = (typeof PUBLISH_HOSTS)[number];
+export const PUBLISH_FALLBACKS = ['auto', 'gif', 'still'] as const;
+export type PublishFallback = (typeof PUBLISH_FALLBACKS)[number];
 
 export const PRESETS = [
   'ultrafast',
@@ -312,6 +350,50 @@ const Video = z
   })
   .prefault({});
 
+/** A path inside the repository, with `/` separators: never absolute, never `..`. */
+const repoPath = z
+  .string()
+  .min(1)
+  .refine(
+    (path) => !path.startsWith('/') && !path.includes('\\') && !path.split('/').includes('..'),
+    'a path relative to the repository root, without `..`',
+  );
+/** Letters, digits, `.`, `_`, and `-`, as a release asset or file name allows. */
+export const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+const Publish = z
+  .strictObject({
+    host: z.enum(PUBLISH_HOSTS).default(D.publish.host),
+    repo: z
+      .string()
+      .regex(/^[\w.-]+\/[\w.-]+$/, 'OWNER/REPO')
+      .nullable()
+      .default(D.publish.repo),
+    issue: z.number().int().positive().nullable().default(D.publish.issue),
+    name: z
+      .string()
+      .regex(NAME_PATTERN, 'letters, digits, `.`, `_`, and `-`')
+      .nullable()
+      .default(D.publish.name),
+    readme: repoPath.default(D.publish.readme),
+    declaration: repoPath
+      .refine(
+        (path) => /\.ya?ml$/.test(path) && !path.split('/').slice(0, -1).join('/').includes('{'),
+        'a .yaml path, with `{name}` only in the file name',
+      )
+      .default(D.publish.declaration),
+    marker: z
+      .string()
+      .regex(/^[A-Za-z0-9:._{}-]+$/, 'letters, digits, `:`, `.`, `_`, `-`, and `{name}`')
+      .default(D.publish.marker),
+    width: width.default(D.publish.width),
+    alt: z.string().trim().min(1).nullable().default(D.publish.alt),
+    fallback: z.enum(PUBLISH_FALLBACKS).default(D.publish.fallback),
+    link_text: z.string().trim().min(1).default(D.publish.link_text),
+    timeout: z.number().positive().default(D.publish.timeout),
+  })
+  .prefault({});
+
 /** The settings fields, which a scenario file holds at its top level. */
 export const SETTINGS_SHAPE = {
   terminal: Terminal,
@@ -320,10 +402,12 @@ export const SETTINGS_SHAPE = {
   hold: z.number().nonnegative().default(D.hold),
   tail: z.number().nonnegative().default(D.tail),
   video: Video,
+  publish: Publish,
 };
 const SettingsSchema = z.strictObject(SETTINGS_SHAPE);
 export type Settings = z.infer<typeof SettingsSchema>;
 export type VideoSettings = Settings['video'];
+export type PublishSettings = Settings['publish'];
 
 export type Source = 'flag' | 'file' | 'default';
 export interface ResolvedSetting {

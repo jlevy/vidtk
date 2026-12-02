@@ -123,6 +123,26 @@ Homebrew’s `ffmpeg` has none; `ffmpeg-full` does.
 | `video.still.at` | `null` | | Seconds into the take; `null` is the last frame, which usually shows the outcome. Pick the moment that explains the tool on its own: it is what readers who prefer reduced motion see, and the fallback when a GIF is over budget. |
 | `video.still.width` | `null` | | Pixels; `null` is the 1× width, which matches the animated image it stands in for. |
 
+### Publishing (`publish`)
+
+These shape what `vidtk publish` uploads and the embed it writes; see
+[Publishing a Demo](../README.md#publishing-a-demo).
+
+| Setting | Default | Typical | Controls, and how to choose |
+| --- | --- | --- | --- |
+| `publish.host` | `release` | | Where the files go (`--host`). `release` attaches them to a tagged release: the demo belongs to a version and takes no repository space. `attachments` attaches them to an issue comment, served with an image type: use it when the README is also a PyPI page. See [Hosting](#hosting). |
+| `publish.repo` | `null` | | OWNER/REPO (`--repo`); `null` asks `gh` for the repository of the working directory. Set it when that is a fork. |
+| `publish.issue` | `null` | | The issue whose comment takes the attachments (`--issue`); `--host attachments` needs one. A long-lived tracking issue keeps every recording in one place. |
+| `publish.name` | `null` | | The files' base name (`demo` gives `demo.webp`, `demo.png`, `demo.gif`, `demo.mp4`); `null` is the scenario file’s name. Give each demo in a repository its own. |
+| `publish.readme` | `README.md` | | The README `publish` updates and `check` reads, relative to the repository root. |
+| `publish.declaration` | `docs/demos/{name}.yaml` | | Where the declaration goes, relative to the repository root. `check` with no arguments reads every file this pattern matches, so give declarations a directory of their own. |
+| `publish.marker` | `vidtk:{name}` | | The comment pair around the embed, `<!-- vidtk:demo -->` and `<!-- /vidtk:demo -->`. `publish` replaces only what is between them, and prints the block when the README has neither. |
+| `publish.width` | `800` | 600–900 | The `<img>`’s `width` in CSS pixels; `null` leaves it out. 800 shows a 1200 px image at about 1.5× in the 838 px README column. GitHub turns a `height` into `max-height`, so none is written. |
+| `publish.alt` | `null` | | The image’s alt text; `null` is the scenario’s `title`, and `publish` refuses an image with neither. Say what the demo shows. |
+| `publish.fallback` | `auto` | | What the `<img>` shows, which is what npm and PyPI readers see. `auto` is the GIF unless it is missing or over `video.gif.max_bytes`, then the still; `gif` or `still` picks one. Only the files the embed names are uploaded. |
+| `publish.link_text` | `Watch at full resolution` | | The link to the MP4 under the image. GitHub never plays a release asset inline, so the MP4 is a link, not a `<video>`. |
+| `publish.timeout` | `900` | 60–3600 | Seconds each `gh` command or download may take. Raise it to upload a large MP4 over a slow link. |
+
 ## Size Budgets
 
 `video.<profile>.max_bytes` (or `--max-bytes`, for every delivery a command makes) sets
@@ -272,7 +292,9 @@ When a walkthrough runs over about 30 s, link the MP4 rather than animate it.
 
 Host the files as assets of a published GitHub release, by default, or as attachments
 when the README is also a PyPI page.
-Until `vidtk publish` arrives (phase 3 of the plan), upload them yourself.
+`vidtk publish` uploads them, reads each back, and writes the declaration and the
+markup below; [Publishing a Demo](../README.md#publishing-a-demo) has the steps, and
+`publish.host` chooses where.
 
 - **A release** ties the media to a version and takes no repository space.
   github.com and npm render its asset URLs unproxied, and Chromium, WebKit, and Firefox
@@ -285,6 +307,9 @@ Until `vidtk publish` arrives (phase 3 of the plan), upload them yourself.
   attachments work. Images are capped at 10 MB.
 
 ### Markup
+
+`vidtk publish` writes this between the `publish.marker` comments, and `vidtk check`
+fails a README whose embed strays from it:
 
 ```html
 <picture>
