@@ -5,7 +5,11 @@
 # in and out.
 title: 'vidtk GUI same-frames fixture'
 url: http://127.0.0.1:47321/
-video: { backend: chrome, scale: 1 }
+# PNG frames: with the screencast's JPEG frames, the two stages' frames on GitHub's ubuntu
+# runners differed by 2 to 12 in frames that changed from run to run, while vidtk's stage
+# drawn twice on macOS differed in one pixel. PNG takes Chrome's JPEG decoding out of the
+# comparison, which is of the stages, not the camera.
+video: { backend: chrome, scale: 1, camera: { format: png } }
 cwd: ../../../examples/chrome
 targets: ../../../examples/chrome/targets.yaml
 server:

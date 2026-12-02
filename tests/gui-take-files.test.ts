@@ -110,11 +110,11 @@ describe('the stage server', () => {
         await (await get('/take/stage.json')).json(),
         JSON.parse(JSON.stringify(data)),
       );
-      const frame = await get('/take/frames/000000.jpg');
-      assert.equal(frame.headers.get('content-type'), 'image/jpeg');
+      const frame = await get('/take/frames/000000.png');
+      assert.equal(frame.headers.get('content-type'), 'image/png');
       assert.deepEqual(
         Buffer.from(await frame.arrayBuffer()),
-        readFileSync(join(TAKE, 'frames', '000000.jpg')),
+        readFileSync(join(TAKE, 'frames', '000000.png')),
       );
       assert.equal((await get('/gui.html')).status, 200);
       for (const path of [

@@ -9,8 +9,10 @@
  * composition it draws from, copied unchanged from an export of Metabrowser's
  * `explorations/gui-demo`, with the digest of each file in baseline.json. Each side composes
  * the take with its own code and draws it with its own page, so a change to either that
- * alters a frame shows. Writes `<work-dir>/old.mp4` and `<work-dir>/new.mp4`, and exits 1
- * when the baseline is not the copy its digests name.
+ * alters a frame shows. Writes `<work-dir>/old.mp4` and `<work-dir>/new.mp4`, and
+ * `<work-dir>/again.mp4`, vidtk's stage drawn a second time, which tells a difference
+ * between the stages from one between two draws in this Chrome. Exits 1 when the baseline
+ * is not the copy its digests name.
  */
 
 import { createHash } from 'node:crypto';
@@ -108,7 +110,8 @@ async function main(): Promise<void> {
   // Each side composes its own copy of the take, so neither reads what the other wrote.
   const oldTake = join(work, 'old.take');
   const newTake = join(work, 'new.take');
-  for (const copy of [oldTake, newTake]) {
+  const againTake = join(work, 'again.take');
+  for (const copy of [oldTake, newTake, againTake]) {
     cpSync(join(FIXTURE, 'take'), copy, { recursive: true });
   }
 
@@ -134,12 +137,19 @@ async function main(): Promise<void> {
     await server.close();
   }
 
-  const { capture } = await renderGuiMaster(newTake, join(work, 'new.mp4'), {
-    fps: FPS,
-    holdEnd: HOLD_END,
-    compose: {},
-  });
-  process.stderr.write(`same-frames-gui: vidtk's stage drew ${String(capture.frames)} frames\n`);
+  for (const [take, video] of [
+    [newTake, 'new.mp4'],
+    [againTake, 'again.mp4'],
+  ] as const) {
+    const { capture } = await renderGuiMaster(take, join(work, video), {
+      fps: FPS,
+      holdEnd: HOLD_END,
+      compose: {},
+    });
+    process.stderr.write(
+      `same-frames-gui: vidtk's stage drew ${String(capture.frames)} frames (${video})\n`,
+    );
+  }
 }
 
 main().catch((error: unknown) => {
