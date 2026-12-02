@@ -140,6 +140,11 @@ export interface ChromePage {
   send(method: string, params?: Result, boundMs?: number): Promise<Result>;
   /** Evaluate an expression in the page, awaiting a promise, and return its value. */
   evaluate<T>(expression: string, boundMs?: number): Promise<T>;
+  /**
+   * Call `listener` with the parameters of each `method` event Chrome sends, such as
+   * `Page.screencastFrame`, until the returned function is called.
+   */
+  on(method: string, listener: (params: Result) => void): () => void;
   /** Chrome's product string, such as `HeadlessChrome/152.0.7977.83`. */
   readonly version: string;
   close(): Promise<void>;
@@ -275,9 +280,15 @@ export async function launchChrome(
 
   let next = 0;
   const pending = new Map<number, (message: ProtocolMessage) => void>();
+  const listeners = new Map<string, Set<(params: Result) => void>>();
   socket.onmessage = (event: MessageEvent) => {
     const message = JSON.parse(String(event.data)) as ProtocolMessage;
     if (message.id === undefined) {
+      if (message.method !== undefined) {
+        for (const listener of listeners.get(message.method) ?? []) {
+          listener(message.params ?? {});
+        }
+      }
       return;
     }
     pending.get(message.id)?.(message);
@@ -330,6 +341,15 @@ export async function launchChrome(
     return result.result?.value as T;
   };
 
+  const on = (method: string, listener: (params: Result) => void): (() => void) => {
+    const set = listeners.get(method) ?? new Set();
+    set.add(listener);
+    listeners.set(method, set);
+    return () => {
+      set.delete(listener);
+    };
+  };
+
   let closed = false;
   const close = async (): Promise<void> => {
     if (closed) {
@@ -348,7 +368,7 @@ export async function launchChrome(
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await send('Page.enable');
     await send('Runtime.enable');
-    return { send, evaluate, version: product, close };
+    return { send, evaluate, on, version: product, close };
   } catch (error) {
     await close();
     throw error;
