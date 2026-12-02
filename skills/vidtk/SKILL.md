@@ -1,19 +1,19 @@
 ---
 name: vidtk
 description: >-
-  Make verified demo videos of command-line programs: terminal recordings, README
-  GIFs, screencasts, and MP4s of a CLI or TUI really running, with a frame-exact
-  timing check, and prepare them for a README on any host. Use when asked for a
-  demo video, README GIF, screencast, terminal recording, a video that shows how fast a
-  command really runs, or to put a demo in a README.
+  Make verified demo and documentation videos of software, in the formats each channel
+  needs: a README GIF or WebP, a docs-site or landing-page video, a package page, a
+  social video for X, LinkedIn, YouTube, or Bluesky, a Slack or Discord clip, release
+  notes, or slides. Use when asked for a demo video, documentation video, docs video,
+  screencast, terminal recording, app walkthrough, README GIF, or social video, or to
+  show how fast a command really runs.
 ---
 # vidtk
 
-vidtk runs a scripted terminal session for real: each command executes in a PTY under
-asciinema, and only the typing is simulated, by a seeded fast-typist model.
-It keeps the session as an asciicast, renders it frame by frame in headless Chrome into
-a lossless master, checks the master against the recording, and only then derives a
-web MP4 and a GIF.
+vidtk runs a scripted demo for real, records it, renders a lossless master, checks the
+master frame by frame against the recording, and only then derives each delivery.
+This version films terminal programs: command-line tools and TUIs.
+The CLI documents itself, so read it rather than guessing.
 
 ## Run It
 
@@ -24,92 +24,66 @@ if command -v vidtk >/dev/null 2>&1; then vidtk doctor
 else npx --yes vidtk@0.1.0 doctor; fi
 ```
 
-`doctor` must report Node 22.12+, asciinema 3.x, ffmpeg with libx264, and a Chrome
-(`CHROME_PATH` names one anywhere else). Fonts are fetched into the user cache on the
-first render. vidtk writes only the outputs you name and its cache.
+`vidtk doctor` names each program the pipeline needs, whether it is there, and how to
+install what is missing.
 
-## Write a Scenario
+## Find Your Way
 
-A scenario is YAML. Every `run` really executes, in `cwd`, with your permissions, so
-read each command before recording. Unknown keys are errors that name the field.
+| Command | What it tells you |
+| --- | --- |
+| `vidtk --help` | every command; `vidtk <command> --help` gives its options |
+| `vidtk channels` | the channel profiles and what each delivers; `vidtk channels <name>` gives a profile’s values and why |
+| `vidtk guide <channel>` | what to make for that channel, how to host and embed it, and its platform limits with their sources |
+| `vidtk settings <scenario>` | every setting, its value, and where it came from; `make --dry-run` does the same |
+| `vidtk guide encoding` | each setting’s default, range, and measured cost |
+| `vidtk guide` | every guide, such as `vidtk guide github` for publishing to a README |
 
-```yaml
-title: "mytool: a first look"
-terminal: { cols: 100, rows: 30, font_size: 22 }  # make cols fit the widest line
-typing: { seed: 1, wpm: 220 }      # a different seed is a different, reproducible take
-cwd: .                             # relative to this file; $VAR expands
-path: [./bin]                      # prepended to PATH, relative to this file
-env: { MODE: demo }                # set for every command
-pass_env: [MYTOOL_CONFIG]          # passed through; others are not (see below)
-setup: [make build]                # hidden, before recording starts
-steps:
-  - comment: "# Narration, typed in italic magenta."
-  - run: mytool --help             # typed in bold, then run for real
-    label: help                    # names the step in markers and receipts
-    hold: 1.5                      # seconds to wait after the next prompt
-  - run: mytool watch .
-    stop_after: 3                  # SIGINT after 3 s, for long-running commands
-    before: [touch seed.txt]       # hidden, just before this step
-    during: [{ at: 1, run: touch new.txt }]  # in the background while it runs
-    clear: true                    # clear the screen first
-```
+## Make a Video
 
-Commands see only HOME, USER, LOGNAME, SHELL, PATH, the locale (LANG, LANGUAGE,
-LC_*), TZ, TMPDIR, TERM, COLORTERM, the terminal size, `env`, and the names in
-`pass_env`: never a token or credential exported where vidtk runs.
+1. Write a scenario: a YAML file of steps, each a `run` (a command, typed and then run
+   for real) or a `comment` (narration).
+   Unknown keys are errors that name the field.
 
-## Make the Video
+   ```yaml
+   title: "mytool: a first look"
+   terminal: { cols: 100, rows: 30 }
+   steps:
+     - comment: "# What mytool does, in one line."
+     - run: mytool --help
+       hold: 1.5
+   ```
 
-```sh
-vidtk make demo.yaml --out out/ --gif   # take, capture, verify, deliver
-vidtk serve out/demo.cast               # watch the replay in a browser
-```
+2. Pick the channel with `vidtk channels`, then `vidtk make demo.yaml --channel <name>`.
+   Any value a channel sets can be overridden with `--set <path>=<value>` or in the
+   scenario.
 
-Step by step: `take` → `render --master out/demo.master.mp4` → `verify <cast> <master>`
-→ `deliver <master> --profile gif`.
+3. Watch it with `vidtk serve out/demo.cast`, or open the delivered files.
 
-## Tune the Output
+4. Follow `vidtk guide <name>` to host and embed it.
+   vidtk talks to no host: it prints each upload or delete as a command and runs none.
+   Those change what people can see, so get the user’s yes first.
 
-Every capture and encoding value is a setting: put it in the scenario (`video: { gif:
-{ fps: 50 } }`) or pass `--set video.gif.fps=50`; a flag beats the file, which beats the
-default. `vidtk settings demo.yaml` and `vidtk make demo.yaml --dry-run` print each
-value and where it came from, without running anything.
-
-- For a README, add `--gif --webp --still`: WebP as the image, the GIF as the fallback
-  that npm and PyPI show, and the still for reduced motion.
-  A GIF rate must be 100/n (50, 33.333, 25, 20).
-- `--max-bytes 5MB` warns when a delivery is larger and names the knob to turn first:
-  frame rate, then width, then quality.
-- `vidtk guide encoding` gives each setting’s default, range, and measured cost.
-
-Add `--json` to any command for machine-readable results; exit 1 means a check failed,
-2 a usage or environment error. `vidtk --help` lists every command.
-
-## Publish to a README
-
-Never commit demo media. The loop: `prepare` → upload the set to a host →
-`check <base-url> --manifest <m> && embed <base-url> --manifest <m> --write` → commit; later,
-`referenced --unreferenced` lists old sets to prune. A host that gives each upload its own
-URL (GitHub attachments) takes `--url <member>=<url>` per file instead of the base URL.
-vidtk prints each step as a command and runs none of them; uploading and deleting change a
-host people can see, so get the user’s yes first.
-
-- `vidtk guide github`: what to make, where to host it, the embed, and the `gh` commands.
-- `vidtk doctor`: whether `gh` is installed and signed in.
+Add `--json` to any command for machine-readable results.
+Exit 1 means a check failed; 2, a usage or environment error.
 
 ## Done When
 
 - `make` exits 0: every picture change in the master lands on its event’s frame, and
-  the MP4 (and GIF) exist with a `.json` receipt beside each.
-- The take receipt (`*.receipt.json`) shows each step’s exit code 0, unless the scenario
-  meant otherwise, and plausible wall times.
+  each delivery exists with a `.json` receipt beside it.
+- `make` printed no size or limit warning, or the user accepted it.
+- Each step in the take receipt (`*.receipt.json`) exited 0, unless the scenario meant
+  otherwise.
 - You have watched the replay or the video before sharing it.
 
 ## Boundaries
 
+- Every `run` executes in the scenario’s `cwd` with your permissions: read each command
+  before recording.
+- Commands see only a short list of environment variables plus the scenario’s `env` and
+  `pass_env`, but the recording keeps every byte of output: never let a recorded command
+  print a secret.
 - Speed is evidence only for the machine and conditions recorded.
-  Record on quiet hardware with a warm cache unless the demo is about cold behaviour.
-- Programs that query the terminal (cursor position, colour reports) get no answer
-  while recording; full-screen TUIs may misbehave.
-- The cast keeps every byte of output: never let a recorded command print a secret.
-- Web GUIs and macOS app windows are not supported yet.
+
+<!-- This document follows common-doc-guidelines.md.
+See github.com/jlevy/practical-prose and review guidelines before editing.
+-->
