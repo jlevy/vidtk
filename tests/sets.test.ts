@@ -27,6 +27,7 @@ import {
   unreferencedSets,
 } from '../src/publish/referenced.js';
 import { checkRemote } from '../src/publish/remote.js';
+import { gitInit } from './harness/git.js';
 
 const FAKE_DELIVERIES = join(import.meta.dirname, 'fixtures', 'publish', 'fake-deliveries.mjs');
 const BASE = 'https://host.example/demos/';
@@ -35,7 +36,7 @@ const README = '# Demo\n\n<!-- vidtk:demo -->\n<!-- /vidtk:demo -->\n';
 let root: string;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'vidtk-sets-'));
-  execFileSync('git', ['init', '-q', root]);
+  gitInit(root);
 });
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });

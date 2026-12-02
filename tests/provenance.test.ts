@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'vitest';
 import { provenance, receiptRelative, sourceName, sourceState } from '../src/core/provenance.js';
+import { gitEnvironment } from '../src/core/tools.js';
 
 const git = (dir: string, ...args: string[]) =>
   spawnSync(
@@ -20,7 +21,7 @@ const git = (dir: string, ...args: string[]) =>
       'commit.gpgsign=false',
       ...args,
     ],
-    { encoding: 'utf8' },
+    { encoding: 'utf8', env: gitEnvironment() },
   );
 
 describe('provenance', () => {

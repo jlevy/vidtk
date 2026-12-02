@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, vi } from 'vitest';
 import { runCli } from '../src/cli/program.js';
 import { type AssetServer, startAssetServer } from './fixtures/publish/asset-server.mjs';
+import { gitInit } from './harness/git.js';
 
 const FAKE_DELIVERIES = join(import.meta.dirname, 'fixtures', 'publish', 'fake-deliveries.mjs');
 const README = '# Demo\n\n<!-- vidtk:demo -->\n<!-- /vidtk:demo -->\n';
@@ -66,7 +67,7 @@ afterAll(async () => {
 });
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'vidtk-cli-'));
-  execFileSync('git', ['init', '-q', root]);
+  gitInit(root);
   writeFileSync(join(root, 'README.md'), README);
   writeFileSync(join(root, 'demo.yaml'), SCENARIO);
   execFileSync(process.execPath, [FAKE_DELIVERIES, join(root, 'out'), 'demo']);

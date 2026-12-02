@@ -2,15 +2,13 @@
 
 import { spawnSync } from 'node:child_process';
 import { CliError } from '../core/errors.js';
+import { gitEnvironment } from '../core/tools.js';
 
-/** Git, without variables a hook or a parent repository exported (GIT_DIR and its kin). */
+/** Git in `dir`, with `gitEnvironment()`. */
 function git(dir: string, args: string[]): { status: number | null; stdout: string } {
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')),
-  );
   const result = spawnSync('git', ['-C', dir, ...args], {
     encoding: 'utf8',
-    env,
+    env: gitEnvironment(),
     maxBuffer: 64 * 1024 * 1024,
   });
   return { status: result.status, stdout: result.stdout };

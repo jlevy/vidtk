@@ -68,6 +68,15 @@ export function probeProgram(
   return { status: result.status, output: `${stdout ?? ''}${stderr ?? ''}` };
 }
 
+/**
+ * `env` without the variables a hook or a parent repository exports (GIT_DIR,
+ * GIT_INDEX_FILE, and their kin), which would point Git at another repository than the
+ * one it runs in. Every Git vidtk and its tests run gets it.
+ */
+export function gitEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('GIT_')));
+}
+
 /** The first line a program prints for its version flag. */
 export function programVersion(program: string, args: string[]): string {
   return programOutput(program, args).split('\n')[0]!.trim();
