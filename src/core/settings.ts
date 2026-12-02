@@ -11,13 +11,13 @@
  * `resolveSettings` reports which of the three each value came from.
  */
 
-import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { CAMERA_NAMES, type CameraName, GUI_BACKENDS } from '../backends/camera.js';
 import { CAPTION_SECONDS } from './composition.js';
 import { CliError } from './errors.js';
 import { LOOK } from './overlays.js';
 import { DEFAULT_POINTER } from './pointer.js';
+import { parseYaml } from './yaml.js';
 import { DEFAULT_PROFILE } from './typing.js';
 
 /** The stage's dark theme: ANSI colours 0–15, chosen for contrast on its background. */
@@ -568,7 +568,7 @@ export function parseOverride(text: string): Override {
         '(`vidtk settings` lists them)',
     );
   }
-  return { key, value: parseYaml(text.slice(at + 1)) };
+  return { key, value: parseYaml(text.slice(at + 1), `--set ${key}`) };
 }
 
 /** Apply overrides to a copy of a parsed file, ready for its schema. */

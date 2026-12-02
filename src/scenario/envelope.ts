@@ -8,7 +8,6 @@
 
 import { readFileSync } from 'node:fs';
 import { extname } from 'node:path';
-import { parse as parseYaml } from 'yaml';
 import { CliError } from '../core/errors.js';
 import {
   type Backend,
@@ -17,6 +16,7 @@ import {
   type Override,
   withOverrides,
 } from '../core/settings.js';
+import { parseYaml } from '../core/yaml.js';
 
 /** The extensions read as Markdown, whose front matter is the document. */
 const MARKDOWN = new Set(['.md', '.markdown']);
@@ -41,11 +41,7 @@ export function frontMatter(text: string, file: string): string {
 /** A scenario or settings file's document, parsed but not yet validated. */
 export function parseDocument(text: string, file: string): unknown {
   const yaml = MARKDOWN.has(extname(file).toLowerCase()) ? frontMatter(text, file) : text;
-  try {
-    return parseYaml(yaml) as unknown;
-  } catch (error) {
-    throw new CliError(`${file}: not valid YAML: ${(error as Error).message}`);
-  }
+  return parseYaml(yaml, file);
 }
 
 /** Read and parse a scenario or settings file; `what` names it in the error. */
@@ -53,8 +49,11 @@ export function readDocument(file: string, what = 'scenario'): unknown {
   let text: string;
   try {
     text = readFileSync(file, 'utf8');
-  } catch {
-    throw new CliError(`cannot read ${what} ${file}`);
+  } catch (error) {
+    const why = (error as NodeJS.ErrnoException).code ?? 'unreadable';
+    throw new CliError(`cannot read ${what} ${file} (${why}); check the path`, undefined, {
+      cause: error,
+    });
   }
   return parseDocument(text, file);
 }
