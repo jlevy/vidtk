@@ -124,6 +124,21 @@ export const DEFAULTS = {
       loop: 0,
       max_bytes: README_BUDGET as number | null,
     },
+    /** AV1 in WebM, which a page offers before the MP4 to browsers that decode AV1. */
+    webm: {
+      /** Frames per second; null keeps the capture rate. */
+      fps: null as number | null,
+      /** Device pixels per CSS pixel; null keeps the capture scale. */
+      scale: null as number | null,
+      /**
+       * SVT-AV1's quality, 0–63: lower is better and larger. 35 matched the web MP4's luma
+       * SSIM on the terminal sample (0.99970 against 0.99967) at 64% of its size.
+       */
+      crf: 35,
+      /** SVT-AV1's speed, 0–13: 4 was 8% smaller than 6 and took 3 times as long. */
+      preset: 6,
+      max_bytes: null as number | null,
+    },
     still: {
       /** Seconds into the take; null is the last frame, which shows the outcome. */
       at: null as number | null,
@@ -330,6 +345,16 @@ const Webp = z
   })
   .prefault({});
 
+const Webm = z
+  .strictObject({
+    fps: z.number().positive().max(120).nullable().default(D.video.webm.fps),
+    scale: z.number().positive().max(4).nullable().default(D.video.webm.scale),
+    crf: z.number().int().min(0).max(63).default(D.video.webm.crf),
+    preset: z.number().int().min(0).max(13).default(D.video.webm.preset),
+    max_bytes: maxBytes.default(D.video.webm.max_bytes),
+  })
+  .prefault({});
+
 const Still = z
   .strictObject({
     at: z.number().nonnegative().nullable().default(D.video.still.at),
@@ -346,6 +371,7 @@ const Video = z
     web: Web,
     gif: Gif,
     webp: Webp,
+    webm: Webm,
     still: Still,
   })
   .prefault({});

@@ -116,6 +116,22 @@ Homebrew’s `ffmpeg` has none; `ffmpeg-full` does.
 | `video.webp.loop` | `0` | | 0 loops forever; n plays n times. |
 | `video.webp.max_bytes` | `5242880` | 3–5 MB | Size budget (5 MiB); see [Size Budgets](#size-budgets). |
 
+### AV1 WebM (`webm`)
+
+AV1 needs an ffmpeg built with SVT-AV1 (`vidtk doctor` says whether yours has it);
+Homebrew’s `ffmpeg` and `ffmpeg-full` both have it.
+A page lists the WebM before the MP4, so browsers that decode AV1 fetch the smaller file
+and the rest the MP4; `vidtk guide landing-page` has the markup.
+Like `web`, it is converted with the BT.709 matrix in limited range and tagged so.
+
+| Setting | Default | Typical | Controls, and how to choose |
+| --- | --- | --- | --- |
+| `video.webm.fps` | `null` | 30–60 | Frame rate; `null` keeps the capture rate. |
+| `video.webm.scale` | `null` | 1–2 | Device pixels per CSS pixel; `null` keeps the capture scale. |
+| `video.webm.crf` | `35` | 30–40 | Quality, 0–63: lower is better and larger. On the terminal sample, 35 matched the web MP4’s luma SSIM against the master (0.99970 against 0.99967) at 64% of its size; 30 was 72%, and 40 was 56% with a lower SSIM (0.99963). |
+| `video.webm.preset` | `6` | 4–8 | Encoder speed, 0–13: lower is slower and smaller. At CRF 35 on the terminal sample, 4 was 8% smaller and took 33 s against 11 s; 8 was 8% larger and took 8 s. |
+| `video.webm.max_bytes` | `null` | | Size budget; see [Size Budgets](#size-budgets). |
+
 ### Still Image (`still`)
 
 | Setting | Default | Typical | Controls, and how to choose |

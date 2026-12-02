@@ -58,6 +58,19 @@ function ghCheck(): Check {
   return { ok: true, detail: `${version || 'gh'}; ${signedIn}${attach}` };
 }
 
+/** An optional encoder: present, or what to install for it. */
+function optionalEncoder(ffmpeg: string | undefined, encoder: string): Check {
+  return {
+    ok: true,
+    detail:
+      ffmpeg === undefined
+        ? 'needs ffmpeg'
+        : hasEncoder(ffmpeg, encoder)
+          ? `ffmpeg has ${encoder}`
+          : `unavailable: ${OPTIONAL_ENCODERS[encoder]!.remedy}`,
+  };
+}
+
 function checks(): Record<string, Check> {
   const asciinema = whichProgram('asciinema');
   const asciinemaVersion = asciinema ? programVersion(asciinema, ['--version']) : '';
@@ -78,16 +91,9 @@ function checks(): Record<string, Check> {
         programOutput(ffmpeg, ['-hide_banner', '-encoders']).includes('libx264'),
       detail: ffmpeg ? programVersion(ffmpeg, ['-version']) : 'not on PATH (needs libx264)',
     },
-    // WebP is an optional delivery, so an ffmpeg without it is reported, not a failure.
-    webp: {
-      ok: true,
-      detail:
-        ffmpeg === undefined
-          ? 'needs ffmpeg'
-          : hasEncoder(ffmpeg, 'libwebp_anim')
-            ? 'ffmpeg has libwebp_anim'
-            : `unavailable: ${OPTIONAL_ENCODERS.libwebp_anim!.remedy}`,
-    },
+    // WebP and AV1 are optional deliveries, so an ffmpeg without one is reported, not a failure.
+    webp: optionalEncoder(ffmpeg, 'libwebp_anim'),
+    webm: optionalEncoder(ffmpeg, 'libsvtav1'),
     chrome:
       chrome === undefined
         ? { ok: false, detail: 'not found: install Google Chrome or Chromium, or set CHROME_PATH' }

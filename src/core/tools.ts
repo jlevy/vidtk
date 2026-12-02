@@ -91,6 +91,12 @@ export const OPTIONAL_ENCODERS: Record<string, { profile: string; remedy: string
       'on macOS, `brew install ffmpeg-full` and put "$(brew --prefix ffmpeg-full)/bin" ' +
       "first on PATH (Homebrew's ffmpeg has no libwebp); Debian and Ubuntu's ffmpeg has it",
   },
+  libsvtav1: {
+    profile: 'webm',
+    remedy:
+      "install an ffmpeg built with SVT-AV1 (`ffmpeg -encoders` lists libsvtav1): Homebrew's " +
+      'ffmpeg and ffmpeg-full have it',
+  },
 };
 
 /** Whether this ffmpeg has `encoder`. */

@@ -87,7 +87,7 @@ export function flagOverrides(flags: SettingsFlags): Override[] {
   add('video.scale', flags.scale);
   add('video.margin', flags.margin);
   add('terminal.font_size', flags.fontSize);
-  for (const profile of ['web', 'gif', 'webp'] as const) {
+  for (const profile of ['web', 'gif', 'webp', 'webm'] as const) {
     add(`video.${profile}.max_bytes`, flags.maxBytes);
   }
   return [...named, ...flags.set.map(parseOverride)];

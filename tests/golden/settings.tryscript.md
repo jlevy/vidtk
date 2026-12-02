@@ -43,6 +43,7 @@ video.gif.fps 20 file
 video.gif.width 640 file
 video.gif.max_bytes 5000000 flag
 video.webp.max_bytes 5000000 flag
+video.webm.max_bytes 5000000 flag
 ? 0
 ```
 
@@ -56,7 +57,7 @@ nothing written
 
 ```console
 $ vidtk make demo.yaml --set video.crf=18 2>&1
-✗ error: unknown setting "video.crf"; did you mean video.web.crf? (`vidtk settings` lists them)
+✗ error: unknown setting "video.crf"; did you mean video.web.crf or video.webm.crf? (`vidtk settings` lists them)
 ? 2
 ```
 

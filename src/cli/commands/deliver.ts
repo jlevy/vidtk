@@ -22,7 +22,7 @@ interface DeliverOptions extends SettingsFlags {
 export function registerDeliver(program: Command): void {
   const command = program
     .command('deliver')
-    .description('derive another delivery (web MP4, README GIF, WebP) from a kept master')
+    .description('derive another delivery (web MP4, GIF, WebP, WebM, still) from a kept master')
     .argument('<master>', 'a lossless master from `render --master` or `make`')
     .requiredOption('-o, --output <video>', 'video to write')
     .addOption(

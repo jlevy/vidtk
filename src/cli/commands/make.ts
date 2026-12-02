@@ -21,6 +21,7 @@ interface MakeOptions extends SettingsFlags {
   out: string;
   gif?: boolean;
   webp?: boolean;
+  webm?: boolean;
   still?: boolean;
   chrome?: string;
 }
@@ -33,6 +34,7 @@ export function registerMake(program: Command): void {
     .option('--out <dir>', 'output directory', 'out')
     .option('--gif', 'also deliver a README GIF')
     .option('--webp', 'also deliver an animated WebP')
+    .option('--webm', 'also deliver AV1 in WebM')
     .option('--still', 'also deliver a still PNG (the last frame by default)')
     .option(
       '--chrome <path>',
@@ -48,6 +50,7 @@ export function registerMake(program: Command): void {
         'web',
         ...(opts.gif ? (['gif'] as const) : []),
         ...(opts.webp ? (['webp'] as const) : []),
+        ...(opts.webm ? (['webm'] as const) : []),
         ...(opts.still ? (['still'] as const) : []),
       ];
       const name = stem(scenarioFile);

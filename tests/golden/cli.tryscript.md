@@ -38,8 +38,8 @@ Pipeline:
                                     deliver one profile
   verify [options] <cast> <master>  check a lossless master frame-exactly
                                     against its cast
-  deliver [options] <master>        derive another delivery (web MP4, README
-                                    GIF, WebP) from a kept master
+  deliver [options] <master>        derive another delivery (web MP4, GIF, WebP,
+                                    WebM, still) from a kept master
 
 Viewing:
   serve [options] <cast>            serve the replay page for a cast on
