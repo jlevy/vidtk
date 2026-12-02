@@ -13,7 +13,14 @@ import pc from 'picocolors';
 import { markerSequence } from './cast.js';
 import { allowlistedEnv } from '../../core/env.js';
 import { writeJsonAtomic } from '../../core/fsutil.js';
-import { loadScenario, type Scenario, type Step, stepLabel } from '../../scenario/terminal.js';
+import type { Override } from '../../core/settings.js';
+import {
+  loadScenario,
+  type Scenario,
+  type Step,
+  stepHold,
+  stepLabel,
+} from '../../scenario/terminal.js';
 import {
   DEFAULT_PROFILE,
   enterPause,
@@ -136,10 +143,18 @@ function styleCodes(style: (text: string) => string): [string, string] {
   return [open, close];
 }
 
-export async function drive(scenarioFile: string, sidecar: string): Promise<void> {
-  const scenario = loadScenario(scenarioFile);
+export async function drive(
+  scenarioFile: string,
+  sidecar: string,
+  overrides: readonly Override[] = [],
+): Promise<void> {
+  const scenario = loadScenario(scenarioFile, process.env, overrides);
   const rng = new Rng(scenario.typing.seed);
-  const profile: TypingProfile = { ...DEFAULT_PROFILE, wpm: scenario.typing.wpm };
+  const profile: TypingProfile = {
+    ...DEFAULT_PROFILE,
+    wpm: scenario.typing.wpm,
+    sigma: scenario.typing.jitter,
+  };
   const colors = pc.createColors(true);
   const prompt = `${colors.bold(colors.green('❯'))} `;
   // Commands are what a viewer copies, so they are bold. Comments narrate, so they are
@@ -179,7 +194,7 @@ export async function drive(scenarioFile: string, sidecar: string): Promise<void
     }
     write(prompt);
     promptShown = true;
-    await sleep(step.hold * 1000);
+    await sleep(stepHold(scenario, step) * 1000);
   }
   write(markerSequence('end'));
   await sleep(scenario.tail * 1000);

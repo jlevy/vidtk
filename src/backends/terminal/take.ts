@@ -20,6 +20,7 @@ import {
   sourceState,
 } from '../../core/provenance.js';
 import { loadScenario } from '../../scenario/terminal.js';
+import type { Override, ResolvedSetting, Source } from '../../core/settings.js';
 import { findProgram, programVersion } from '../../core/tools.js';
 
 export interface TakeReceipt {
@@ -29,7 +30,9 @@ export interface TakeReceipt {
   title: string;
   terminal: string;
   duration_seconds: number;
-  typing: { model: 'vidtk digraph model'; wpm: number; seed: number };
+  typing: { model: 'vidtk digraph model'; wpm: number; seed: number; jitter: number };
+  /** The settings that shaped the take, each with where its value came from. */
+  settings: Record<string, { value: unknown; source: Source }>;
   command_output: 'real execution in the recording PTY, real timing';
   /** Names, never values, of the variables the commands saw besides those the scenario sets. */
   env_passed: string[];
@@ -47,12 +50,26 @@ export function receiptPath(castPath: string): string {
   return castPath.replace(/\.cast$/, '') + '.receipt.json';
 }
 
+/** The settings a take uses; the rest shape the render. */
+export const TAKE_SETTINGS = /^(terminal\.(cols|rows)|typing\.\w+|lead_in|hold|tail)$/;
+
+/** Settings as a receipt records them: by key, with value and source. */
+export function settingsRecord(
+  sources: readonly ResolvedSetting[],
+  keep: (key: string) => boolean = () => true,
+): Record<string, { value: unknown; source: Source }> {
+  return Object.fromEntries(
+    sources.filter((s) => keep(s.key)).map((s) => [s.key, { value: s.value, source: s.source }]),
+  );
+}
+
 export function take(
   scenarioFile: string,
   castPath: string,
-  options: { quiet?: boolean } = {},
+  options: { quiet?: boolean; overrides?: readonly Override[] } = {},
 ): TakeReceipt {
-  const scenario = loadScenario(scenarioFile);
+  const overrides = options.overrides ?? [];
+  const scenario = loadScenario(scenarioFile, process.env, overrides);
   const asciinema = findProgram('asciinema');
   const version = programVersion(asciinema, ['--version']);
   if (!/\b3\.\d+/.test(version)) {
@@ -72,7 +89,16 @@ export function take(
   const asciinemaEnv = { ...process.env, TERM: 'xterm-256color' };
   const raw = temporarySibling(castPath);
   const sidecar = temporarySibling(receiptPath(castPath));
-  const inner = [process.execPath, CLI_MAIN, '__drive', scenario.file, '--sidecar', sidecar]
+  const inner = [
+    process.execPath,
+    CLI_MAIN,
+    '__drive',
+    scenario.file,
+    '--sidecar',
+    sidecar,
+    '--overrides',
+    JSON.stringify(overrides),
+  ]
     .map(shellQuote)
     .join(' ');
   try {
@@ -119,7 +145,9 @@ export function take(
         model: 'vidtk digraph model',
         wpm: scenario.typing.wpm,
         seed: scenario.typing.seed,
+        jitter: scenario.typing.jitter,
       },
+      settings: settingsRecord(scenario.sources, (key) => TAKE_SETTINGS.test(key)),
       command_output: 'real execution in the recording PTY, real timing',
       env_passed: Object.keys(allowlistedEnv(asciinemaEnv, scenario.pass_env))
         .filter((name) => !(name in scenario.env))

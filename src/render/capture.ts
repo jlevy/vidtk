@@ -15,23 +15,27 @@ import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { CliError } from '../core/errors.js';
-import { missingFaces } from './fonts.js';
+import { FONT_FAMILY, missingFaces } from './fonts.js';
 import { publish, temporarySibling, writeJsonAtomic } from '../core/fsutil.js';
 import { type Provenance, provenance, receiptRelative } from '../core/provenance.js';
-import { masterArgs, type ProfileName, profile as getProfile } from '../core/profiles.js';
+import {
+  type DeliveryName,
+  masterArgs,
+  type ProfileName,
+  profile as getProfile,
+} from '../core/profiles.js';
+import type { ResolvedSetting, Settings, Source, VideoSettings } from '../core/settings.js';
 import { type ChromePage, findChrome, launchChrome } from './chrome.js';
-import { startStageServer } from './server.js';
+import { stageAddress, startStageServer } from './server.js';
 import { findProgram, programVersion, whichProgram } from '../core/tools.js';
+import { type Budget, budget } from '../verify/budget.js';
 
 export interface RenderOptions {
   profile?: string;
-  fps?: number;
-  /** Device pixels per CSS pixel; 2 keeps glyph edges sharp. */
-  scale?: number;
-  /** Seconds to hold the last frame. */
-  holdEnd?: number;
-  margin?: number;
-  fontSize?: number;
+  /** Terminal appearance and video settings, resolved (src/core/settings.ts). */
+  settings: Pick<Settings, 'terminal' | 'video'>;
+  /** Each setting's source, recorded in the receipt. */
+  sources?: readonly ResolvedSetting[];
   chromePath?: string;
   /** Keep the lossless master here; otherwise it is a temporary. */
   masterPath?: string;
@@ -71,7 +75,11 @@ export interface RenderReceipt {
   profile: ProfileName;
   capture: Omit<Capture, 'master'> & { master: string | null };
   encoder_args: string[];
+  /** The render's settings, each with where its value came from. */
+  settings: Record<string, { value: unknown; source: Source }>;
   stream: StreamInfo;
+  /** The delivery's size, and its budget when one is set. */
+  size: Budget;
   tools: Record<string, string>;
   provenance: Provenance;
 }
@@ -132,17 +140,16 @@ async function stageOutcome(page: ChromePage): Promise<string | undefined> {
 export async function capture(
   castPath: string,
   masterPath: string,
-  options: RenderOptions = {},
+  options: RenderOptions,
 ): Promise<Capture> {
   if (!existsSync(castPath)) {
     throw new CliError(`cast not found: ${castPath}`);
   }
-  if (missingFaces().length > 0) {
+  const { video, terminal } = options.settings;
+  if (terminal.font_family === FONT_FAMILY && missingFaces().length > 0) {
     throw new CliError('fonts are missing or unverified: run `vidtk fonts`');
   }
-  const fps = options.fps ?? 60;
-  const scale = options.scale ?? 2;
-  const margin = options.margin ?? 32;
+  const { fps, scale, margin } = video;
   const ffmpeg = findProgram('ffmpeg');
   const executable = findChrome(options.chromePath);
   if (executable === undefined) {
@@ -170,12 +177,9 @@ export async function capture(
   try {
     // Lay out in a viewport larger than any window, then shrink it to the stage.
     await resize(4000, 3000);
-    const query = new URLSearchParams({
-      mode: 'capture',
-      margin: String(margin),
-      font: String(options.fontSize ?? 22),
+    await browser.send('Page.navigate', {
+      url: stageAddress(server.url, 'capture', { terminal, video }),
     });
-    await browser.send('Page.navigate', { url: `${server.url}/terminal.html?${query.toString()}` });
     const failure = await stageOutcome(browser);
     if (failure) {
       throw new CliError(`stage failed: ${failure}`);
@@ -209,7 +213,7 @@ export async function capture(
       return Buffer.from(data, 'base64');
     };
 
-    const total = Math.ceil((stage.duration + (options.holdEnd ?? 2)) * fps);
+    const total = Math.ceil((stage.duration + video.hold_end) * fps);
     const child = spawn(
       ffmpeg,
       [
@@ -398,15 +402,14 @@ export function masterInfo(masterPath: string, scale: number): Capture {
 export async function deliver(
   captured: Capture,
   videoPath: string,
-  profileName: ProfileName,
+  profileName: DeliveryName,
+  video: VideoSettings,
 ): Promise<string[]> {
   const ffmpeg = findProgram('ffmpeg');
-  const args = getProfile(profileName).deriveArgs({
-    width: captured.width,
-    height: captured.height,
-    fps: captured.fps,
-    scale: captured.scale,
-  });
+  const args = getProfile(profileName).deriveArgs(
+    { width: captured.width, height: captured.height, fps: captured.fps, scale: captured.scale },
+    video,
+  );
   mkdirSync(dirname(videoPath), { recursive: true });
   const temporary = temporarySibling(videoPath);
   try {
@@ -424,6 +427,15 @@ export async function deliver(
   return args;
 }
 
+/** Whether a setting shaped a render in `profile`: capture and appearance, and its own knobs. */
+export function renderSettingFor(profile: ProfileName, key: string): boolean {
+  return (
+    /^video\.(fps|scale|margin|hold_end)$/.test(key) ||
+    /^terminal\.(font_size|font_family|line_height|theme)/.test(key) ||
+    key.startsWith(`video.${profile}.`)
+  );
+}
+
 /** Write the receipt beside a delivered video and return it. */
 export function writeRenderReceipt(
   castPath: string | null,
@@ -432,6 +444,7 @@ export function writeRenderReceipt(
   captured: Capture,
   encoderArgs: string[],
   masterKept: boolean,
+  sources: readonly ResolvedSetting[] = [],
 ): RenderReceipt {
   const ffmpeg = findProgram('ffmpeg');
   const { master, ...captureFields } = captured;
@@ -444,7 +457,20 @@ export function writeRenderReceipt(
     profile: profileName,
     capture: { ...captureFields, master: masterKept ? receiptRelative(receiptFile, master) : null },
     encoder_args: encoderArgs,
+    settings: Object.fromEntries(
+      sources
+        .filter((s) => renderSettingFor(profileName, s.key))
+        .map((s) => [s.key, { value: s.value, source: s.source }]),
+    ),
     stream: probe(videoPath),
+    size: budget(
+      videoPath,
+      profileName,
+      profileName === 'master'
+        ? null
+        : ((sources.find((s) => s.key === `video.${profileName}.max_bytes`)?.value as
+            number | null | undefined) ?? null),
+    ),
     tools: {
       chromium: captured.chromium,
       ffmpeg: programVersion(ffmpeg, ['-version']),
@@ -463,7 +489,7 @@ export function writeRenderReceipt(
 export async function render(
   castPath: string,
   videoPath: string,
-  options: RenderOptions = {},
+  options: RenderOptions,
 ): Promise<RenderReceipt> {
   const chosen = getProfile(options.profile ?? 'web');
   const keepMaster = chosen.name === 'master' ? videoPath : options.masterPath;
@@ -473,7 +499,7 @@ export async function render(
     const args =
       chosen.name === 'master'
         ? masterArgs(captured.fps)
-        : await deliver(captured, videoPath, chosen.name);
+        : await deliver(captured, videoPath, chosen.name, options.settings.video);
     return writeRenderReceipt(
       castPath,
       videoPath,
@@ -481,6 +507,7 @@ export async function render(
       captured,
       args,
       keepMaster !== undefined,
+      options.sources,
     );
   } finally {
     if (!keepMaster) {

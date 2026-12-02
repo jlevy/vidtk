@@ -1,0 +1,423 @@
+/**
+ * Every value a user can set: terminal appearance, pacing, capture, and each delivery.
+ *
+ * `DEFAULTS` holds each default once, keyed by the setting's path, with the reason or
+ * measurement beside it. The schema below reads its defaults from there, the scenario
+ * schema extends it, and `docs/encoding-guide.md` lists every path with its default
+ * (`tests/encoding-guide.test.ts` pins that table to this object).
+ *
+ * A value resolves in this order: a command-line flag (`--set <path>=<value>`, or a named
+ * flag such as `--fps`), then the scenario or settings file, then `DEFAULTS`.
+ * `resolveSettings` reports which of the three each value came from.
+ */
+
+import { parse as parseYaml } from 'yaml';
+import { z } from 'zod';
+import { CliError } from './errors.js';
+import { DEFAULT_PROFILE } from './typing.js';
+
+/** The stage's dark theme: ANSI colours 0–15, chosen for contrast on its background. */
+const THEME = {
+  foreground: '#d7dce6',
+  background: '#0f1420',
+  palette: [
+    '#1b2130',
+    '#ff6b6b',
+    '#7ee787',
+    '#f2cc60',
+    '#79c0ff',
+    '#d2a8ff',
+    '#56d4dd',
+    '#c9d1d9',
+    '#6e7681',
+    '#ffa198',
+    '#a5f3a0',
+    '#f8e3a1',
+    '#a5d6ff',
+    '#e2c5ff',
+    '#9ff0f5',
+    '#ffffff',
+  ],
+};
+
+export const DEFAULTS = {
+  terminal: {
+    cols: 100,
+    rows: 30,
+    /** CSS pixels; snapped so a cell is whole device pixels. */
+    font_size: 22,
+    /** Fetched and verified by `vidtk fonts`; any other family must be installed. */
+    font_family: 'Planetaire Mono Text',
+    /** Keeps full-block glyphs (bar charts) from merging row into row. */
+    line_height: 1.1,
+    theme: THEME,
+  },
+  typing: {
+    /** Fitted to fast typists; see src/core/typing.ts. */
+    wpm: DEFAULT_PROFILE.wpm,
+    seed: 1,
+    /** Log-normal sigma of each key interval: 0 types like a metronome. */
+    jitter: DEFAULT_PROFILE.sigma,
+  },
+  /** Seconds of prompt before the first step. */
+  lead_in: 0.6,
+  /** Seconds each step holds after its prompt returns, unless the step sets `hold`. */
+  hold: 1.5,
+  /** Seconds the take records after the last step. */
+  tail: 2,
+  video: {
+    /** Capture rate; 60 shows each keystroke of 220 WPM typing (about 55 ms apart). */
+    fps: 60,
+    /** Device pixels per CSS pixel; 2 survives 4:2:0 chroma and halves cleanly to 1×. */
+    scale: 2,
+    /** CSS pixels of background around the window. */
+    margin: 32,
+    /** Seconds the last frame is held after the cast ends, before a player loops. */
+    hold_end: 2,
+    web: {
+      /** Frames per second; null keeps the capture rate. */
+      fps: null as number | null,
+      /** Device pixels per CSS pixel; null keeps the capture scale. */
+      scale: null as number | null,
+      /** 16 showed no visible loss on glyph edges at 2×; each +6 roughly halves the size. */
+      crf: 16,
+      preset: 'slow' as Preset,
+      /** `animation` suits flat colour and sharp edges, as terminal frames are. */
+      tune: 'animation' as Tune,
+      /** `auto` picks the lowest level the size and rate allow; hardware decoders check it. */
+      level: 'auto',
+      /** Some players freeze on the first frame of a stream with B-frames. */
+      bframes: 0,
+      /** `tv` (limited) is what every player assumes for untagged BT.709 video. */
+      range: 'tv' as Range,
+      max_bytes: null as number | null,
+    },
+    gif: {
+      /** 100/n only: GIF delays are whole centiseconds, and 1 cs or less plays as 10 cs. */
+      fps: 25,
+      /** Pixels; null is the 1× (CSS pixel) width. */
+      width: null as number | null,
+      colors: 256,
+      stats_mode: 'full' as StatsMode,
+      /** Dithering bloats flat UI captures and makes edges crawl between frames. */
+      dither: 'none' as Dither,
+      /** 0 loops forever; -1 plays once; n repeats n more times. */
+      loop: 0,
+      max_bytes: null as number | null,
+    },
+    webp: {
+      /** Durations are milliseconds, so rates dividing 1000 keep every frame the same length. */
+      fps: 50,
+      /** 80 and 90 showed no visible fringing on UI text in one sample take. */
+      quality: 80,
+      lossless: false,
+      /** 0–6; higher is slower and smaller. */
+      compression_level: 6,
+      width: null as number | null,
+      loop: 0,
+      max_bytes: null as number | null,
+    },
+  },
+};
+
+export const PRESETS = [
+  'ultrafast',
+  'superfast',
+  'veryfast',
+  'faster',
+  'fast',
+  'medium',
+  'slow',
+  'slower',
+  'veryslow',
+  'placebo',
+] as const;
+export type Preset = (typeof PRESETS)[number];
+export const TUNES = ['animation', 'film', 'grain', 'stillimage', 'none'] as const;
+export type Tune = (typeof TUNES)[number];
+export const RANGES = ['tv', 'pc'] as const;
+export type Range = (typeof RANGES)[number];
+export const STATS_MODES = ['full', 'diff', 'single'] as const;
+export type StatsMode = (typeof STATS_MODES)[number];
+export const DITHERS = [
+  'none',
+  'bayer',
+  'heckbert',
+  'floyd_steinberg',
+  'sierra2',
+  'sierra2_4a',
+  'sierra3',
+  'burkes',
+  'atkinson',
+] as const;
+export type Dither = (typeof DITHERS)[number];
+
+const H264_LEVEL_NAMES = [
+  '3.1',
+  '3.2',
+  '4.0',
+  '4.1',
+  '4.2',
+  '5.0',
+  '5.1',
+  '5.2',
+  '6.0',
+  '6.1',
+  '6.2',
+];
+
+const UNITS: Record<string, number> = {
+  b: 1,
+  kb: 1e3,
+  mb: 1e6,
+  gb: 1e9,
+  kib: 1024,
+  mib: 1024 ** 2,
+  gib: 1024 ** 3,
+};
+
+/** Bytes from a number or a size such as `5MB`, `800 KB`, or `2MiB` (KB and MB are decimal). */
+export function parseBytes(value: number | string): number {
+  if (typeof value === 'number') {
+    return value;
+  }
+  const match = /^\s*(\d+(?:\.\d+)?)\s*([a-z]*)\s*$/i.exec(value);
+  const unit = UNITS[(match?.[2] ?? '').toLowerCase() || 'b'];
+  if (!match || unit === undefined) {
+    throw new Error(`expected a size such as 5MB or 800KB, got "${value}"`);
+  }
+  return Math.round(Number(match[1]) * unit);
+}
+
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'a colour such as #1b2130');
+const maxBytes = z
+  .union([z.number().int().positive(), z.string()])
+  .nullable()
+  .transform((value, ctx) => {
+    if (value === null) {
+      return null;
+    }
+    try {
+      return parseBytes(value);
+    } catch (error) {
+      ctx.addIssue({ code: 'custom', message: (error as Error).message });
+      return z.NEVER;
+    }
+  });
+const width = z.number().int().min(16).max(7680).nullable();
+
+/** True when a GIF at `fps` plays as encoded: 100/fps is a whole delay of 2 cs or more. */
+export function gifRateOk(fps: number): boolean {
+  const delay = 100 / fps;
+  return Math.abs(delay - Math.round(delay)) < 0.01 && Math.round(delay) >= 2;
+}
+
+const D = DEFAULTS;
+const Terminal = z
+  .strictObject({
+    cols: z.number().int().min(20).max(400).default(D.terminal.cols),
+    rows: z.number().int().min(5).max(200).default(D.terminal.rows),
+    font_size: z.number().min(8).max(48).default(D.terminal.font_size),
+    font_family: z.string().min(1).default(D.terminal.font_family),
+    line_height: z.number().min(1).max(2).default(D.terminal.line_height),
+    theme: z
+      .strictObject({
+        foreground: hex.default(D.terminal.theme.foreground),
+        background: hex.default(D.terminal.theme.background),
+        palette: z.array(hex).length(16).default(D.terminal.theme.palette),
+      })
+      .prefault({}),
+  })
+  .prefault({});
+
+const Typing = z
+  .strictObject({
+    wpm: z.number().min(20).max(250).default(D.typing.wpm),
+    seed: z.number().int().default(D.typing.seed),
+    jitter: z.number().min(0).max(1).default(D.typing.jitter),
+  })
+  .prefault({});
+
+const Web = z
+  .strictObject({
+    fps: z.number().positive().max(120).nullable().default(D.video.web.fps),
+    scale: z.number().positive().max(4).nullable().default(D.video.web.scale),
+    crf: z.number().min(0).max(51).default(D.video.web.crf),
+    preset: z.enum(PRESETS).default(D.video.web.preset),
+    tune: z.enum(TUNES).default(D.video.web.tune),
+    level: z.enum(['auto', ...H264_LEVEL_NAMES]).default(D.video.web.level),
+    bframes: z.number().int().min(0).max(16).default(D.video.web.bframes),
+    range: z.enum(RANGES).default(D.video.web.range),
+    max_bytes: maxBytes.default(D.video.web.max_bytes),
+  })
+  .prefault({});
+
+const Gif = z
+  .strictObject({
+    fps: z
+      .number()
+      .positive()
+      .refine(gifRateOk, 'a GIF rate must be 100/n: 50, 33.333, 25, 20, ...')
+      .default(D.video.gif.fps),
+    width: width.default(D.video.gif.width),
+    colors: z.number().int().min(2).max(256).default(D.video.gif.colors),
+    stats_mode: z.enum(STATS_MODES).default(D.video.gif.stats_mode),
+    dither: z.enum(DITHERS).default(D.video.gif.dither),
+    loop: z.number().int().min(-1).max(65535).default(D.video.gif.loop),
+    max_bytes: maxBytes.default(D.video.gif.max_bytes),
+  })
+  .prefault({});
+
+const Webp = z
+  .strictObject({
+    fps: z.number().positive().max(120).default(D.video.webp.fps),
+    quality: z.number().min(0).max(100).default(D.video.webp.quality),
+    lossless: z.boolean().default(D.video.webp.lossless),
+    compression_level: z.number().int().min(0).max(6).default(D.video.webp.compression_level),
+    width: width.default(D.video.webp.width),
+    loop: z.number().int().min(0).max(65535).default(D.video.webp.loop),
+    max_bytes: maxBytes.default(D.video.webp.max_bytes),
+  })
+  .prefault({});
+
+const Video = z
+  .strictObject({
+    fps: z.number().int().min(1).max(120).default(D.video.fps),
+    scale: z.number().positive().max(4).default(D.video.scale),
+    margin: z.number().int().min(0).max(400).default(D.video.margin),
+    hold_end: z.number().nonnegative().default(D.video.hold_end),
+    web: Web,
+    gif: Gif,
+    webp: Webp,
+  })
+  .prefault({});
+
+/** The settings fields, which a scenario file holds at its top level. */
+export const SETTINGS_SHAPE = {
+  terminal: Terminal,
+  typing: Typing,
+  lead_in: z.number().nonnegative().default(D.lead_in),
+  hold: z.number().nonnegative().default(D.hold),
+  tail: z.number().nonnegative().default(D.tail),
+  video: Video,
+};
+const SettingsSchema = z.strictObject(SETTINGS_SHAPE);
+export type Settings = z.infer<typeof SettingsSchema>;
+export type VideoSettings = Settings['video'];
+
+export type Source = 'flag' | 'file' | 'default';
+export interface ResolvedSetting {
+  key: string;
+  value: unknown;
+  source: Source;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Every settable path, in `DEFAULTS` order: a leaf is a scalar, null, or a list. */
+export function settingKeys(node: unknown = DEFAULTS, prefix = ''): string[] {
+  if (!isRecord(node)) {
+    return [prefix];
+  }
+  return Object.entries(node).flatMap(([key, value]) =>
+    settingKeys(value, prefix ? `${prefix}.${key}` : key),
+  );
+}
+
+export function getPath(node: unknown, key: string): unknown {
+  return key.split('.').reduce<unknown>((at, part) => (isRecord(at) ? at[part] : undefined), node);
+}
+
+function hasPath(node: unknown, key: string): boolean {
+  const parts = key.split('.');
+  const last = parts.pop() ?? '';
+  const parent = parts.length === 0 ? node : getPath(node, parts.join('.'));
+  return isRecord(parent) && last in parent;
+}
+
+function setPath(node: Record<string, unknown>, key: string, value: unknown): void {
+  const parts = key.split('.');
+  let at = node;
+  for (const part of parts.slice(0, -1)) {
+    if (!isRecord(at[part])) {
+      at[part] = {};
+    }
+    at = at[part] as Record<string, unknown>;
+  }
+  at[parts.at(-1)!] = value;
+}
+
+/** One `--set` override: a known path and its value, parsed as YAML (`18`, `true`, `null`). */
+export interface Override {
+  key: string;
+  value: unknown;
+}
+
+export function parseOverride(text: string): Override {
+  const at = text.indexOf('=');
+  if (at <= 0) {
+    throw new CliError(`--set takes <path>=<value>, got "${text}"`);
+  }
+  const key = text.slice(0, at).trim();
+  if (!settingKeys().includes(key)) {
+    const near = settingKeys().filter((k) => k.split('.').at(-1) === key.split('.').at(-1));
+    throw new CliError(
+      `unknown setting "${key}"${near.length ? `; did you mean ${near.join(' or ')}?` : ''} ` +
+        '(`vidtk settings` lists them)',
+    );
+  }
+  return { key, value: parseYaml(text.slice(at + 1)) };
+}
+
+/** Apply overrides to a copy of a parsed file, ready for its schema. */
+export function withOverrides(raw: unknown, overrides: readonly Override[]): unknown {
+  const copy = isRecord(raw) ? structuredClone(raw) : {};
+  for (const { key, value } of overrides) {
+    setPath(copy, key, value);
+  }
+  return copy;
+}
+
+/** Each setting's value and where it came from. */
+export function settingSources(
+  settings: Settings,
+  raw: unknown,
+  overrides: readonly Override[],
+): ResolvedSetting[] {
+  const flagged = new Set(overrides.map((o) => o.key));
+  return settingKeys().map((key) => ({
+    key,
+    value: getPath(settings, key),
+    source: flagged.has(key) ? 'flag' : hasPath(raw, key) ? 'file' : 'default',
+  }));
+}
+
+/** Format a schema's issues as one line each, named by path. */
+export function issueLines(error: z.ZodError): string {
+  return error.issues
+    .map((issue) => `  ${issue.path.join('.') || '(top level)'}: ${issue.message}`)
+    .join('\n');
+}
+
+/**
+ * Settings from an optional settings file (a scenario file works: its settings fields
+ * are read and the rest ignored) and overrides.
+ */
+export function resolveSettings(
+  raw: unknown,
+  overrides: readonly Override[] = [],
+  file = 'settings',
+): { settings: Settings; sources: ResolvedSetting[] } {
+  const picked = isRecord(raw)
+    ? Object.fromEntries(Object.entries(raw).filter(([key]) => key in SETTINGS_SHAPE))
+    : {};
+  const result = SettingsSchema.safeParse(withOverrides(picked, overrides));
+  if (!result.success) {
+    throw new CliError(`${file}: invalid settings\n${issueLines(result.error)}`);
+  }
+  return {
+    settings: result.data,
+    sources: settingSources(result.data, picked, overrides),
+  };
+}

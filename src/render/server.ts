@@ -9,6 +9,7 @@ import { createServer, type Server } from 'node:http';
 import { createRequire } from 'node:module';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { STAGE_DIR } from '../core/paths.js';
+import type { Settings } from '../core/settings.js';
 import { FACES, fontsDir, stylesheet } from './fonts.js';
 
 const resolvePackage = (name: string): string =>
@@ -88,4 +89,25 @@ export async function startStageServer(castFile: string, port = 0): Promise<Stag
         }),
       ),
   };
+}
+
+/**
+ * The stage page's address for a mode and settings. The page takes every value from it
+ * and has no defaults of its own, so the settings are the one source.
+ */
+export function stageAddress(
+  serverUrl: string,
+  mode: 'capture' | 'play',
+  settings: Pick<Settings, 'terminal' | 'video'>,
+): string {
+  const { terminal, video } = settings;
+  const query = new URLSearchParams({
+    mode,
+    margin: String(video.margin),
+    font: String(terminal.font_size),
+    family: terminal.font_family,
+    lineHeight: String(terminal.line_height),
+    theme: JSON.stringify(terminal.theme),
+  });
+  return `${serverUrl}/terminal.html?${query.toString()}`;
 }

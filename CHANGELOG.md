@@ -16,6 +16,13 @@ First release of vidtk, extracted from fdu’s `cli-animate`.
   and SHA-256 digests) and no absolute path.
 - Scenario commands see only an allowlisted environment, plus `env` and `pass_env`.
 - `vidtk skill install` installs the agent skill for a project or a user.
+- Every capture and encoding value is a setting, set by flag (`--set`), scenario, or
+  default in that order; `vidtk settings` and `--dry-run` show each value and its
+  source, and receipts record them.
+  The [encoding guide](docs/encoding-guide.md) covers how to choose each one.
+- Animated WebP delivery (`--webp`, `--profile webp`).
+- Size budgets: `--max-bytes` warns when a delivery is over and names what to lower.
+- Terminal font family, line height, and colour theme are settable.
 
 <!-- This document follows common-doc-guidelines.md.
 See github.com/jlevy/practical-prose and review guidelines before editing.

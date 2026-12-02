@@ -33,6 +33,10 @@ tools and a packed package:
   capture changed (main at `248bbea`, driven through playwright-core), in the same
   Chrome, and compares the frames with `scripts/compare-frames.ts`.
 
+`scripts/measure-deliveries.sh <master> <dir>` derives each delivery variant the
+[encoding guide](encoding-guide.md) compares from a kept master and prints their sizes;
+rerun it when a profile changes, and update the guide’s measurements.
+
 Update a golden after an intended change with
 `node_modules/.bin/tryscript run --update 'tests/golden/*.tryscript.md'`, then review
 the diff.

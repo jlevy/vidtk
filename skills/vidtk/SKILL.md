@@ -65,7 +65,21 @@ vidtk serve out/demo.cast               # watch the replay in a browser
 ```
 
 Step by step: `take` → `render --master out/demo.master.mp4` → `verify <cast> <master>`
-→ `deliver <master> --profile gif`. Add `--json` to any command for machine-readable
+→ `deliver <master> --profile gif`.
+
+## Tune the Output
+
+Every capture and encoding value is a setting: put it in the scenario (`video: { gif:
+{ fps: 50 } }`) or pass `--set video.gif.fps=50`; a flag beats the file, which beats the
+default. `vidtk settings demo.yaml` and `vidtk make demo.yaml --dry-run` print each
+value and where it came from, without running anything.
+
+- For a README, add `--webp`: animated WebP is a fraction of a GIF’s size.
+  A GIF rate must be 100/n (50, 33.333, 25, 20).
+- `--max-bytes 5MB` warns when a delivery is larger and names the knob to turn first:
+  frame rate, then width, then quality.
+- The [encoding guide](https://github.com/jlevy/vidtk/blob/main/docs/encoding-guide.md)
+  gives each setting’s default, range, and measured cost. Add `--json` to any command for machine-readable
 results; exit 1 means a check failed, 2 a usage or environment error.
 
 ## Done When

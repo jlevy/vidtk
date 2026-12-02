@@ -39,13 +39,15 @@ Pipeline:
   verify [options] <cast> <master>  check a lossless master frame-exactly
                                     against its cast
   deliver [options] <master>        derive another delivery (web MP4, README
-                                    GIF) from a kept master
+                                    GIF, WebP) from a kept master
 
 Viewing:
   serve [options] <cast>            serve the replay page for a cast on
                                     localhost
 
 Setup:
+  settings [options] [file]         list every setting with its value and source
+                                    (flag, file, or default)
   doctor                            report the external programs and assets the
                                     pipeline needs
   fonts                             fetch the pinned terminal font and verify it

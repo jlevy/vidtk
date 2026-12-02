@@ -11,10 +11,10 @@ export default defineConfig({
       include: ['src/**/*.ts'],
       reporter: ['text', 'json-summary', 'lcov'],
       // A ratchet, not a target: set just below the unit run measured on 2026-12-01
-      // (34% lines, 30% functions, 32% branches). The take, capture, and delivery
+      // (37.7% lines, 35.2% functions, 36.4% branches). The take, capture, and delivery
       // paths need asciinema, Chrome, and ffmpeg, so only the e2e job reaches them.
       // Raise these as tests are added; never lower them.
-      thresholds: { statements: 33, branches: 31, functions: 29, lines: 33 },
+      thresholds: { statements: 37, branches: 36, functions: 35, lines: 37 },
     },
   },
 });

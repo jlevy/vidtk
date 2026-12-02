@@ -62,6 +62,12 @@ export function createOutput(options: GlobalOptions) {
         process.stdout.write(`${human}\n`);
       }
     },
+    /** A warning on stderr, even with --quiet; with --json the result carries it instead. */
+    warn(message: string): void {
+      if (!options.json) {
+        process.stderr.write(`${colors.warn('warning:')} ${message}\n`);
+      }
+    },
     /** Always shown, on stderr; `{"error": ...}` with --json. */
     error(message: string): void {
       if (options.json) {

@@ -71,19 +71,32 @@
 <script src="xterm/lib/xterm.js"></script>
 <script type="module">
 const q = new URLSearchParams(location.search);
-const capture = q.get("mode") === "capture";
-const margin = Number(q.get("margin") ?? 32);
-const requestedFontSize = Number(q.get("font") ?? 22);
-const FAMILY = "Planetaire Mono Text";
+// Every value comes from the address, which src/render/server.ts builds from the settings
+// (src/core/settings.ts holds the defaults), so this page has no defaults of its own.
+const param = (name) => {
+  const value = q.get(name);
+  if (value === null) throw new Error(`stage address lacks ${name}`);
+  return value;
+};
+const capture = param("mode") === "capture";
+const margin = Number(param("margin"));
+const requestedFontSize = Number(param("font"));
+const FAMILY = param("family");
+const lineHeight = Number(param("lineHeight"));
+const colors = JSON.parse(param("theme"));
 document.body.classList.add(capture ? "capture" : "play");
 const stage = document.getElementById("stage");
 if (capture) stage.style.padding = `${margin}px`;
 
-const palette = ["#1b2130", "#ff6b6b", "#7ee787", "#f2cc60", "#79c0ff", "#d2a8ff", "#56d4dd", "#c9d1d9",
-                 "#6e7681", "#ffa198", "#a5f3a0", "#f8e3a1", "#a5d6ff", "#e2c5ff", "#9ff0f5", "#ffffff"];
 const names = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
-const theme = { foreground: "#d7dce6", background: "#0f1420", cursor: "#d7dce6", cursorAccent: "#0f1420" };
-names.forEach((n, i) => { theme[n] = palette[i]; theme["bright" + n[0].toUpperCase() + n.slice(1)] = palette[i + 8]; });
+const theme = { foreground: colors.foreground, background: colors.background,
+                cursor: colors.foreground, cursorAccent: colors.background };
+names.forEach((n, i) => {
+  theme[n] = colors.palette[i];
+  theme["bright" + n[0].toUpperCase() + n.slice(1)] = colors.palette[i + 8];
+});
+// The window behind the terminal takes the theme's background, so the two never show a seam.
+document.documentElement.style.setProperty("--win", colors.background);
 
 function parseCast(text) {
   const lines = text.trim().split("\n");
@@ -109,6 +122,12 @@ try {
   await Promise.all(faces.map((f) => document.fonts.load(f)));
   const missing = faces.filter((f) => !document.fonts.check(f));
   if (missing.length) throw new Error(`fonts not loaded: ${missing.join(", ")} (run \`vidtk fonts\`)`);
+  // A family that is not installed falls back silently; it then measures as each fallback
+  // does, so the same text differs in width between two different fallbacks.
+  const width = (font) => { const c = document.createElement("canvas").getContext("2d"); c.font = font;
+                            return c.measureText("mmmmmiiiiiWWW0123").width; };
+  if (width(`40px "${FAMILY}", monospace`) !== width(`40px "${FAMILY}", serif`))
+    throw new Error(`font family "${FAMILY}" is not installed`);
 
   // Snap the font size so a cell is a whole number of device pixels. Block glyphs span
   // exactly one advance; at a fractional cell width their anti-aliased edges leave faint
@@ -122,7 +141,7 @@ try {
   const term = new Terminal({
     cols: cast.cols, rows: cast.rows, fontFamily: `"${FAMILY}", monospace`, fontSize,
     // A little line spacing keeps full-block glyphs (bar charts) from merging row into row.
-    fontWeight: 400, fontWeightBold: 800, lineHeight: 1.1, theme, scrollback: 0,
+    fontWeight: 400, fontWeightBold: 800, lineHeight, theme, scrollback: 0,
     cursorBlink: false, cursorInactiveStyle: "block", disableStdin: true,
   });
   term.open(document.getElementById("term"));

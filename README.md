@@ -54,7 +54,7 @@ Run a pinned version with no install:
 
 ```sh
 npx vidtk@0.1.0 doctor
-npx vidtk@0.1.0 make demo.yaml --out out/ --gif
+npx vidtk@0.1.0 make demo.yaml --out out/ --gif --webp
 ```
 
 Always pin the version: an unpinned `npx vidtk` runs whatever is newest.
@@ -70,17 +70,20 @@ It never writes into its own package, so it runs the same from a read-only `npx`
 
 | Command | Does |
 | --- | --- |
-| `make <scenario> [--out dir] [--gif]` | Take, render a lossless master, verify, and deliver the web MP4 (and GIF) |
+| `make <scenario> [--out dir] [--gif] [--webp]` | Take, render a lossless master, verify, and deliver the web MP4 (and GIF, WebP) |
 | `take <scenario> [-o cast]` | Run the scenario for real; write the cast and `*.receipt.json` |
-| `render <cast> [-o video] [--profile web\|gif\|master] [--master path]` | Capture the cast and deliver one profile, with a `<video>.json` receipt |
+| `render <cast> [-o video] [--profile web\|gif\|webp\|master] [--master path]` | Capture the cast and deliver one profile, with a `<video>.json` receipt |
 | `verify <cast> <master>` | Check the lossless master frame by frame against the cast |
-| `deliver <master> -o video [--profile web\|gif]` | Derive another delivery from a kept master |
+| `deliver <master> -o video [--profile web\|gif\|webp]` | Derive another delivery from a kept master |
 | `serve <cast>` | Serve the replay page on localhost |
+| `settings [file]` | List every setting with its value and where it came from |
 | `doctor` | Report the programs and fonts the pipeline needs |
 | `fonts` | Fetch the pinned Planetaire Mono fonts into the cache, verified by SHA-256 |
 | `skill` / `skill install [--user] [--dry-run]` | Print the agent skill, or install it |
 
 Every command takes `--json`, `--quiet`, `--verbose`, and `--color <when>`.
+The pipeline commands take `--set <path>=<value>` for any setting and `--dry-run` to
+print the resolved settings without running anything.
 Results go to standard output and progress to standard error.
 The exit status is 0 for success, 1 for a failed check, and 2 for a usage or
 environment error.
@@ -92,7 +95,7 @@ A scenario is YAML; unknown keys and bad values are errors that name the field.
 ```yaml
 title: "mytool: a first look"
 terminal: { cols: 100, rows: 30, font_size: 22 }
-typing: { seed: 1 }          # wpm defaults to 220
+typing: { seed: 1 }          # wpm and jitter have defaults too
 cwd: .                       # relative to this file; $VAR and ${VAR} expand
 path: [./bin]                # prepended to PATH, relative to this file
 env: { MODE: demo }
@@ -108,6 +111,7 @@ steps:
     before: [touch seed.txt] # hidden, just before this step
     during: [{ at: 1, run: touch new.txt }]
     clear: true
+video: { gif: { fps: 50 } }  # any setting; see the encoding guide
 ```
 
 Commands run with only an allowlist of vidtk’s environment: HOME, USER, LOGNAME,
@@ -118,19 +122,21 @@ SHELL, PATH, the locale (LANG, LANGUAGE, LC_*), TZ, TMPDIR, TERM, and COLORTERM,
 
 Typed commands are bold, and `comment` steps are italic magenta, so narration never
 reads as output.
-Typing comes in bursts, fast within a word with irregular pauses between words, at 220
-WPM by default; [`src/core/typing.ts`](src/core/typing.ts) documents the model.
+Typing comes in bursts, fast within a word with irregular pauses between words; [`src/core/typing.ts`](src/core/typing.ts) documents the model.
 `examples/terminal/hello.yaml` is a small complete example.
 
 ## Encoding Profiles
 
-Capture is at 2× by default, for sharp glyph edges after chroma subsampling.
+| Profile | For |
+| --- | --- |
+| `master` | `verify`, archive, deriving the others: lossless RGB, sRGB tagged |
+| `web` (default) | Sharing anywhere: H.264 that every player and hardware decoder accepts, tagged BT.709 |
+| `gif` | READMEs: a palette GIF at a rate GIF delays can express |
+| `webp` | READMEs and pages: animated WebP, a fraction of a GIF’s size |
 
-| Profile | For | Settings |
-| --- | --- | --- |
-| `master` | `verify`, archive, deriving the others | Lossless RGB H.264 (libx264rgb CRF 0), sRGB tagged |
-| `web` (default) | Sharing anywhere | H.264 High 4:2:0, CRF 16, the lowest legal level, no B-frames, explicit BT.709 |
-| `gif` | READMEs | 25 fps, 256 colours without dithering, 1× width |
+Every value behind them, from frame rate and scale to CRF, palette, and quality, is a
+setting. The [encoding guide](docs/encoding-guide.md) gives each one’s default, a typical
+range, how to choose it, and measured sizes, and covers size budgets (`--max-bytes`).
 
 ## Receipts
 

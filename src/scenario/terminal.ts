@@ -11,7 +11,14 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 import { CliError } from '../core/errors.js';
-import { DEFAULT_PROFILE } from '../core/typing.js';
+import {
+  issueLines,
+  type Override,
+  type ResolvedSetting,
+  SETTINGS_SHAPE,
+  settingSources,
+  withOverrides,
+} from '../core/settings.js';
 
 const Step = z
   .strictObject({
@@ -20,7 +27,8 @@ const Step = z
     comment: z.string().optional(),
     clear: z.boolean().default(false),
     before: z.array(z.string()).default([]),
-    hold: z.number().nonnegative().default(1.5),
+    /** Seconds after the prompt returns; the scenario's `hold` when unset. */
+    hold: z.number().nonnegative().optional(),
     stop_after: z.number().positive().optional(),
     during: z.array(z.strictObject({ at: z.number().nonnegative(), run: z.string() })).default([]),
   })
@@ -28,22 +36,10 @@ const Step = z
     error: 'a step needs exactly one of `run` or `comment`',
   });
 
+/** A scenario is the settings (src/core/settings.ts) plus what the take runs. */
 const ScenarioSchema = z.strictObject({
+  ...SETTINGS_SHAPE,
   title: z.string().default(''),
-  terminal: z
-    .strictObject({
-      cols: z.number().int().min(20).max(400).default(100),
-      rows: z.number().int().min(5).max(200).default(30),
-      /** CSS pixels; smaller fits more columns into the same video width. */
-      font_size: z.number().min(8).max(48).default(22),
-    })
-    .prefault({}),
-  typing: z
-    .strictObject({
-      wpm: z.number().min(20).max(250).default(DEFAULT_PROFILE.wpm),
-      seed: z.number().int().default(1),
-    })
-    .prefault({}),
   shell: z.string().default('/bin/bash'),
   cwd: z.string().default('.'),
   path: z.array(z.string()).default([]),
@@ -51,8 +47,6 @@ const ScenarioSchema = z.strictObject({
   /** Names of further variables passed through from vidtk's own environment (src/core/env.ts). */
   pass_env: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'a variable name')).default([]),
   setup: z.array(z.string()).default([]),
-  lead_in: z.number().nonnegative().default(0.6),
-  tail: z.number().nonnegative().default(2),
   steps: z.array(Step).min(1),
 });
 
@@ -63,6 +57,8 @@ export type Scenario = z.infer<typeof ScenarioSchema> & {
   /** Resolved working directory and PATH prefix. */
   resolvedCwd: string;
   resolvedPath: string[];
+  /** Each setting's value and whether a flag, the file, or the default set it. */
+  sources: ResolvedSetting[];
 };
 
 /** Expand `$VAR` and `${VAR}`; an unset variable is an error, not an empty string. */
@@ -84,6 +80,7 @@ export function parseScenario(
   text: string,
   file: string,
   env: NodeJS.ProcessEnv = process.env,
+  overrides: readonly Override[] = [],
 ): Scenario {
   let data: unknown;
   try {
@@ -91,12 +88,9 @@ export function parseScenario(
   } catch (error) {
     throw new CliError(`${file}: not valid YAML: ${(error as Error).message}`);
   }
-  const result = ScenarioSchema.safeParse(data);
+  const result = ScenarioSchema.safeParse(withOverrides(data, overrides));
   if (!result.success) {
-    const problems = result.error.issues.map(
-      (issue) => `  ${issue.path.join('.') || '(top level)'}: ${issue.message}`,
-    );
-    throw new CliError(`${file}: invalid scenario\n${problems.join('\n')}`);
+    throw new CliError(`${file}: invalid scenario\n${issueLines(result.error)}`);
   }
   const dir = dirname(resolve(file));
   const resolveFrom = (p: string): string => {
@@ -108,17 +102,27 @@ export function parseScenario(
     file: resolve(file),
     resolvedCwd: resolveFrom(result.data.cwd),
     resolvedPath: result.data.path.map(resolveFrom),
+    sources: settingSources(result.data, data, overrides),
   };
 }
 
-export function loadScenario(file: string, env: NodeJS.ProcessEnv = process.env): Scenario {
+export function loadScenario(
+  file: string,
+  env: NodeJS.ProcessEnv = process.env,
+  overrides: readonly Override[] = [],
+): Scenario {
   let text: string;
   try {
     text = readFileSync(file, 'utf8');
   } catch {
     throw new CliError(`cannot read scenario ${file}`);
   }
-  return parseScenario(text, file, env);
+  return parseScenario(text, file, env, overrides);
+}
+
+/** A step's hold: its own, or the scenario's. */
+export function stepHold(scenario: Scenario, step: Step): number {
+  return step.hold ?? scenario.hold;
 }
 
 /** The label a step is known by in markers, chapters, and receipts. */

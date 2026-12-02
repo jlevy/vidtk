@@ -2,7 +2,7 @@
 
 import { basename, extname } from 'node:path';
 import { type Command, InvalidArgumentError } from 'commander';
-import { fetchFonts, fontsDir, missingFaces } from '../../render/fonts.js';
+import { FONT_FAMILY, fetchFonts, fontsDir, missingFaces } from '../../render/fonts.js';
 import { createOutput, type GlobalOptions, type Output } from './output.js';
 
 export interface Context {
@@ -49,9 +49,12 @@ export function nonNegativeInteger(value: string): number {
   return n;
 }
 
-/** Fetch any missing stage font into the user cache, saying so, before a render or a replay. */
-export async function ensureFonts(out: Output): Promise<void> {
-  if (missingFaces().length === 0) {
+/**
+ * Fetch any missing stage font into the user cache, saying so, before a render or a
+ * replay. Another family is the user's to install, so nothing is fetched for it.
+ */
+export async function ensureFonts(out: Output, family: string = FONT_FAMILY): Promise<void> {
+  if (family !== FONT_FAMILY || missingFaces().length === 0) {
     return;
   }
   out.note(`fetching the stage fonts into ${fontsDir()}`);

@@ -1,27 +1,43 @@
 /**
  * Delivery profiles. `render` captures once, to a lossless RGB master, and derives every
  * other delivery from the master, so `verify` and every delivery see the same frames.
+ * Each delivery's knobs are settings (src/core/settings.ts); `docs/encoding-guide.md`
+ * says how to choose them.
  *
- * - The master keeps the screenshots exactly (RGB, lossless) and is tagged sRGB.
- * - `web` converts with an explicit BT.709 matrix to limited range and tags the stream:
- *   untagged video of 720 lines or more is read as BT.709, so a BT.601 conversion (ffmpeg's
- *   default) shifts saturated terminal colours. The H.264 level is pinned to the lowest
- *   the frame size and rate allow; left alone, `-tune animation` raises the reference
- *   frames and x264 tags levels many hardware decoders refuse. B-frames are off, since
- *   some players freeze on the first frame with them.
- * - `gif` is for READMEs: 25 fps (browsers treat GIF delays of 10 ms or less as 100 ms, so
- *   the rate must divide 100), a 256-colour palette without dithering, at 1× width.
+ * - The master keeps the screenshots exactly (RGB, lossless) and is tagged sRGB. It has
+ *   no knobs: `verify` needs every pixel as captured.
+ * - `web` converts with an explicit BT.709 matrix and tags the stream: untagged video of
+ *   720 lines or more is read as BT.709, so a BT.601 conversion (ffmpeg's default) shifts
+ *   saturated terminal colours. The matrix is not a setting, since another one would
+ *   be mis-tagged or mis-read. With `level: auto`, the H.264 level is the lowest the
+ *   frame size and rate allow; left alone, `-tune animation` raises the reference frames
+ *   and x264 tags levels many hardware decoders refuse.
+ * - `gif` is for READMEs: a palette per take, at a rate GIF delays can express.
+ * - `webp` is animated WebP: smaller than a GIF at the same rate, with millisecond delays.
  */
 
-export const PROFILE_NAMES = ['web', 'master', 'gif'] as const;
+import type { VideoSettings } from './settings.js';
+
+export const PROFILE_NAMES = ['web', 'master', 'gif', 'webp'] as const;
 export type ProfileName = (typeof PROFILE_NAMES)[number];
+/** The profiles derived from a master, as opposed to the master itself. */
+export const DELIVERY_NAMES = ['web', 'gif', 'webp'] as const;
+export type DeliveryName = (typeof DELIVERY_NAMES)[number];
+
+export interface CaptureInfo {
+  /** The master's size in device pixels, its rate, and its device pixels per CSS pixel. */
+  width: number;
+  height: number;
+  fps: number;
+  scale: number;
+}
 
 export interface Profile {
   name: ProfileName;
-  extension: '.mp4' | '.gif';
+  extension: '.mp4' | '.gif' | '.webp';
   description: string;
   /** ffmpeg output arguments to make this profile from the master. */
-  deriveArgs(info: { width: number; height: number; fps: number; scale: number }): string[];
+  deriveArgs(info: CaptureInfo, video: VideoSettings): string[];
 }
 
 /** Arguments that encode piped PNG frames into the lossless RGB master. */
@@ -71,42 +87,66 @@ export function h264Level(width: number, height: number, fps: number): string {
   return found[0];
 }
 
+/** An even pixel count: 4:2:0 video needs even dimensions. */
+const even = (n: number): number => 2 * Math.round(n / 2);
+
+/** Width in pixels for a delivery: `width` if set, else the 1× (CSS pixel) width. */
+export function deliveryWidth(info: CaptureInfo, width: number | null): number {
+  return width ?? Math.round(info.width / info.scale);
+}
+
+/** Frames per second as ffmpeg's `fps` filter takes it: GIF rates as 100/delay. */
+export function gifRate(fps: number): string {
+  return `100/${String(Math.round(100 / fps))}`;
+}
+
 export const PROFILES: Record<ProfileName, Profile> = {
   web: {
     name: 'web',
     extension: '.mp4',
-    description: 'H.264 High 4:2:0, CRF 16, pinned level, no B-frames, BT.709; plays everywhere',
-    deriveArgs: ({ width, height, fps }) => [
-      '-vf',
-      'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
-      '-c:v',
-      'libx264',
-      '-preset',
-      'slow',
-      '-crf',
-      '16',
-      '-tune',
-      'animation',
-      '-profile:v',
-      'high',
-      '-level:v',
-      h264Level(width, height, fps),
-      '-bf',
-      '0',
-      '-g',
-      String(fps * 5),
-      '-colorspace',
-      'bt709',
-      '-color_primaries',
-      'bt709',
-      '-color_trc',
-      'bt709',
-      '-color_range',
-      'tv',
-      '-an',
-      '-movflags',
-      '+faststart',
-    ],
+    description: 'H.264 High 4:2:0, pinned level, no B-frames, BT.709; plays everywhere',
+    deriveArgs: (info, { web }) => {
+      const fps = web.fps ?? info.fps;
+      const width = web.scale === null ? info.width : even((info.width / info.scale) * web.scale);
+      const height =
+        web.scale === null ? info.height : even((info.height / info.scale) * web.scale);
+      const filters = [
+        ...(web.fps === null ? [] : [`fps=${String(fps)}`]),
+        `scale=${web.scale === null ? '' : `${String(width)}:${String(height)}:flags=lanczos:`}` +
+          `out_color_matrix=bt709:out_range=${web.range}`,
+        'format=yuv420p',
+      ];
+      return [
+        '-vf',
+        filters.join(','),
+        '-c:v',
+        'libx264',
+        '-preset',
+        web.preset,
+        '-crf',
+        String(web.crf),
+        ...(web.tune === 'none' ? [] : ['-tune', web.tune]),
+        '-profile:v',
+        'high',
+        '-level:v',
+        web.level === 'auto' ? h264Level(width, height, fps) : web.level,
+        '-bf',
+        String(web.bframes),
+        '-g',
+        String(Math.round(fps * 5)),
+        '-colorspace',
+        'bt709',
+        '-color_primaries',
+        'bt709',
+        '-color_trc',
+        'bt709',
+        '-color_range',
+        web.range,
+        '-an',
+        '-movflags',
+        '+faststart',
+      ];
+    },
   },
   master: {
     name: 'master',
@@ -117,13 +157,35 @@ export const PROFILES: Record<ProfileName, Profile> = {
   gif: {
     name: 'gif',
     extension: '.gif',
-    description: '25 fps, 256 colours, no dithering, 1× width; for READMEs',
-    deriveArgs: ({ width, scale }) => [
+    description: 'palette GIF at a rate GIF delays can express; for READMEs',
+    deriveArgs: (info, { gif }) => [
       '-vf',
-      `fps=25,scale=${Math.round(width / scale)}:-1:flags=lanczos,split[a][b];` +
-        '[a]palettegen=max_colors=256:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle',
+      `fps=${gifRate(gif.fps)},scale=${String(deliveryWidth(info, gif.width))}:-1:flags=lanczos,` +
+        `split[a][b];[a]palettegen=max_colors=${String(gif.colors)}:stats_mode=${gif.stats_mode}[p];` +
+        `[b][p]paletteuse=dither=${gif.dither}:diff_mode=rectangle` +
+        (gif.stats_mode === 'single' ? ':new=1' : ''),
       '-loop',
-      '0',
+      String(gif.loop),
+    ],
+  },
+  webp: {
+    name: 'webp',
+    extension: '.webp',
+    description: 'animated WebP; smaller than a GIF at the same rate',
+    deriveArgs: (info, { webp }) => [
+      '-vf',
+      `fps=${String(webp.fps)},scale=${String(deliveryWidth(info, webp.width))}:-1:flags=lanczos`,
+      '-c:v',
+      'libwebp_anim',
+      '-lossless',
+      webp.lossless ? '1' : '0',
+      '-quality',
+      String(webp.quality),
+      '-compression_level',
+      String(webp.compression_level),
+      '-loop',
+      String(webp.loop),
+      '-an',
     ],
   },
 };

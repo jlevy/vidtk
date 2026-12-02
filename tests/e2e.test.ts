@@ -12,7 +12,8 @@ import { join } from 'node:path';
 import { beforeAll, describe, it } from 'vitest';
 import { parseCast } from '../src/backends/terminal/cast.js';
 import { take } from '../src/backends/terminal/take.js';
-import { render } from '../src/render/capture.js';
+import { deliver, masterInfo, render, writeRenderReceipt } from '../src/render/capture.js';
+import { resolveSettings } from '../src/core/settings.js';
 import { fetchFonts } from '../src/render/fonts.js';
 import { verify } from '../src/verify/verify.js';
 
@@ -71,10 +72,13 @@ describe.skipIf(!enabled)('take, render, verify (VIDTK_E2E=1)', () => {
 
       const master = join(dir, 'tiny.master.mp4');
       const video = join(dir, 'tiny.mp4');
+      const { settings, sources } = resolveSettings({ video: { fps: 30, hold_end: 0.2 } }, [
+        { key: 'video.web.max_bytes', value: '1MB' },
+      ]);
       const receipt2 = await render(cast, video, {
         profile: 'web',
-        fps: 30,
-        holdEnd: 0.2,
+        settings,
+        sources,
         masterPath: master,
       });
       const result = verify(cast, master, 30);
@@ -82,6 +86,26 @@ describe.skipIf(!enabled)('take, render, verify (VIDTK_E2E=1)', () => {
       assert.equal(receipt2.stream.pix_fmt, 'yuv420p');
       assert.equal(receipt2.stream.color_space, 'bt709');
       assert.ok(receipt2.stream.level !== undefined && Number(receipt2.stream.level) <= 5.2);
+      assert.equal(receipt2.settings['video.fps']?.source, 'file');
+      assert.equal(receipt2.size.max_bytes, 1e6);
+      assert.equal(receipt2.size.advice, null, 'a tiny take is under 1 MB');
+
+      // Every other delivery derives from the kept master; a budget it cannot meet warns.
+      const info = masterInfo(master, settings.video.scale);
+      for (const name of ['gif', 'webp'] as const) {
+        const out = join(dir, `tiny.${name}`);
+        const receipt = writeRenderReceipt(
+          cast,
+          out,
+          name,
+          info,
+          await deliver(info, out, name, settings.video),
+          true,
+          sources.map((s) => (s.key === `video.${name}.max_bytes` ? { ...s, value: 100 } : s)),
+        );
+        assert.equal(receipt.stream.codec, name === 'gif' ? 'gif' : 'webp');
+        assert.match(receipt.size.advice ?? '', new RegExp(`lower video\\.${name}\\.fps first`));
+      }
     },
   );
 });

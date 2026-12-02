@@ -3,20 +3,37 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'vitest';
 import { CliError } from '../src/core/errors.js';
-import { expandVars, parseScenario, stepLabel } from '../src/scenario/terminal.js';
+import { expandVars, parseScenario, stepHold, stepLabel } from '../src/scenario/terminal.js';
+import { DEFAULTS } from '../src/core/settings.js';
 import { DEFAULT_PROFILE } from '../src/core/typing.js';
 
 describe('scenario', () => {
   const file = '/demos/tool/take.yaml';
 
   it('fills defaults and resolves path entries against the scenario file', () => {
-    const s = parseScenario('steps:\n  - run: ls\npath: [../bin]\n', file, {});
-    assert.equal(s.terminal.cols, 100);
+    const s = parseScenario(
+      'steps:\n  - run: ls\n  - run: pwd\n    hold: 4\npath: [../bin]\n',
+      file,
+      {},
+    );
+    assert.equal(s.terminal.cols, DEFAULTS.terminal.cols);
     assert.equal(s.typing.wpm, DEFAULT_PROFILE.wpm);
-    assert.equal(s.terminal.font_size, 22);
     assert.deepEqual(s.resolvedPath, ['/demos/bin']);
     assert.equal(s.resolvedCwd, '/demos/tool');
-    assert.equal(s.steps[0]!.hold, 1.5);
+    assert.equal(stepHold(s, s.steps[0]!), DEFAULTS.hold, 'a step without hold takes the default');
+    assert.equal(stepHold(s, s.steps[1]!), 4, "a step's own hold wins");
+  });
+
+  it('applies overrides over the file and records each source', () => {
+    const s = parseScenario('hold: 2\nvideo: {fps: 30}\nsteps:\n  - run: ls\n', file, {}, [
+      { key: 'video.fps', value: 24 },
+    ]);
+    assert.equal(s.video.fps, 24);
+    assert.equal(stepHold(s, s.steps[0]!), 2);
+    const source = (key: string) => s.sources.find((x) => x.key === key)?.source;
+    assert.equal(source('video.fps'), 'flag');
+    assert.equal(source('hold'), 'file');
+    assert.equal(source('video.gif.fps'), 'default');
   });
 
   it('expands environment variables and refuses unset ones', () => {
