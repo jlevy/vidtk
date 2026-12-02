@@ -10,11 +10,11 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/**/*.ts'],
       reporter: ['text', 'json-summary', 'lcov'],
-      // A ratchet, not a target: set just below the unit run measured on 2026-12-01
-      // (37.7% lines, 35.2% functions, 36.4% branches). The take, capture, and delivery
-      // paths need asciinema, Chrome, and ffmpeg, so only the e2e job reaches them.
-      // Raise these as tests are added; never lower them.
-      thresholds: { statements: 37, branches: 36, functions: 35, lines: 37 },
+      // A ratchet, not a target: set just below the unit run measured on 2026-12-02
+      // (41.0% statements, 40.7% lines, 43.5% functions, 38.0% branches). The take,
+      // capture, and delivery paths need asciinema, Chrome, and ffmpeg, so only the e2e
+      // jobs reach them. Raise these as tests are added; never lower them.
+      thresholds: { statements: 40, branches: 37, functions: 42, lines: 40 },
     },
   },
 });
