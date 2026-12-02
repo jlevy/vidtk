@@ -3,13 +3,12 @@
 import { join } from 'node:path';
 import type { Command } from 'commander';
 import { EXIT_CHECK_FAILED } from '../../core/errors.js';
-import { fetchFonts } from '../../render/fonts.js';
 import { PROFILES } from '../../core/profiles.js';
 import { take } from '../../backends/terminal/take.js';
 import { loadScenario } from '../../scenario/terminal.js';
 import { capture, deliver, writeRenderReceipt } from '../../render/capture.js';
 import { verify } from '../../verify/verify.js';
-import { context, integer, nonNegativeInteger, positive, stem } from '../lib/context.js';
+import { context, ensureFonts, integer, nonNegativeInteger, positive, stem } from '../lib/context.js';
 
 interface MakeOptions {
   out: string;
@@ -36,7 +35,7 @@ export function registerMake(program: Command): void {
       const name = stem(scenario);
       const cast = join(opts.out, `${name}.cast`);
       const master = join(opts.out, `${name}.master.mp4`);
-      await fetchFonts();
+      await ensureFonts(out);
       out.note(`recording ${scenario} (commands run for real)`);
       const recorded = take(scenario, cast, { quiet: options.quiet || options.json });
       out.note(`capturing ${master}`);

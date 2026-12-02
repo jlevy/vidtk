@@ -116,7 +116,7 @@ async function stageOutcome(page: ChromePage): Promise<string | undefined> {
 /** Capture a cast into a lossless RGB master at `masterPath`. */
 export async function capture(castPath: string, masterPath: string, options: RenderOptions = {}): Promise<Capture> {
   if (!existsSync(castPath)) throw new CliError(`cast not found: ${castPath}`);
-  if (missingFaces().length > 0) throw new CliError('fonts are missing or unverified: run `vidtk fonts` first');
+  if (missingFaces().length > 0) throw new CliError('fonts are missing or unverified: run `vidtk fonts`');
   const fps = options.fps ?? 60;
   const scale = options.scale ?? 2;
   const margin = options.margin ?? 32;

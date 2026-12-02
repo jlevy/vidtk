@@ -8,7 +8,8 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { createRequire } from 'node:module';
 import { dirname, extname, join, normalize, sep } from 'node:path';
-import { FONTS_DIR, STAGE_DIR } from '../core/paths.js';
+import { STAGE_DIR } from '../core/paths.js';
+import { FACES, fontsDir, stylesheet } from './fonts.js';
 
 const resolvePackage = (name: string): string => dirname(createRequire(import.meta.url).resolve(`${name}/package.json`));
 const XTERM_DIR = resolvePackage('@xterm/xterm');
@@ -31,7 +32,10 @@ function within(root: string, relative: string): string | undefined {
 function resolveRoute(pathname: string, castFile: string): string | undefined {
   if (pathname === '/' || pathname === '/terminal.html') return join(STAGE_DIR, 'terminal.html');
   if (pathname === '/recording.cast') return castFile;
-  if (pathname.startsWith('/fonts/')) return within(FONTS_DIR, pathname.slice('/fonts/'.length));
+  if (pathname.startsWith('/fonts/')) {
+    const name = pathname.slice('/fonts/'.length);
+    return FACES.some((face) => face.file === name) ? join(fontsDir(), name) : undefined;
+  }
   if (pathname.startsWith('/xterm/')) return within(XTERM_DIR, pathname.slice('/xterm/'.length));
   return undefined;
 }
@@ -44,6 +48,11 @@ export interface StageServer {
 export async function startStageServer(castFile: string, port = 0): Promise<StageServer> {
   const server: Server = createServer((request, response) => {
     const pathname = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);
+    if (pathname === '/fonts/fonts.css') {
+      response.writeHead(200, { 'content-type': TYPES['.css']!, 'cache-control': 'no-store' });
+      response.end(stylesheet());
+      return;
+    }
     const file = resolveRoute(pathname, castFile);
     if (!file) {
       response.writeHead(404).end();

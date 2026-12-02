@@ -3,7 +3,7 @@
 import { type Command, Option } from 'commander';
 import { PROFILE_NAMES, PROFILES, type ProfileName } from '../../core/profiles.js';
 import { render } from '../../render/capture.js';
-import { context, integer, nonNegativeInteger, positive } from '../lib/context.js';
+import { context, ensureFonts, integer, nonNegativeInteger, positive } from '../lib/context.js';
 
 interface RenderOptions {
   output?: string;
@@ -33,6 +33,7 @@ export function registerRender(program: Command): void {
       const { out } = context(command);
       const chosen = PROFILES[opts.profile];
       const video = opts.output ?? cast.replace(/\.cast$/, '') + chosen.extension;
+      await ensureFonts(out);
       out.note(`rendering ${cast} with the ${chosen.name} profile`);
       const receipt = await render(cast, video, {
         profile: opts.profile,

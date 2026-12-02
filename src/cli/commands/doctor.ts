@@ -3,7 +3,7 @@
 import type { Command } from 'commander';
 import { EXIT_CHECK_FAILED } from '../../core/errors.js';
 import { findChrome } from '../../render/chrome.js';
-import { missingFaces } from '../../render/fonts.js';
+import { fontsDir, missingFaces } from '../../render/fonts.js';
 import { programOutput, programVersion, whichProgram } from '../../core/tools.js';
 import { context } from '../lib/context.js';
 import { ICONS } from '../lib/output.js';
@@ -27,7 +27,8 @@ function checks(): Record<string, Check> {
       detail: ffmpeg ? programVersion(ffmpeg, ['-version']) : 'not on PATH (needs libx264)',
     },
     chrome: chrome === undefined ? { ok: false, detail: 'not found: install Google Chrome or Chromium, or set CHROME_PATH' } : { ok: true, detail: chrome },
-    fonts: { ok: !fontsMissing, detail: fontsMissing ? 'run `vidtk fonts`' : 'Planetaire Mono Text present' },
+    // Missing fonts are not a fault: the first render fetches them into the cache.
+    fonts: { ok: true, detail: fontsMissing ? `not fetched yet; the first render, or \`vidtk fonts\`, puts them in ${fontsDir()}` : `Planetaire Mono Text in ${fontsDir()}` },
   };
 }
 

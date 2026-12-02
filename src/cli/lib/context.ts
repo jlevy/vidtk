@@ -2,6 +2,7 @@
 
 import { basename, extname } from 'node:path';
 import { type Command, InvalidArgumentError } from 'commander';
+import { fetchFonts, fontsDir, missingFaces } from '../../render/fonts.js';
 import { createOutput, type GlobalOptions, type Output } from './output.js';
 
 export interface Context {
@@ -40,4 +41,11 @@ export function nonNegativeInteger(value: string): number {
   const n = Number(value);
   if (!Number.isInteger(n) || n < 0) throw new InvalidArgumentError(`expected a whole number, got ${value}`);
   return n;
+}
+
+/** Fetch any missing stage font into the user cache, saying so, before a render or a replay. */
+export async function ensureFonts(out: Output): Promise<void> {
+  if (missingFaces().length === 0) return;
+  out.note(`fetching the stage fonts into ${fontsDir()}`);
+  await fetchFonts();
 }

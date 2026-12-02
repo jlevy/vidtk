@@ -3,9 +3,8 @@
 import { existsSync } from 'node:fs';
 import type { Command } from 'commander';
 import { CliError } from '../../core/errors.js';
-import { missingFaces } from '../../render/fonts.js';
 import { startStageServer } from '../../render/server.js';
-import { context, nonNegativeInteger } from '../lib/context.js';
+import { context, ensureFonts, nonNegativeInteger } from '../lib/context.js';
 
 export function registerServe(program: Command): void {
   program
@@ -16,7 +15,7 @@ export function registerServe(program: Command): void {
     .action(async (cast: string, opts: { port: number }, command: Command) => {
       const { out } = context(command);
       if (!existsSync(cast)) throw new CliError(`cast not found: ${cast}`);
-      if (missingFaces().length > 0) throw new CliError('fonts are missing: run `vidtk fonts` first');
+      await ensureFonts(out);
       const server = await startStageServer(cast, opts.port);
       const url = `${server.url}/terminal.html`;
       out.result({ url }, `serving ${out.colors.path(url)} (Ctrl-C to stop)`);
