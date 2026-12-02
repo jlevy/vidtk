@@ -1,0 +1,36 @@
+# A tour of a small static site that uses every GUI verb: hover with a tooltip, click,
+# scroll, type, and a key, with chapters, captions, and a zoom. `vidtk make` films it in
+# headless Chrome, renders it, delivers it, and checks it.
+title: 'vidtk: a site tour'
+url: http://127.0.0.1:47321/
+video: { backend: chrome }
+targets: targets.yaml
+server:
+  run: node serve.mjs site 47321
+  ready: http://127.0.0.1:47321/
+  timeout: 10
+window: { width: 1000, height: 620 }
+pointer: { seed: 4 }
+typing: { seed: 4 }
+steps:
+  - chapter: Browse
+    caption: Rest on a link and its tooltip says where it goes.
+    hover: nav(Notes)
+    wait: tip(Notes)
+  - click: nav(Notes)
+    wait: page(Notes)
+  - caption: A long list scrolls under the pointer.
+    scroll: { over: notes, by: 520 }
+    # Long enough for its caption to be read before the next replaces it.
+    hold: 2
+  - chapter: Search
+    caption: Type to filter the notes; Enter opens the first.
+    click: search
+  - type: zoom
+    wait: results
+  - key: Enter
+    wait: opened
+    zoom: { to: detail }
+    hold: 2
+  - zoom: out
+    hold: 1
