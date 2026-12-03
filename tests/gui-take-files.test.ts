@@ -14,6 +14,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,6 +32,8 @@ import {
 } from '../src/core/settings.js';
 import { readTrack } from '../src/core/track.js';
 import { readTakeReceipt, takeBase, takeSettings } from '../src/gui/receipt.js';
+import { guiTake } from '../src/gui/take.js';
+import { loadAnyScenario } from '../src/scenario/load.js';
 import { guiCompose, guiRenderSettingFor, startGuiStageServer } from '../src/render/gui.js';
 import { checkDelivery, checkStill } from '../src/verify/gui.js';
 
@@ -38,6 +41,80 @@ const TAKE = join(import.meta.dirname, 'fixtures', 'same-frames-gui', 'take');
 const root = mkdtempSync(join(tmpdir(), 'vidtk-gui-take-files-'));
 afterAll(() => {
   rmSync(root, { recursive: true, force: true });
+});
+
+describe('replacing a GUI take', () => {
+  const scenario = loadAnyScenario(join(import.meta.dirname, 'golden', 'gui', 'demo.md'), {});
+  assert.ok(scenario.backend !== 'terminal');
+  const backend = {
+    name: 'chrome' as const,
+    camera: () => null,
+    open: () => Promise.reject(new Error('engine unavailable')),
+  };
+  const record = (out: string) => guiTake(scenario.scenario, { out, backend });
+
+  it('refuses unrelated directories, files, and symlinks without changing them', async () => {
+    const directory = join(root, 'unrelated');
+    mkdirSync(directory);
+    const sentinel = join(directory, 'sentinel');
+    writeFileSync(sentinel, 'keep');
+    const link = join(root, 'linked');
+    symlinkSync(directory, link);
+    for (const out of [directory, sentinel, link, process.cwd()]) {
+      await assert.rejects(record(out), /cannot replace/);
+    }
+    assert.equal(readFileSync(sentinel, 'utf8'), 'keep');
+  });
+
+  it('keeps a previous take and saves the failed attempt separately', async () => {
+    const dir = join(root, 'existing.take');
+    mkdirSync(dir);
+    for (const file of ['receipt.json', 'track.jsonl']) {
+      copyFileSync(join(TAKE, file), join(dir, file));
+    }
+    await assert.rejects(record(dir), /engine unavailable[\s\S]*kept the previous take/);
+    assert.deepEqual(
+      readFileSync(join(dir, 'receipt.json')),
+      readFileSync(join(TAKE, 'receipt.json')),
+    );
+    const failed = readdirSync(root).find((entry) => entry.startsWith('.existing.take.vidtk-'));
+    assert.ok(failed);
+    const receipt = JSON.parse(readFileSync(join(root, failed, 'receipt.json'), 'utf8')) as {
+      failures: string[];
+    };
+    assert.deepEqual(receipt.failures, ['engine unavailable']);
+  });
+
+  it('preserves a file added to the destination while the camera is opening', async () => {
+    const out = join(root, 'changed.take');
+    mkdirSync(out);
+    const sentinel = join(out, 'keep.txt');
+    await assert.rejects(
+      guiTake(scenario.scenario, {
+        out,
+        backend: {
+          ...backend,
+          open: () => {
+            writeFileSync(sentinel, 'keep');
+            return Promise.reject(new Error('engine unavailable'));
+          },
+        },
+      }),
+      /cannot replace/,
+    );
+    assert.equal(readFileSync(sentinel, 'utf8'), 'keep');
+    assert.deepEqual(readdirSync(out), ['keep.txt']);
+  });
+
+  it('writes diagnostics at an empty or new destination', async () => {
+    const empty = join(root, 'empty.take');
+    mkdirSync(empty);
+    for (const out of [empty, join(root, 'new.take')]) {
+      const receipt = await record(out);
+      assert.equal(receipt.ok, false);
+      assert.deepEqual(JSON.parse(readFileSync(join(out, 'receipt.json'), 'utf8')), receipt);
+    }
+  });
 });
 
 describe('a take read back', () => {

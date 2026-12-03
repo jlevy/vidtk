@@ -266,10 +266,20 @@ export async function captureStage(
       await stageLoaded(session);
       return session;
     };
-    const [first] = await Promise.all(Array.from({ length: workerCount }, openStage));
-    if (first === undefined) {
+    // Let every opening session register before a failure can close the set.
+    const opened = await Promise.allSettled(Array.from({ length: workerCount }, openStage));
+    const failure = opened.find((result) => result.status === 'rejected');
+    if (failure !== undefined) {
+      const error: unknown = failure.reason;
+      throw error instanceof Error
+        ? error
+        : new Error('could not open the GUI stage', { cause: error });
+    }
+    const firstOpened = opened[0];
+    if (firstOpened?.status !== 'fulfilled') {
       throw new CliError('no stage window opened', 1);
     }
+    const first = firstOpened.value;
     const stage = await first.evaluate<{
       size: { width: number; height: number };
       duration: number;
@@ -324,7 +334,7 @@ export async function captureStage(
       resolve(value: { drawn: Drawn; png: Buffer }): void;
       reject(error: unknown): void;
     }
-    const pictures: Slot[] = jobs.map(() => {
+    const pictures: (Slot | undefined)[] = jobs.map(() => {
       const slot = {} as Slot;
       slot.picture = new Promise((resolve, reject) => {
         slot.resolve = resolve;
@@ -351,6 +361,9 @@ export async function captureStage(
         while (!stopped() && job - progress.written >= workerCount * LOOKAHEAD_PER_WORKER) {
           await new Promise<void>((resume) => waiting.push(resume));
         }
+        if (stopped()) {
+          return;
+        }
         try {
           const seekStarted = performance.now();
           const drawn = await session.evaluate<Drawn>(
@@ -369,7 +382,7 @@ export async function captureStage(
           // job no window will take.
           progress.stopped = true;
           for (const slot of pictures) {
-            slot.reject(error);
+            slot?.reject(error);
           }
           wake();
           return;
@@ -385,6 +398,7 @@ export async function captureStage(
       if (jobOf[i] !== shownJob) {
         shownJob = jobOf[i]!;
         const { drawn, png } = await pictures[shownJob]!.picture;
+        pictures[shownJob] = undefined;
         composite.push({ frame: i, t: jobs[shownJob]!.t, ...drawn });
         frame = png;
         progress.written = shownJob;

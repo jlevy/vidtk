@@ -320,6 +320,25 @@ describe('changelog fragments', () => {
       /out of order/,
     );
   });
+
+  it('keeps the Common Doc footer after the last version and out of its release notes', () => {
+    const footer = [
+      '<!-- This document follows common-doc-guidelines.md.',
+      'See github.com/jlevy/practical-prose and review guidelines before editing.',
+      '-->',
+    ].join('\n');
+    const section = '### Features\n\n- Existing.';
+    const changelog = `# Changelog\n\n## 0.1.0\n\n${section}\n\n${footer}\n`;
+    const result = assemble(
+      changelog,
+      [fragment('a.feature.md', '- Another.'), fragment('b.fix.md', '- Fixed.')],
+      '0.1.0',
+    );
+    const expected = `${section}\n- Another.\n\n### Fixes\n\n- Fixed.`;
+    assert.equal(result, `# Changelog\n\n## 0.1.0\n\n${expected}\n\n${footer}\n`);
+    assert.equal(releaseNotes(result, '0.1.0'), expected);
+    assert.equal(releaseNotes(`## 0.1.0\n\n${footer}\n`, '0.1.0'), undefined);
+  });
 });
 
 describe('release plan', () => {

@@ -14,6 +14,7 @@ import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeFileAtomic } from '../src/core/fsutil.js';
 import { fail } from './lib/process.js';
+import { splitChangelogFooter } from './release-notes.js';
 
 /** Fragment types and the section each fills, in the order sections appear. */
 export const SECTIONS: Record<string, string> = {
@@ -71,7 +72,8 @@ export function changelogProblems(changelog: string): string[] {
 
 /** The changelog with the fragments' bullets in `version`'s section, which it makes if absent. */
 export function assemble(changelog: string, fragments: Fragment[], version: string): string {
-  const lines = changelog.trimEnd().split('\n');
+  const { body, footer } = splitChangelogFooter(changelog);
+  const lines = body.trimEnd().split('\n');
   let start = lines.findIndex((line) => line === `## ${version}`);
   if (start < 0) {
     const first = lines.findIndex((line) => line.startsWith('## '));
@@ -114,10 +116,11 @@ export function assemble(changelog: string, fragments: Fragment[], version: stri
       lines.splice(at, 0, ...block);
     }
   }
-  return `${lines
+  const assembled = lines
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
-    .trimEnd()}\n`;
+    .trimEnd();
+  return footer === '' ? `${assembled}\n` : `${assembled}\n\n${footer}\n`;
 }
 
 /** The fragments in `dir`, every Markdown file but its README. */

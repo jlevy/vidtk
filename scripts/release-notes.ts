@@ -6,9 +6,19 @@
 
 import { readFileSync } from 'node:fs';
 
+/** Separate the trailing Common Doc comment from the version sections that precede it. */
+export function splitChangelogFooter(changelog: string): { body: string; footer: string } {
+  const footer = /\n(<!-- This document follows common-doc-guidelines\.md\.[^>]*-->)\s*$/.exec(
+    changelog,
+  );
+  return footer === null
+    ? { body: changelog, footer: '' }
+    : { body: changelog.slice(0, footer.index), footer: footer[1]! };
+}
+
 /** The body under `## <version>` (with or without a leading `v` or a date), up to the next `## `. */
 export function releaseNotes(changelog: string, version: string): string | undefined {
-  const lines = changelog.split('\n');
+  const lines = splitChangelogFooter(changelog).body.split('\n');
   const heading = new RegExp(`^## \\[?v?${version.replace(/\./g, '\\.')}\\]?(\\s|$)`);
   const start = lines.findIndex((line) => heading.test(line));
   if (start < 0) {

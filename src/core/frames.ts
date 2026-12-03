@@ -14,6 +14,22 @@ import { execFileText } from './commands.js';
 import { writeFileAtomic } from './fsutil.js';
 import { findProgram } from './tools.js';
 
+/** The pixel size of a PNG or JPEG, from its header. */
+export function imageSize(image: Buffer): { width: number; height: number } {
+  if (image.length >= 24 && image.readUInt32BE(0) === 0x89504e47) {
+    return { width: image.readUInt32BE(16), height: image.readUInt32BE(20) };
+  }
+  // JPEG: walk the segments to the start-of-frame marker, which holds the size.
+  for (let at = 2; at + 9 < image.length;) {
+    const marker = image[at + 1]!;
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { width: image.readUInt16BE(at + 7), height: image.readUInt16BE(at + 5) };
+    }
+    at += 2 + image.readUInt16BE(at + 2);
+  }
+  throw new Error('not a PNG or JPEG with a readable size');
+}
+
 /**
  * The frame an event appears in: the first i with event <= i / fps. This repeats the
  * renderer's own float comparison; a tolerance would disagree with it for events that sum,

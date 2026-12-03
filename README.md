@@ -12,8 +12,7 @@ and embed them there.
 vidtk never calls a host: it prepares the files and prints the commands you run.
 
 This version films terminal programs (command-line tools and TUIs) and web GUIs in
-headless Chrome. The native macOS window backend is in an open pull request on this
-repository.
+headless Chrome.
 
 ## Why It Exists
 
@@ -62,7 +61,19 @@ vidtk needs Node 22.12 or newer and these system tools; `vidtk doctor` checks th
   its plain `ffmpeg` has no WebP encoder) and SVT-AV1 for AV1 WebM (both have it)
 - Google Chrome or Chromium (found in the usual places, or named by `CHROME_PATH`)
 
-Run a pinned version with no install:
+Build and run from a checkout:
+
+```sh
+npm ci
+npm run build
+node dist/src/cli/bin.cjs doctor
+node dist/src/cli/bin.cjs make examples/terminal/hello.yaml --out out/
+```
+
+Projects that pin vidtk as a Git submodule use the same build.
+See the [submodule workflow](docs/development.md#use-vidtk-as-a-submodule).
+
+Once a version is on npm, run it without a checkout:
 
 ```sh
 npx vidtk@0.1.0 doctor

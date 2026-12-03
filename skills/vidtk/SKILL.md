@@ -17,7 +17,11 @@ in headless Chrome. The CLI documents itself, so read it rather than guessing.
 
 ## Run It
 
-Use an installed `vidtk` when there is one; otherwise use the pinned package:
+Use an installed `vidtk` when there is one.
+From a vidtk checkout, run `npm ci` and `npm run build`, then use
+`node dist/src/cli/bin.cjs` in place of `vidtk`. For a submodule checkout, build inside
+the submodule and use the path to its entry point from the consuming repository.
+If the pinned version is on npm, you can run it without a checkout:
 
 ```sh
 if command -v vidtk >/dev/null 2>&1; then vidtk doctor

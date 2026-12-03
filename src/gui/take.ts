@@ -13,9 +13,19 @@
  * one before is deleted, and each kept frame records its picture's hash.
  */
 
-import { mkdirSync, rmSync } from 'node:fs';
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+} from 'node:fs';
 import { cpus, loadavg, platform, arch } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { settingsRecord } from '../backends/terminal/take.js';
 import type { Camera, Capture, GuiBackend } from '../backends/camera.js';
 import { Driver, profiles, type ClockSync } from '../backends/chrome/driver.js';
@@ -131,7 +141,7 @@ export interface GuiTakeReceipt {
 }
 
 export interface GuiTakeOptions {
-  /** The take's directory; whatever is there is replaced. */
+  /** The take's directory, which may already contain an earlier vidtk take. */
   out: string;
   backend: GuiBackend;
   /** The engine to run, when the user named one (`--chrome`). */
@@ -142,8 +152,140 @@ export interface GuiTakeOptions {
 /** The take directory's receipt. */
 export const takeReceiptPath = (takeDir: string): string => join(takeDir, 'receipt.json');
 
+/** Only directories and files a GUI take produced can be replaced on a retake. */
+function takeDestination(out: string): 'absent' | 'empty' | 'take' {
+  const stat = lstatSync(out, { throwIfNoEntry: false });
+  if (stat === undefined) {
+    return 'absent';
+  }
+  const refuse = (): never => {
+    throw new CliError(
+      `cannot replace ${out}: choose an empty directory or an existing vidtk GUI take`,
+    );
+  };
+  if (!stat.isDirectory()) {
+    return refuse();
+  }
+  const dir = realpathSync(out);
+  const cwd = realpathSync(process.cwd());
+  if (dir === sep || cwd === dir || cwd.startsWith(dir + sep)) {
+    return refuse();
+  }
+  const entries = readdirSync(out, { withFileTypes: true });
+  if (entries.length === 0) {
+    return 'empty';
+  }
+  for (const entry of entries) {
+    if (entry.name === 'frames' && entry.isDirectory()) {
+      const frames = readdirSync(join(out, 'frames'), { withFileTypes: true });
+      if (
+        frames.every(
+          (frame) =>
+            frame.isFile() && /^(?:\d{6,}\.(?:png|jpg)|title-\d{3,}\.png)$/.test(frame.name),
+        )
+      ) {
+        continue;
+      }
+    }
+    if (!entry.isFile() || !['receipt.json', 'track.jsonl', 'failure.png'].includes(entry.name)) {
+      return refuse();
+    }
+  }
+  if (!entries.some((entry) => entry.name === 'receipt.json')) {
+    return refuse();
+  }
+  try {
+    const receipt = JSON.parse(
+      readFileSync(takeReceiptPath(out), 'utf8'),
+    ) as Partial<GuiTakeReceipt> | null;
+    if (
+      receipt?.kind === 'vidtk.gui-take' &&
+      typeof receipt.ok === 'boolean' &&
+      typeof receipt.track_version === 'number'
+    ) {
+      return 'take';
+    }
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) {
+      throw error;
+    }
+  }
+  return refuse();
+}
+
 /** Run one GUI take of `scenario` on `backend` into `out`. */
 export async function guiTake(
+  scenario: GuiScenario,
+  options: GuiTakeOptions,
+): Promise<GuiTakeReceipt> {
+  const out = resolve(options.out);
+  takeDestination(out);
+  mkdirSync(dirname(out), { recursive: true });
+  const staged = mkdtempSync(join(dirname(out), `.${basename(out)}.vidtk-`));
+  let keepStaged = false;
+  try {
+    const receipt = await recordGuiTake(scenario, { ...options, out: staged });
+    // Competing runs may film concurrently. Only one exchanges directories at a time.
+    const lock = join(dirname(out), `.${basename(out)}.vidtk-publish`);
+    try {
+      mkdirSync(lock);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        throw new CliError(
+          `cannot publish ${out} while ${lock} exists; retry when the other take finishes, or inspect the lock after an interruption`,
+          1,
+          { cause: error },
+        );
+      }
+      throw error;
+    }
+    try {
+      const destination = takeDestination(out);
+      if (!receipt.ok && destination === 'take') {
+        keepStaged = true;
+        throw new CliError(
+          `retake failed: ${receipt.failures.join('; ')}\nkept the previous take at ${out}; see the failed attempt at ${staged}`,
+          1,
+        );
+      }
+      const previous = `${staged}.previous`;
+      if (destination !== 'absent') {
+        renameSync(out, previous);
+      }
+      try {
+        if (destination !== 'absent') {
+          takeDestination(previous);
+        }
+        renameSync(staged, out);
+      } catch (error) {
+        if (destination !== 'absent') {
+          renameSync(previous, out);
+        }
+        throw error;
+      }
+      if (destination !== 'absent') {
+        try {
+          rmSync(previous, { recursive: true });
+        } catch (error) {
+          throw new CliError(
+            `saved the new take at ${out}, but could not remove the previous directory ${previous}`,
+            1,
+            { cause: error },
+          );
+        }
+      }
+    } finally {
+      rmdirSync(lock);
+    }
+    return receipt;
+  } finally {
+    if (!keepStaged) {
+      rmSync(staged, { recursive: true, force: true });
+    }
+  }
+}
+
+async function recordGuiTake(
   scenario: GuiScenario,
   options: GuiTakeOptions,
 ): Promise<GuiTakeReceipt> {
@@ -151,8 +293,6 @@ export async function guiTake(
   const log = options.log ?? ((): void => undefined);
   const spec = resolveCamera(backend.name, scenario.video.camera);
   const camera: Camera | null = backend.camera(spec);
-  rmSync(out, { recursive: true, force: true });
-  mkdirSync(out, { recursive: true });
   const framesDir = join(out, 'frames');
   const window = {
     width: scenario.window.width,

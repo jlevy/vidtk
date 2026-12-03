@@ -37,7 +37,7 @@ const SIGNATURES: Record<Role, (head: Buffer) => boolean> = {
 
 /** The part of a render receipt (`<video>.json`) that says which bytes vidtk wrote. */
 const Receipt = z.looseObject({
-  kind: z.literal('vidtk.render'),
+  kind: z.enum(['vidtk.render', 'vidtk.gui-render']),
   video: z.string(),
   provenance: z.looseObject({ sha256: z.record(z.string(), z.string()) }),
 });
