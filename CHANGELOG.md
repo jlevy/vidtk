@@ -30,7 +30,7 @@ It grew out of [FDU’s terminal demo tooling](https://github.com/jlevy/fdu).
   Scenarios can be YAML files or Markdown front matter with a published schema for
   editor support.
 
-### Guidelines and Content
+### Guidelines and content
 
 - Install the packaged agent skill with `vidtk skill install`. The skill points to the
   CLI help and the shipped guides for encoding and publishing a demo.
