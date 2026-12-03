@@ -1,9 +1,8 @@
 # Publishing
 
-vidtk is published to npm as `vidtk` by `.github/workflows/release.yml` when a `v*` tag
-on a commit of `main` is pushed.
-The workflow is the state machine of `tbd guidelines release-engineering-rules`, and
-every decision in it is a tested program, `scripts/release.ts`:
+The [Release workflow](../.github/workflows/release.yml) publishes `vidtk` to npm when a
+protected `v*` tag is pushed at a commit on `main`.
+[The release program](../scripts/release.ts) implements the checks at each stage.
 
 1. **Plan:** resolve the commit, version, and tag; the tag must equal `v` plus
    `package.json`’s version, on a commit of `main`.
@@ -33,42 +32,62 @@ npm trusted publishing (OIDC) authorizes the publish, and no npm token exists an
 
 ## One-Time Setup
 
-Only the maintainer can take these steps (each is a bead):
+The repository and npm package maintainers do this before the first release (vt-5ffz,
+vt-tx6t, and vt-u6qx).
 
-1. **The npm bootstrap (vt-u6qx).** npm can register a trusted publisher only for a
-   package that exists, so the first version is published by hand.
-   It publishes the bytes a rehearsal froze, not a local build, so the tag’s run that
-   follows finds them on npm, skips its own publish, and creates the GitHub Release:
+1. In GitHub **Settings → Rulesets**, protect `main` against force pushes and deletion.
+   Create one active tag ruleset for `v*` that restricts creation to release maintainers
+   and another that blocks updates and deletion without a bypass.
+   The division lets a maintainer create a release tag without permission to move it.
+   [GitHub rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository)
+2. In **Settings → Environments**, create `npm` with only the `v*` tag pattern.
+   Configure a required release reviewer who can compare the tag run’s artifact to the
+   rehearsal before approving the publish job.
+   [GitHub deployment environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/managing-environments-for-deployment)
+3. Enable immutable releases in GitHub.
+   The workflow’s `gh release create` uploads the assets to a draft before publishing
+   it. Once published, GitHub protects the tag and the assets.
+   [GitHub CLI release creation](https://cli.github.com/manual/gh_release_create)
 
-   1. Rehearse the release commit (below), and download its `release` artifact.
+## First npm Release
 
-   2. Signed in to npmjs.com with two-factor authentication, run its own copy of the
-      release program, which checks the tarball against the manifest and the registry,
-      and publishes without provenance (provenance needs a CI provider, and
-      `publishConfig` asks for it):
+1. Prepare `0.1.0` using [Each Release](#each-release).
+   This version goes to `latest`. A prerelease such as `0.1.0-alpha.1` would use `next`.
+   Wait for the final commit’s CI, including the native macOS recording.
+   Rehearse that commit and retain the validated tarball and manifest.
+2. If the npm name still returns 404, reserve it from the maintainer’s npm session using
+   `npm stage publish` with npm 11.15.0 or newer and Node 22.14.0 or newer.
+   Stage a minimal public package named `vidtk` at a separate version such as
+   `0.0.0-bootstrap.0` with `--tag bootstrap --provenance=false`. Keep it unapproved.
+   npm creates a public `0.0.0-stage` placeholder.
+   The staged tarball stays private and its version stays reserved until it is approved
+   or rejected. [npm staged publishing](https://docs.npmjs.com/staged-publishing/)
+3. On the package settings page, add a GitHub Actions trusted publisher with owner
+   `jlevy`, repository `vidtk`, workflow filename `release.yml`, and environment `npm`.
+   Explicitly allow direct `npm publish`, which the workflow calls.
+   Set **Publishing access** to require two-factor authentication and disallow tokens.
+   Create the connection when the release is ready to tag.
+   Its first successful trusted publish must complete within two days.
+   A rehearsal and a run that finds identical bytes already on npm both skip that
+   publish. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+4. Confirm that GitHub reports immutable releases enabled, then push the protected tag
+   on the rehearsed commit.
+   The tag run builds its own tarball.
+   At the `npm` environment review, compare its package version, commit, tarball
+   SHA-256, SRI, and size to the rehearsal.
+   The manifest’s run URL differs between runs.
+   If the bytes differ, withhold approval and investigate the toolchain and the build
+   inputs before publishing.
+5. After the run succeeds, verify that npm’s `latest` points to `0.1.0`, its provenance
+   identifies the release commit and workflow, and the registry serves the same
+   integrity as the release manifest.
+   Confirm GitHub marks the release immutable, check its downloaded assets against the
+   rehearsed tarball, then install the exact npm version from an empty directory.
+   Reject the unused bootstrap stage with maintainer 2FA. FDU and Metabrowser can adopt
+   the npm version in separate changes after their demo checks pass.
 
-      ```sh
-      node release/tool/scripts/release.js bootstrap release
-      ```
-
-   3. On the package’s settings page, add a trusted publisher (GitHub Actions, owner
-      `jlevy`, repository `vidtk`, workflow `release.yml`, environment `npm`), and in
-      its publishing access settings require two-factor authentication and disallow
-      tokens.
-
-   The first version carries no provenance attestation; every later one does.
-
-2. **The `npm` environment (vt-tx6t).** In the repository’s settings, create the
-   environment `npm` and limit it to tags matching `v*`.
-
-3. **Rulesets (vt-5ffz).** Protect `main` from force pushes and deletion.
-   Restrict creation of `v*` tags to trusted release maintainers and protect those tags
-   against updates and deletion.
-
-After setup, push the tag on the rehearsed commit as in [Each Release](#each-release).
-The tag’s run packs the commit again and checks that it produces the same bytes.
-If a change in the runner’s Node or npm version changes those bytes, the publish job
-stops and recovery requires a new version.
+The release workflow pins Node and its bundled npm version.
+The package job records both versions in its log.
 
 Renaming `release.yml` or the `npm` environment breaks publishing until the trusted
 publisher is updated to match.
@@ -87,8 +106,10 @@ and skips the two publishing jobs.
    in `changelog.d/` into `CHANGELOG.md`’s section for the version.
    Write the section’s introduction; the workflow refuses a version with no section.
 
-2. Set `version` in `package.json` and `vidtk@<version>` in `skills/vidtk/SKILL.md` and
-   `README.md` (a test requires the skill’s pin to equal the package version).
+2. Run `npm version <version> --no-git-tag-version --ignore-scripts` to update
+   `package.json` and `package-lock.json`. Update the `vidtk@<version>` pins in
+   `skills/vidtk/SKILL.md` and `README.md`. A test requires the skill’s pin to equal the
+   package version.
 
 3. Merge to `main`, wait for CI on that commit to pass, and rehearse it.
 
@@ -108,14 +129,21 @@ and skips the two publishing jobs.
 - [ ] A rehearsal of that commit passed.
 - [ ] `npm run verify` passed in the workflow’s gate job.
 - [ ] Validation passed on Linux and macOS against the packed tarball.
-- [ ] The npm and GitHub Release jobs report the version published, or identical.
+- [ ] The tag run and rehearsal identify the same commit and tarball bytes.
+- [ ] The npm version has the expected dist-tag and integrity, and publishes provenance
+  when the workflow performs the publish.
+  A fresh install runs the exact version.
+- [ ] The GitHub Release’s downloaded tarball matches the manifest and checksums.
 - [ ] The workflow’s artifact (`release`) holds the manifest and checksums.
 
 ## Recovery
 
 Keep the failed run, its `release` artifact, and its logs; they are the evidence.
-A rerun reads the registry and the GitHub Release first, so it never repeats a finished
-step.
+A rerun reads the registry and looks for the GitHub Release before creating them.
+An interrupted upload can leave a draft with a partial asset set.
+Check its asset names and hashes against the validated artifact.
+After an operator resolves a partial draft, rerun the release job and verify the final
+public assets.
 
 - **Nothing published** (plan, gate, package, or validate failed): rerun a transient
   failure against the same tag.

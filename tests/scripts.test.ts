@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { describe, it } from 'vitest';
+import { describe, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import { compare } from '../scripts/compare-frames.js';
 import { lockedPackages, staleExemptions, tooNew } from '../scripts/check-package-age.js';
@@ -20,6 +21,10 @@ import {
   checksums,
   compareVersions,
   distTag,
+  previousDistTag,
+  tagVerified,
+  verifyPublisher,
+  githubRelease,
   plan,
   publishArgs,
   registryState,
@@ -402,8 +407,8 @@ describe('release publishing', () => {
     assert.equal(distTag('0.2.0', '0.2.0'), 'release-0.2');
   });
 
-  it('publishes with provenance from CI and without it by hand, always with the tag', () => {
-    assert.deepEqual(publishArgs('r/vidtk-0.1.0.tgz', 'latest', true), [
+  it('publishes with provenance and an explicit dist-tag', () => {
+    assert.deepEqual(publishArgs('r/vidtk-0.1.0.tgz', 'latest'), [
       'publish',
       'r/vidtk-0.1.0.tgz',
       '--access',
@@ -412,7 +417,6 @@ describe('release publishing', () => {
       'latest',
       '--provenance',
     ]);
-    assert.equal(publishArgs('t.tgz', 'next', false).at(-1), '--provenance=false');
   });
 
   it('limits both publishing jobs to protected v* tag pushes', () => {
@@ -470,6 +474,211 @@ describe('release artifacts', () => {
       'conflicting',
     );
     assert.throws(() => registryState(503, undefined, tarball), /state is unknown/);
+  });
+});
+
+describe('release retries', () => {
+  const repo = 'jlevy/vidtk';
+  const tar = artifact('vidtk-1.2.0.tgz', Buffer.from('packed bytes'));
+  const manifest = {
+    version: '1.2.0',
+    tag: 'v1.2.0',
+    commit: SHA,
+    run: `https://github.com/${repo}/actions/runs/2`,
+    artifacts: [tar],
+  };
+
+  it('finds the original dist-tag after newer versions and backports were published', () => {
+    const history = {
+      'dist-tags': { latest: '2.0.0', 'release-1.2': '1.2.2' },
+      time: {
+        '1.2.0': '2026-01-01',
+        '2.0.0': '2026-02-01',
+        '1.2.1': '2026-03-01',
+        '1.2.2': '2026-04-01',
+      },
+    };
+    assert.equal(previousDistTag('1.2.0', history), 'latest');
+    assert.equal(previousDistTag('1.2.1', history), 'release-1.2');
+    assert.throws(() => previousDistTag('1.0.1', history), /publication time/);
+    assert.ok(tagVerified('1.2.0', 'latest', '2.0.0', true));
+    assert.ok(tagVerified('1.2.1', 'release-1.2', '1.2.2', true));
+    assert.ok(tagVerified('2.0.0-rc.2', 'next', '2.0.0-rc.10', true));
+    assert.equal(tagVerified('1.2.0', 'latest', '2.0.0', false), false);
+    assert.equal(tagVerified('1.2.1', 'release-1.2', '2.0.0', true), false);
+    assert.equal(tagVerified('1.2.1', 'release-1.2', undefined, true), false);
+  });
+
+  it('requires a verified bundle for the frozen digest, signed workflow, tag and source commit', () => {
+    // Self-signed test certificate with this workflow URI as its only SAN. npm checks
+    // the real certificate chain and bundle signature before returning the audit report.
+    const rawBytes =
+      'MIIBbjCCASCgAwIBAgIUaqyETsZhSYXYhQlbkL8BX4zdRW8wBQYDK2VwMA8xDTALBgNVBAMMBHRlc3QwHhcNMjYxMjAzMDQwMzE4WhcNMjYxMjA0MDQwMzE4WjAPMQ0wCwYDVQQDDAR0ZXN0MCowBQYDK2VwAyEAzbYq40ysBe/Up1/3qqh8zxckcRdTvLJtJAbjjK4L9jGjgY0wgYowHQYDVR0OBBYEFH6lodDuEA0CdKFdH4v7zeJV5TuBMA8GA1UdEwEB/wQFMAMBAf8wWAYDVR0RBFEwT4ZNaHR0cHM6Ly9naXRodWIuY29tL2psZXZ5L3ZpZHRrLy5naXRodWIvd29ya2Zsb3dzL3JlbGVhc2UueW1sQHJlZnMvdGFncy92MS4yLjAwBQYDK2VwA0EAVeMcfuI2q1F5VC6GIrnIxujo9lSAmgmvxevwd0k1ICOo8sbargfsRiVz6BaKwTob2iKtUkvMzxcZn/b51n4GAQ==';
+    const repository = `https://github.com/${repo}`;
+    const ref = `refs/tags/${manifest.tag}`;
+    const slsa = 'https://slsa.dev/provenance/v1';
+    const workflow = { ref, repository, path: '.github/workflows/release.yml' };
+    const source = { uri: `git+${repository}@${ref}`, digest: { gitCommit: SHA } };
+    const sha512 = Buffer.from(tar.integrity.slice('sha512-'.length), 'base64').toString('hex');
+    const subject = { name: `pkg:npm/vidtk@${manifest.version}`, digest: { sha512 } };
+    const statement = {
+      predicateType: slsa,
+      subject: [subject],
+      predicate: {
+        buildDefinition: { externalParameters: { workflow }, resolvedDependencies: [source] },
+      },
+    };
+    const report = () =>
+      JSON.stringify({
+        verified: [
+          {
+            name: 'vidtk',
+            version: manifest.version,
+            attestationBundles: [
+              {
+                predicateType: slsa,
+                bundle: {
+                  dsseEnvelope: {
+                    payload: Buffer.from(JSON.stringify(statement)).toString('base64'),
+                  },
+                  verificationMaterial: { certificate: { rawBytes } },
+                },
+              },
+            ],
+          },
+        ],
+      });
+    verifyPublisher(report(), manifest, repository);
+    subject.digest.sha512 = '0'.repeat(128);
+    assert.throws(() => {
+      verifyPublisher(report(), manifest, repository);
+    }, /digest/);
+    subject.digest.sha512 = sha512;
+    assert.throws(() => {
+      verifyPublisher('{"verified":[]}', manifest, repository);
+    }, /missing/);
+    assert.throws(() => {
+      verifyPublisher(report(), { ...manifest, commit: '0'.repeat(40) }, repository);
+    }, /provenance/);
+    workflow.path = '.github/workflows/other.yml';
+    assert.throws(() => {
+      verifyPublisher(report(), manifest, repository);
+    }, /provenance/);
+    workflow.path = '.github/workflows/release.yml';
+    const other = 'https://github.com/other/vidtk';
+    workflow.repository = other;
+    source.uri = `git+${other}@${ref}`;
+    assert.throws(() => {
+      verifyPublisher(report(), manifest, other);
+    }, /provenance/);
+  });
+
+  it('creates only an absent release and rechecks the complete asset set after create', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vidtk-retry-'));
+    const api = `repos/${repo}/releases`;
+    const published = {
+      id: 42,
+      tag_name: manifest.tag,
+      draft: false,
+      prerelease: false,
+      immutable: true,
+    };
+    const sum = checksums(manifest);
+    const remote = { ...manifest, run: `https://github.com/${repo}/actions/runs/1` };
+    const digest = (s: string) => `sha256:${createHash('sha256').update(s).digest('hex')}`;
+    const expected = [
+      { id: 1, name: tar.file, state: 'uploaded', digest: `sha256:${tar.sha256}` },
+      { id: 2, name: 'manifest.json', state: 'uploaded', digest: digest(JSON.stringify(remote)) },
+      { id: 3, name: 'SHA256SUMS', state: 'uploaded', digest: digest(sum) },
+    ];
+    let releases = [published];
+    let assets = expected;
+    let remoteManifest = remote;
+    let releaseResponse: string | undefined;
+    let creates = 0;
+    let tagCommit = SHA;
+    const read = (_program: string, args: readonly string[]): string => {
+      switch (args.at(-1)) {
+        case `repos/${repo}/commits/refs%2Ftags%2Fv1.2.0`:
+          return tagCommit;
+        case `${api}?per_page=100`:
+          return releaseResponse ?? JSON.stringify([[], releases]);
+        case `${api}/42/assets?per_page=100`:
+          return JSON.stringify([assets]);
+        case `${api}/assets/2`:
+          return JSON.stringify(remoteManifest);
+        default:
+          throw new Error('unexpected API endpoint');
+      }
+    };
+    const write = (_program: string, args: readonly string[]) => {
+      assert.deepEqual(args.slice(0, 3), ['release', 'create', manifest.tag]);
+      creates++;
+      releases = [published];
+    };
+    const check = () => {
+      githubRelease(dir, read, write);
+    };
+    vi.stubEnv('GH_REPO', repo);
+    try {
+      writeFileSync(join(dir, tar.file), 'packed bytes');
+      writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest));
+      writeFileSync(join(dir, 'SHA256SUMS'), sum);
+      check();
+      assert.equal(creates, 0);
+      tagCommit = '0'.repeat(40);
+      assert.throws(check, /remote tag/);
+      tagCommit = SHA;
+      releases = [{ ...published, draft: true }];
+      assert.throws(check, /draft/);
+      releases = [{ ...published, immutable: false }];
+      assert.throws(check, /mutable/);
+      releaseResponse = '[{}]';
+      assert.throws(check, /unknown/);
+      assert.throws(() => {
+        githubRelease(
+          dir,
+          () => {
+            throw new Error('HTTP 503');
+          },
+          write,
+        );
+      }, /503/);
+      releaseResponse = undefined;
+      releases = [published];
+      for (const invalid of [
+        expected.slice(0, 2),
+        [...expected, expected[0]!],
+        expected.map((a) => ({ ...a, state: 'starter' })),
+      ]) {
+        assets = invalid;
+        assert.throws(check, /assets/);
+      }
+      for (const name of [tar.file, 'manifest.json', 'SHA256SUMS']) {
+        assets = expected.map((a) => (a.name === name ? { ...a, digest: 'sha256:other' } : a));
+        assert.throws(check, /digest/);
+      }
+      assets = expected;
+      remoteManifest = { ...remote, commit: '0'.repeat(40) };
+      assert.throws(check, /conflicting manifest/);
+      remoteManifest = { ...remote, run: 'https://github.com/other/repo/actions/runs/1' };
+      assert.throws(check, /conflicting manifest/);
+      assert.equal(creates, 0);
+      remoteManifest = remote;
+      releases = [];
+      check();
+      assert.equal(creates, 1);
+      releases = [];
+      assets = expected.slice(1);
+      assert.throws(check, /assets/);
+      assert.equal(creates, 2);
+      writeFileSync(join(dir, 'SHA256SUMS'), 'wrong checksum');
+      assert.throws(check, /frozen manifest/);
+      assert.equal(creates, 2);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(dir, { force: true, recursive: true });
+    }
   });
 });
 

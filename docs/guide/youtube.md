@@ -1,8 +1,8 @@
 # YouTube
 
-A demo uploaded to YouTube, which re-encodes it for every player and size.
-A terminal or app demo is landscape, so it is a regular upload, not a Short: Shorts are
-square or vertical.
+YouTube re-encodes uploads for different screens.
+Use the MP4 for a landscape demo.
+YouTube handles square and vertical videos separately as potential Shorts.
 
 ## What to Make
 
@@ -10,7 +10,7 @@ square or vertical.
 vidtk make demo.yaml --channel youtube
 ```
 
-The profile’s values, each of which a flag or the scenario overrides:
+Override these settings in the scenario or on the command line.
 
 {{values}}
 
@@ -26,7 +26,6 @@ The profile’s values, each of which a flag or the scenario overrides:
 ## Host and Embed
 
 Upload in YouTube Studio, or with the YouTube Data API and your own credentials.
-vidtk calls no host, so there is no command to print here.
 To show the video on a page, use YouTube’s embed code from the video’s Share menu.
 
 ## Platform Limits

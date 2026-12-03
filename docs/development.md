@@ -32,11 +32,9 @@ directory such as `--out out/demo`. Build again when the Git link changes.
 
 ## The Gate
 
-One command in each mode:
-
-- `npm run fix` rewrites what can be fixed: Prettier, flowmark-rs, and ESLint’s fixes.
-- `npm run verify` is the handoff gate; it changes nothing, and CI runs every part of it
-  (`check-workflows` fails if a part has no CI step).
+Use `npm run fix` to apply Prettier, flowmark-rs, and ESLint fixes.
+Run `npm run verify` before handing off a change.
+CI runs each check in the table.
 
 | Part of `npm run verify` | Checks |
 | --- | --- |
@@ -193,8 +191,7 @@ Revisit these after the first release to npm.
 
 ## Divergences From the Guidelines
 
-Each is a strict improvement: it keeps everything the guideline’s rule protects and adds
-a property, and a check enforces it.
+The table records where vidtk uses a stricter rule and which check enforces it.
 
 | Guideline and rule | vidtk | Why it is stricter | Enforced by |
 | --- | --- | --- | --- |

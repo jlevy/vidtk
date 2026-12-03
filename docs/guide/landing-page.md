@@ -1,8 +1,7 @@
 # Product or Landing Page
 
-A hero or feature video on a page you host: muted, autoplaying, and looping, with a
-poster. The page lists the AV1 WebM first and the H.264 MP4 second, so browsers that
-decode AV1 fetch the smaller file and every other browser plays the MP4.
+For a muted, looping demo, offer an AV1 WebM first and an H.264 MP4 as a fallback.
+A poster fills the space before playback begins.
 
 ## What to Make
 
@@ -10,7 +9,7 @@ decode AV1 fetch the smaller file and every other browser plays the MP4.
 vidtk make demo.yaml --channel landing-page
 ```
 
-The profile’s values, each of which a flag or the scenario overrides:
+Override these settings in the scenario or on the command line.
 
 {{values}}
 

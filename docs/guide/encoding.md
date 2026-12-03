@@ -1,8 +1,7 @@
 # Encoding Guide
 
-Every value vidtk uses to take, capture, and encode a demo is a setting you can change.
-This guide says what each one controls, its default, a typical range, how to choose it,
-and what it costs in size or quality, with the measurements behind the defaults.
+Set frame rate, dimensions, quality, and size limits in the scenario or on the command
+line. Use `vidtk settings demo.yaml` to see which values will apply to a recording.
 
 ## Setting a Value
 
@@ -37,9 +36,7 @@ Each receipt records the settings that shaped its file and where each came from.
 
 ## Settings
 
-The tables list every setting.
-`tests/encoding-guide.test.ts` checks that they name each setting once and that every
-default shown matches `DEFAULTS`, so the tables cannot drift from the code.
+The tables give the default and typical range for each setting.
 
 ### Channel, Deliveries, and Limits
 
@@ -80,7 +77,7 @@ Its device pixel ratio is `video.scale`.
 
 | Setting | Default | Typical | Controls, and how to choose |
 | --- | --- | --- | --- |
-| `macos.host` | `null` |  | The host executable a `macos` take runs. null builds vidtk’s generic host from its Swift sources into the cache on first use (11 s for a clean build on an M1 Pro) and reuses it while the sources and vidtk’s version are unchanged. Name an app’s own host when its demo needs its own web view class, URL schemes, or script bridge; it must speak the protocol in `docs/macos-host.md`. A relative path is the scenario’s directory’s, and `$VAR` is expanded. |
+| `macos.host` | `null` |  | The host executable a `macos` take runs. null builds vidtk’s generic host from its Swift sources into the cache on first use (11 s for a clean build on an M1 Pro) and reuses it while the sources and vidtk’s version are unchanged. Name an app’s own host when its demo needs its own web view class, URL schemes, or script bridge; it must speak the protocol in `docs/macos-host.md`. Relative paths resolve from the scenario directory. You can use `$VAR` in the path. |
 
 ### Pacing
 
@@ -235,10 +232,9 @@ them, `make`, `deliver`, and `render` still write the file and warn with what to
 
 ## Channels
 
-A channel profile names the values for one place a video is shown: the deliveries it
-needs and the settings that meet the platform’s limits.
-Select one with `--channel <name>` or `channel: <name>` in the scenario; any value it
-sets stays overridable by the file or a flag.
+A channel profile selects formats and settings for a publishing destination.
+Choose one with `--channel <name>` or `channel: <name>` in the scenario.
+You can override any of its settings.
 
 ```sh
 vidtk channels                      # every profile, with its deliveries
@@ -322,8 +318,8 @@ sample rate) are `DEFAULT_POINTER` in
 
 ## Measurements
 
-Every number here is from one sample take, not a general rule: sizes depend on how much
-of the frame changes and for how long.
+File sizes depend on the duration of a take and how many pixels change.
+The measurements below use one terminal recording and one window recording.
 `scripts/measure-deliveries.sh` derives the terminal variants from a kept master, and
 `scripts/measure-channels.sh` every channel’s deliveries, so you can measure your own
 take the same way.

@@ -1,19 +1,15 @@
 # Filming a Web GUI
 
-A GUI scenario films a web app that vidtk drives with real input, which the page sees as
-trusted: in headless Chrome, or in a WebKit view in a native macOS window.
-This guide covers the scenario, its target map, the checks `make` runs, and what to do
-when one fails. The values in double braces in this file’s source are filled in from
-vidtk’s defaults when `vidtk guide gui` prints it.
+A GUI scenario drives a web app in headless Chrome or in a native macOS WebKit window.
+The page receives trusted pointer and keyboard events.
 
 ## The Scenario
 
-A GUI scenario sets `video.backend: chrome`, or `macos` for the native window.
-It names the page (`url`), a `server` to start (`run`, and a `ready` URL polled until it
-answers), and a target map: names to selectors (`targets`) and readiness conditions
-(`waits`), one file per app.
-Steps use one verb each: `hover`, `click`, `type`, `key`, or `scroll: { over, by }`,
-plus `wait`, `hold`, `caption`, `chapter`, and `zoom: { to } | out`.
+Set `video.backend` to `chrome` or `macos` and supply a page URL. If the app needs a
+local server, give its startup command and a readiness URL in `server`. A target map
+connects names used in the script to page elements and readiness conditions.
+Use `hover`, `click`, `type`, `key`, or `scroll` to act on the page.
+Captions, chapters, holds, and zooms control how the recording plays back.
 
 ```yaml
 title: "notes: a tour"
@@ -40,9 +36,10 @@ steps:
 ```yaml
 # targets.yaml
 opened: [ready]                   # waits that must hold before the take starts
-targets: { nav: { selector: 'nav a', text: '$1' }, search: '#search', notes: '#notes' }
+targets: { nav: { selector: 'nav a', text: '$1' }, search: '#search', notes: '#notes', detail: '#detail' }
 waits:
   ready: { present: ['#app[data-ready]'] }
+  tip: { text: [['.tooltip', '$1']] }
   page: { text: [['section:not([hidden]) > h1', '$1']] }   # the first match is read
 regions: { list: '#notes li:first-child' }  # a box whose move counts as a change (scrolling)
 busy: ['.spinner']                # never filmed: the checks fail if one shows
@@ -61,18 +58,18 @@ zooms over the footage, on the take’s own clock.
 
 ## The macOS Window
 
-`video.backend: macos` runs the same scenario, target map, and checks in a WKWebView,
-the engine Safari draws with, in a window that vidtk’s own host shows at the top left of
-the screen for the take’s length.
+`video.backend: macos` runs the same scenario, target map, and checks in a WKWebView, a
+WebKit view in a fixed-size window at the top left of the screen.
 It needs macOS 14.4 or later and Swift 6 or later, which builds the host into vidtk’s
-cache on first use; `vidtk doctor` checks for it.
+cache on first use. `vidtk doctor` checks the prerequisites.
 
 - The `window` camera, the default, films what the window server composites, through
   ScreenCaptureKit’s own-process API, which needs no Screen Recording grant.
   `video.camera.frame: true` adds the window’s macOS title bar and border.
   `snapshot` films with the web view’s own snapshots instead, which slow the page.
-- The window never takes focus, and it drops and counts input a person makes in it
-  (`engine.host.dropped` in the receipt), so the machine stays usable during a take.
+- The window leaves keyboard focus with your current app.
+  It ignores and counts physical input directed at it during the take
+  (`engine.host.dropped` in the receipt).
 - The window draws at the display’s scale, 2 on a Retina display and 1 on most CI
   runners; each frame is resampled to `video.scale`, and the receipt’s camera records
   both (`backing_scale`, `scale`).
@@ -86,10 +83,9 @@ cache on first use; `vidtk doctor` checks for it.
 
 ## The Checks
 
-Run `vidtk make demo.yaml --dry-run` first: it lists every problem the file shows,
-without starting anything.
-Then `vidtk make demo.yaml --channel <name>` takes, renders, delivers, and runs nine
-checks, and exits 1 if any fails, with each failure’s detail:
+Run `vidtk make demo.yaml --dry-run` to check the scenario before opening the app.
+Then run `vidtk make demo.yaml`. It records the session, renders the video and checks
+the result. A failed check prints the reason and exits with status 1.
 
 | Check | Holds when |
 | --- | --- |

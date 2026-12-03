@@ -1,9 +1,7 @@
 # GitHub README
 
-A looping demo at the top of a README, shown on github.com and, from the same README, on
-npm and PyPI. The `github-readme` profile makes the files all three need;
-`vidtk guide github` covers hosting them and the publishing loop as `gh` commands, and
-this guide does not repeat it.
+Show a looping demo in a GitHub README, with a fallback image for npm and PyPI. For
+hosting and upload commands, run `vidtk guide github`.
 
 ## What to Make
 
@@ -11,7 +9,7 @@ this guide does not repeat it.
 vidtk make demo.yaml --channel github-readme
 ```
 
-The profile’s values, each of which a flag or the scenario overrides:
+Override these settings in the scenario or on the command line.
 
 {{values}}
 

@@ -1,8 +1,7 @@
 # Bluesky
 
-A demo uploaded to a Bluesky post, where it autoplays muted.
-Bluesky’s app re-encodes a large or wide upload, so the profile keeps the MP4 small and
-at 1× to post it as made.
+Bluesky autoplays video muted.
+The profile exports a 1× MP4 to keep the file below the app’s re-encoding thresholds.
 
 ## What to Make
 
@@ -10,20 +9,19 @@ at 1× to post it as made.
 vidtk make demo.yaml --channel bluesky
 ```
 
-The profile’s values, each of which a flag or the scenario overrides:
+Override these settings in the scenario or on the command line.
 
 {{values}}
 
 - **1× and under the re-encode threshold.** The app re-encodes, at 3 Mbps and at most
   1920 px, a video wider than 1920 px or, on the web, a file of 25 MB or more.
-  At 1× most takes are under both, so readers see the encode vidtk made.
+  Check both the width and file size of the finished MP4.
 - **Captions.** Bluesky takes WebVTT caption files of up to 20 KB. vidtk writes none;
   narrate with `comment` steps, or write a `.vtt` file and attach it when posting.
 
 ## Host and Embed
 
 Upload the MP4 when writing a post, in Bluesky’s web or mobile app.
-vidtk calls no host, so there is no command to print here.
 
 ## Platform Limits
 

@@ -1,7 +1,6 @@
 # Slack
 
-A demo shared in a Slack message: an MP4 that opens in Slack’s player, and a GIF that
-animates in the channel itself.
+Share a GIF that animates in the channel and an MP4 that opens in Slack’s player.
 
 ## What to Make
 
@@ -9,7 +8,7 @@ animates in the channel itself.
 vidtk make demo.yaml --channel slack
 ```
 
-The profile’s values, each of which a flag or the scenario overrides:
+Override these settings in the scenario or on the command line.
 
 {{values}}
 
@@ -22,8 +21,7 @@ The profile’s values, each of which a flag or the scenario overrides:
 ## Host and Embed
 
 Drag the files into a message, or upload them with Slack’s API and your own token
-(`files.getUploadURLExternal`, then `files.completeUploadExternal`). vidtk calls no
-host, so there is no command to print here.
+(`files.getUploadURLExternal`, then `files.completeUploadExternal`).
 
 ## Platform Limits
 
