@@ -31,7 +31,7 @@ import {
 } from '../scripts/measure-fixtures.js';
 import { CLI_MAIN, PACKAGE_ROOT } from '../src/core/paths.js';
 import { whichProgram } from '../src/core/tools.js';
-import { readTrack } from '../src/core/track.js';
+import { ofKind, readTrack } from '../src/core/track.js';
 import {
   analyseFrames,
   CHANGE_DELTA,
@@ -42,7 +42,12 @@ import {
   type LumaFrame,
   type StepWindow,
 } from '../src/measure/analyse.js';
-import { analysisGrid, CELL_CSS_PX, MAX_DECODED_BYTES } from '../src/measure/decode.js';
+import {
+  analysisGrid,
+  CELL_CSS_PX,
+  decodeFrames,
+  MAX_DECODED_BYTES,
+} from '../src/measure/decode.js';
 import { metricsSummary } from '../src/measure/report.js';
 import {
   cameraOrder,
@@ -491,6 +496,21 @@ describe.skipIf(ffmpeg === undefined)('the fixture take, decoded (ffmpeg)', () =
     assert.deepEqual(metrics.grid, { width: 200, height: 125, cell_css: 4 });
     assert.equal(metrics.timeline.length, 18);
     assert.deepEqual(readdirSync(FIXTURE_TAKE).sort(), before);
+  });
+
+  it('decodes PNG frames, whose concat warnings once overran the output bound', () => {
+    // A PNG in a concat list has no duration, and ffmpeg's warnings about it counted
+    // against the decoded bytes' bound and stopped it with ENOBUFS (DECODE_STDERR_BYTES).
+    const take = join(PACKAGE_ROOT, 'tests/fixtures/calibration/run-1.take');
+    const frames = ofKind(readTrack(join(take, 'track.jsonl')), 'frame').map((frame) => ({
+      file: frame.file,
+      t_ms: frame.t * 1000,
+      index: null,
+    }));
+    assert.ok(frames.length > 2);
+    assert.ok(frames.every((frame) => frame.file.endsWith('.png')));
+    const sequence = decodeFrames(take, frames, { width: 300, height: 205, cell_css: 4 });
+    assert.equal(sequence.frames.length, frames.length);
   });
 
   it('measures each step to its pinned numbers', () => {
