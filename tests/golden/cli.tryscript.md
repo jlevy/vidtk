@@ -52,8 +52,9 @@ Channels:
 Viewing:
   serve [options] <input>            serve the replay page for a cast, or the
                                      stage for a GUI take, on localhost
-  audit [options] <take>             list what a GUI take waited on: busy states
-                                     and repeated requests, by step
+  audit [options] <take>             list what a GUI take waited on, by step:
+                                     busy states, repeated requests, and what
+                                     its frames show
 
 Publishing:
   prepare [options] <scenario>       copy a demo’s deliveries to a

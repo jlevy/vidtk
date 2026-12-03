@@ -1,0 +1,3 @@
+#!/bin/sh
+# The synthetic frame fixtures (scripts/measure-fixtures.ts), built, as the golden sessions call them.
+exec node "$(dirname "$0")/../../../dist/scripts/measure-fixtures.js" "$@"

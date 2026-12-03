@@ -102,7 +102,7 @@ export function changedFramesByHash(framehash: string): { changed: Set<number>; 
  * 0.01 s a frame. A camera that delivers 60 frames a second makes a take of T seconds
  * decode in about 0.6 T, so a 150 s take decodes in about 90 s.
  */
-const DECODE_BOUND_MS = 120_000;
+export const DECODE_BOUND_MS = 120_000;
 
 /**
  * Each captured frame's picture, as an MD5 of its decoded pixels, from one ffmpeg pass

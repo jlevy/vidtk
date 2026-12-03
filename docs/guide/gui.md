@@ -116,6 +116,13 @@ pointer when the observed moves follow the path vidtk sent.
 - When `loading` fails, `vidtk audit out/demo.take` lists, for each step, the busy
   states the page showed, for how long, and the requests it made again, filmed or not.
   `audit.ignore` names requests that are not reads, such as an event stream.
+- `vidtk audit` also measures what each step’s frames show, and writes it beside the
+  take as `metrics.json`: the time from the step’s first input to the first change and
+  to the settle, the page’s own ready and still times beside them, frames missed while
+  content moved, one-frame flashes, and blank frames.
+  No check fails on these numbers.
+  Times count from the first input that is not a pointer move, and a pause while the
+  page is still is not a missed frame.
 - A caption replaced before `captions.min_seconds` fails `captions`: lengthen that
   step’s `hold`.
 - `hygiene` fails visible text naming this machine, its user, or its paths.
