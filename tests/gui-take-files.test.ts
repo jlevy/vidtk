@@ -31,6 +31,7 @@ import {
   type Settings,
 } from '../src/core/settings.js';
 import { readTrack } from '../src/core/track.js';
+import { stopAll } from '../src/gui/lifecycle.js';
 import { readTakeReceipt, takeBase, takeSettings } from '../src/gui/receipt.js';
 import { guiTake } from '../src/gui/take.js';
 import { loadAnyScenario } from '../src/scenario/load.js';
@@ -178,6 +179,16 @@ describe('a take read back', () => {
 });
 
 describe('the stage server', () => {
+  it('closes when the GUI lifecycle is stopped', async () => {
+    const server = await startGuiStageServer(TAKE, composeStage(TAKE));
+    try {
+      await stopAll();
+      await assert.rejects(fetch(`${server.url}/take/stage.json`));
+    } finally {
+      await server.close();
+    }
+  });
+
   it('serves the take’s stage data and frames, and nothing outside them', async () => {
     const data = composeStage(TAKE);
     const server = await startGuiStageServer(TAKE, data);

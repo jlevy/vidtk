@@ -30,6 +30,7 @@ import type { ResolvedSetting, Settings, Source } from '../core/settings.js';
 import { type StageData, stageSize } from '../core/overlays.js';
 import { PACKAGE_ROOT, STAGE_DIR } from '../core/paths.js';
 import { findProgram, programVersion } from '../core/tools.js';
+import { onStop } from '../gui/lifecycle.js';
 import { type Budget, budget } from '../verify/budget.js';
 import { deliver, probe, type StreamInfo, videoReceiptPath } from './capture.js';
 import type { Drawn } from '../stage/gui.js';
@@ -117,12 +118,14 @@ export async function startGuiStageServer(
   const actualPort = typeof address === 'object' && address ? address.port : port;
   return {
     url: `http://127.0.0.1:${actualPort}`,
-    close: () =>
-      new Promise<void>((resolve) =>
-        server.close(() => {
-          resolve();
-        }),
-      ),
+    close: onStop(
+      () =>
+        new Promise<void>((resolve) =>
+          server.close(() => {
+            resolve();
+          }),
+        ),
+    ),
   };
 }
 
