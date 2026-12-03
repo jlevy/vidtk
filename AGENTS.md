@@ -19,8 +19,7 @@ npm run verify          # the handoff gate
 Before handoff, also run `npm run e2e` when the change touches taking, rendering, or the
 embed (it needs asciinema, ffmpeg, and Chrome), review the diff, and add a
 [changelog fragment](changelog.d/README.md) for each user-visible change.
-Never publish to npm by hand after the first release: [publishing](docs/publishing.md)
-describes the tag workflow.
+Publish to npm through the [tag workflow](docs/publishing.md).
 
 ## Ground Rules
 

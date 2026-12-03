@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0
+## 0.1.1
 
 The first release of vidtk, an open-source tool for making software demos from a script.
 Vidtk runs the software, records the interaction, and checks the resulting video.
@@ -14,6 +14,8 @@ It grew out of [FDU’s terminal demo tooling](https://github.com/jlevy/fdu).
 - **Web demos.** Drive a real Chrome page from a scenario with named targets and
   readiness waits. The GUI pipeline supports captions, chapters, zoom, and cursor
   effects. Its checks cover input, waits, visible loading, frame changes, and delivery.
+  Replay a take on the local preview server and check the visible text for machine names
+  and paths.
 - **Native macOS windows.** Record a WebKit UI in vidtk’s Swift host or a compatible
   application’s host. Choose a window capture with an optional title bar or use WebKit
   snapshots. Vidtk builds the stock host into the user cache on first use and checks that
@@ -24,7 +26,7 @@ It grew out of [FDU’s terminal demo tooling](https://github.com/jlevy/fdu).
   Receipts record the scenario commit and artifact hashes.
 - **README embeds.** Prepare a content-addressed delivery set with a manifest, create a
   README embed, and check that the declared files match locally or on the host.
-- **CLI and integration.** Run `npx vidtk-cli@0.1.0` or build from a pinned submodule.
+- **CLI and integration.** Run `npx vidtk-cli@0.1.1` or build from a pinned submodule.
   Use `vidtk doctor` to check dependencies, `--dry-run` to check a scenario, and
   `vidtk settings` to inspect resolved values.
   Scenarios can be YAML files or Markdown front matter with a published schema for
