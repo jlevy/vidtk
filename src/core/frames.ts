@@ -117,6 +117,10 @@ export async function pictureHashes(dir: string, files: readonly string[]): Prom
           list,
           '-map',
           '0:v',
+          // One hash for each file: the concat demuxer gives a still image no duration of
+          // its own, so at a constant output rate ffmpeg drops and repeats frames.
+          '-fps_mode',
+          'passthrough',
           '-pix_fmt',
           'rgb24',
           '-f',

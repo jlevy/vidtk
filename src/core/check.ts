@@ -15,8 +15,12 @@ import {
 import { keyForCharacter, keyForName } from './keys.js';
 import { averageInterval, DEFAULT_PROFILE } from './typing.js';
 
-/** The highest `$N` a target or wait uses, which the reference must supply. */
-function needed(spec: unknown): number {
+/**
+ * The highest `$N` a target or wait uses, which the reference must supply. The page
+ * helper fills `$1`, `$2`, ... into every string of a target or wait, so every string
+ * here counts.
+ */
+export function needed(spec: unknown): number {
   const uses = [...JSON.stringify(spec ?? null).matchAll(/\$(\d+)/g)].map((m) => Number(m[1]));
   return Math.max(0, ...uses);
 }
@@ -45,17 +49,25 @@ function references(step: GuiStep): [string, string, 'targets' | 'waits'][] {
 /**
  * Everything about a loaded scenario that can be wrong before anything is filmed, beyond
  * what the schema and the loader already reject: the argument counts of references, keys
- * and typed characters the driver cannot press, empty text, and a zoom out with no zoom
- * in. Returns the problems, empty when the scenario is sound.
+ * and typed characters the driver cannot press, empty text, a zoom out with no zoom in or
+ * a zoom in while zoomed, and no step for the backend at all. A step is numbered as the
+ * file has it, counting from 1. Returns the problems, empty when the scenario is sound.
  */
 export function checkScenario(scenario: GuiScenario, backend: GuiBackendName): string[] {
   const problems: string[] = [];
+  if (stepsFor(scenario, backend).length === 0) {
+    problems.push(`${scenario.file}: no step runs on ${backend}; each is \`only\` another backend`);
+  }
   let zoomed = false;
-  stepsFor(scenario, backend).forEach((step, index) => {
+  scenario.steps.forEach((step, index) => {
+    if (step.only !== undefined && step.only !== backend) {
+      return;
+    }
     const where = `${scenario.file} step ${index + 1}`;
     for (const [field, reference, table] of references(step)) {
       const { name, args } = parseReference(reference);
-      const want = needed(scenario.map[table][name]);
+      const specs = scenario.map[table];
+      const want = needed(Object.hasOwn(specs, name) ? specs[name] : undefined);
       if (args.length < want) {
         problems.push(`${where} ${field}: ${name} needs ${want} argument(s), got ${args.length}`);
       }
@@ -81,6 +93,10 @@ export function checkScenario(scenario: GuiScenario, backend: GuiBackendName): s
     }
     if (step.zoom === 'out' && !zoomed) {
       problems.push(`${where} zoom: out with no earlier zoom in`);
+    }
+    // The stage eases a zoom out and then cuts to the next: zoom out between two.
+    if (typeof step.zoom === 'object' && zoomed) {
+      problems.push(`${where} zoom: in while zoomed in; zoom out first`);
     }
     if (step.zoom !== undefined) {
       zoomed = step.zoom !== 'out';

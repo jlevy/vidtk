@@ -3,7 +3,9 @@
  * turns a named target into a rectangle and a point to press, answers waits from the
  * readiness signals the page already has, and logs what the page saw (input events and
  * per-frame state), all on the page's own clock. From Metabrowser's gui-demo
- * (`core/helper.js`), unchanged in behaviour.
+ * (`core/helper.js`). Since then it fills arguments into every string of a target, quotes
+ * them for either kind of CSS string, fails a wait at once on a selector the page refuses,
+ * and logs every request the page's `fetch` takes.
  *
  * `installPageHelper` runs in the page, not in Node: the driver injects its source,
  * `(${installPageHelper})(config)`, so it must be self-contained, referring to nothing
@@ -116,16 +118,51 @@ export function installPageHelper(config: HelperConfig): void {
 
   // --------------------------------------------------------------------------- targets
 
-  /** An argument going inside a quoted attribute value. */
-  const quoted = (value: string): string => value.replace(/["\\]/g, '\\$&');
+  /**
+   * An argument going inside a quoted CSS string, single- or double-quoted: each quote and
+   * backslash escaped, and each line break written as its code point, since a CSS string
+   * cannot hold one raw.
+   */
+  const quoted = (value: string): string =>
+    value
+      .replace(/["'\\]/g, '\\$&')
+      .replace(/[\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `);
+  /** `$1`, `$2`, ... in any string of a target or wait, as `checkScenario` counts them. */
   const fill = (text: string, args: string[], how: (value: string) => string): string =>
-    text.replace(/\$(\d)/g, (_whole, n: string) => how(args[Number(n) - 1] ?? ''));
+    text.replace(/\$(\d+)/g, (_whole, n: string) => how(args[Number(n) - 1] ?? ''));
+  /** The map's own entry, never one an object inherits, such as `constructor`. */
+  const own = <T>(table: Record<string, T>, name: string): T | undefined =>
+    Object.hasOwn(table, name) ? table[name] : undefined;
+
+  // The map's busy, reading, and region selectors that the page's parser refused: each
+  // matches nothing, and every wait fails at once naming it, rather than running to its
+  // bound. A wait's own selector that the parser refuses fails that wait the same way.
+  const invalid = new Set<string>();
+  /** Every match of `selector`, or none when the parser refuses it, which `bad` records. */
+  const queryAll = (selector: string, bad: Set<string> = invalid): Element[] => {
+    try {
+      return [...document.querySelectorAll(selector)];
+    } catch {
+      bad.add(selector);
+      return [];
+    }
+  };
+  /** The first match of `selector`, or null when the parser refuses it, which `bad` records. */
+  const query = (selector: string, bad: Set<string> = invalid): Element | null => {
+    try {
+      return document.querySelector(selector);
+    } catch {
+      bad.add(selector);
+      return null;
+    }
+  };
 
   function find(name: string, args: string[]): Element | null {
-    const spec = config.targets[name];
+    const spec = own(config.targets, name);
     if (spec === undefined) {
       return null;
     }
+    // A target's selector the page refuses is an error the driver reports at once.
     if (typeof spec === 'string') {
       return document.querySelector(fill(spec, args, quoted));
     }
@@ -137,9 +174,10 @@ export function installPageHelper(config: HelperConfig): void {
       const nth = spec.nth === undefined ? 1 : Number(fill(spec.nth, args, String));
       return all[nth - 1] ?? null;
     }
-    const scope = document.querySelector(spec.within);
+    const scope = document.querySelector(fill(spec.within, args, quoted));
     const wanted = fill(spec.name, args, String).toLowerCase();
-    for (const element of scope?.querySelectorAll(`[role="${spec.role}"]`) ?? []) {
+    const role = fill(spec.role, args, quoted);
+    for (const element of scope?.querySelectorAll(`[role="${role}"]`) ?? []) {
       const label = (element.getAttribute('aria-label') ?? element.textContent).trim();
       if (label.toLowerCase() === wanted) {
         return element;
@@ -196,13 +234,16 @@ export function installPageHelper(config: HelperConfig): void {
     element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
     const box = element.getBoundingClientRect();
     // Where in the rectangle to press: its middle, unless the map says.
-    const spec = config.targets[name];
+    const spec = own(config.targets, name);
     const at = (typeof spec === 'object' ? spec.at : undefined) ?? [0.5, 0.5];
     const x = Math.round(box.left + box.width * at[0]);
     const y = Math.round(box.top + box.height * at[1]);
     const top = document.elementFromPoint(x, y);
     // A layer that takes the target's input (`under` in the map) counts as the target.
-    const under = typeof spec === 'object' && 'under' in spec ? spec.under : undefined;
+    const under =
+      typeof spec === 'object' && 'under' in spec && spec.under !== undefined
+        ? fill(spec.under, args, quoted)
+        : undefined;
     const reaches =
       top !== null &&
       (top === element ||
@@ -287,8 +328,8 @@ export function installPageHelper(config: HelperConfig): void {
     }
     return right - left >= 1 && bottom - top >= 1;
   };
-  const anyShown = (selector: string): boolean => {
-    for (const element of document.querySelectorAll(selector)) {
+  const anyShown = (selector: string, bad: Set<string> = invalid): boolean => {
+    for (const element of queryAll(selector, bad)) {
       if (shown(element)) {
         return true;
       }
@@ -296,9 +337,9 @@ export function installPageHelper(config: HelperConfig): void {
     return false;
   };
   /** The busy selectors that match something a person could see now. */
-  const busyNow = (): string[] => config.busy.filter(anyShown);
+  const busyNow = (): string[] => config.busy.filter((selector) => anyShown(selector));
   /** The reading selectors that match now: states that paint nothing but say a read runs. */
-  const readingNow = (): string[] => config.reading.filter(anyShown);
+  const readingNow = (): string[] => config.reading.filter((selector) => anyShown(selector));
   // The busy elements a record names, at most this many: enough to tell one row from
   // another, and few enough that a list of breathing rows stays one line.
   const BUSY_WHERE = 6;
@@ -306,7 +347,7 @@ export function installPageHelper(config: HelperConfig): void {
   const busyWhere = (): string[] => {
     const out: string[] = [];
     for (const selector of config.busy) {
-      for (const element of document.querySelectorAll(selector)) {
+      for (const element of queryAll(selector)) {
         if (out.length >= BUSY_WHERE) {
           return out;
         }
@@ -345,7 +386,7 @@ export function installPageHelper(config: HelperConfig): void {
   const readRegions = (t: number): boolean => {
     let moved = false;
     for (const [name, selector] of Object.entries(config.regions)) {
-      const box = document.querySelector(selector)?.getBoundingClientRect();
+      const box = query(selector)?.getBoundingClientRect();
       const key = box ? `${box.left},${box.top},${box.width},${box.height}` : '';
       if (lastBox[name] === key) {
         continue;
@@ -365,37 +406,38 @@ export function installPageHelper(config: HelperConfig): void {
 
   /** What of a named wait does not hold. */
   function unmet(name: string, args: string[]): string[] {
-    const spec = config.waits[name];
+    const spec = own(config.waits, name);
     if (spec === undefined) {
       return [`no wait named ${name}`];
     }
     const failing: string[] = [];
+    const bad = new Set<string>();
     for (const selector of spec.present ?? []) {
       const filled = fill(selector, args, quoted);
-      if (document.querySelector(filled) === null) {
+      if (query(filled, bad) === null) {
         failing.push(`not present: ${filled}`);
       }
     }
     for (const selector of spec.absent ?? []) {
       const filled = fill(selector, args, quoted);
-      if (document.querySelector(filled) !== null) {
+      if (query(filled, bad) !== null) {
         failing.push(`still present: ${filled}`);
       }
     }
     for (const selector of spec.absent_visible ?? []) {
       const filled = fill(selector, args, quoted);
-      if (anyShown(filled)) {
+      if (anyShown(filled, bad)) {
         failing.push(`still shown: ${filled}`);
       }
     }
     for (const [selector, text] of spec.text ?? []) {
       const wanted = fill(text, args, String).toLowerCase();
-      const found = document.querySelector(fill(selector, args, quoted))?.textContent ?? '';
+      const found = query(fill(selector, args, quoted), bad)?.textContent ?? '';
       if (!found.toLowerCase().includes(wanted)) {
         failing.push(`no "${wanted}" in: ${selector}`);
       }
     }
-    return failing;
+    return bad.size > 0 ? [...bad].map((selector) => `invalid selector: ${selector}`) : failing;
   }
 
   interface Waiting {
@@ -430,33 +472,53 @@ export function installPageHelper(config: HelperConfig): void {
     }
     return h.toString(16);
   };
+  /** The requests still on their way: an opaque response ends with status 0, so it is no sign. */
+  const pending = new Set<Drained['fetches'][number]>();
   const pageFetch = window.fetch.bind(window);
   window.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const t = epoch();
-    const request = input instanceof Request ? input : null;
-    const raw = input instanceof Request ? input.url : input instanceof URL ? input.href : input;
-    const url = raw.startsWith(location.origin) ? raw.slice(location.origin.length) : raw;
-    const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
-    const body = typeof init?.body === 'string' ? hash(init.body) : init?.body ? 'binary' : '';
-    const entry = { t, method, url, body, status: 0, ms: 0 };
-    fetchLog.push(entry);
+    // Logging never stops the page's request: `fetch` takes anything with a string form
+    // (a `Location`, an anchor, a URL from another frame), and a request from another
+    // frame is no `instanceof Request` here.
+    let logged: Drained['fetches'][number] | null = null;
+    try {
+      const t = epoch();
+      const request: { url: string; method?: unknown } | null =
+        typeof input === 'object' && 'url' in input && typeof input.url === 'string' ? input : null;
+      // A URL, a Location, and an anchor each stringify to their address.
+      const raw = request?.url ?? (input as URL | string).toString();
+      const url = raw.startsWith(location.origin) ? raw.slice(location.origin.length) : raw;
+      const named = init?.method ?? request?.method;
+      const method = (typeof named === 'string' ? named : 'GET').toUpperCase();
+      const body = typeof init?.body === 'string' ? hash(init.body) : init?.body ? 'binary' : '';
+      const entry = { t, method, url, body, status: 0, ms: 0 };
+      fetchLog.push(entry);
+      pending.add(entry);
+      logged = entry;
+    } catch {
+      // Unlogged, the request still goes.
+    }
     const answer = pageFetch(input, init);
-    answer.then(
-      (response) => {
-        entry.status = response.status;
-        entry.ms = Math.round((epoch() - t) * 10) / 10;
-      },
-      () => {
-        entry.status = -1;
-        entry.ms = Math.round((epoch() - t) * 10) / 10;
-      },
-    );
+    if (logged !== null) {
+      const done = (status: number): void => {
+        logged.status = status;
+        logged.ms = Math.round((epoch() - logged.t) * 10) / 10;
+        pending.delete(logged);
+      };
+      answer.then(
+        (response) => {
+          done(response.status);
+        },
+        () => {
+          done(-1);
+        },
+      );
+    }
     return answer;
   };
   /** The requests that ended since the last drain; one still on its way waits for the next. */
   const fetchesSince = (): Drained['fetches'] => {
-    const out = fetchLog.filter((entry) => entry.status !== 0);
-    fetchLog = fetchLog.filter((entry) => entry.status === 0);
+    const out = fetchLog.filter((entry) => !pending.has(entry));
+    fetchLog = fetchLog.filter((entry) => pending.has(entry));
     return out;
   };
   let frameCount = 0;
@@ -477,12 +539,21 @@ export function installPageHelper(config: HelperConfig): void {
       wait.firstChange = now;
     }
     const builtIn = wait.name === 'settled' || wait.name === 'still';
-    if (!builtIn) {
-      wait.failing = unmet(wait.name, wait.args);
-    } else if (wait.name === 'settled' && wait.firstChange === null) {
-      wait.failing = ['nothing has changed since the input'];
-    } else {
-      wait.failing = [];
+    let broken: string[];
+    try {
+      if (!builtIn) {
+        wait.failing = unmet(wait.name, wait.args);
+      } else if (wait.name === 'settled' && wait.firstChange === null) {
+        wait.failing = ['nothing has changed since the input'];
+      } else {
+        wait.failing = [];
+      }
+      broken = [
+        ...[...invalid].map((selector) => `invalid selector: ${selector}`),
+        ...wait.failing.filter((line) => line.startsWith('invalid selector: ')),
+      ];
+    } catch (error) {
+      broken = [`the wait could not be read: ${String(error)}`];
     }
     if (wait.failing.length > 0 || (builtIn && !quiet)) {
       wait.ready = null;
@@ -496,7 +567,10 @@ export function installPageHelper(config: HelperConfig): void {
       frames: frameCount - wait.fromFrame,
       input: wait.input,
     };
-    if (wait.still >= config.stillFrames) {
+    if (broken.length > 0) {
+      waiting.delete(wait);
+      wait.resolve({ ok: false, failing: broken, resolved: now, ...base });
+    } else if (wait.still >= config.stillFrames) {
       waiting.delete(wait);
       wait.resolve({ ok: true, ready: wait.ready, resolved: now, ...base });
     } else if (now > wait.deadline) {

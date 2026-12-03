@@ -140,7 +140,7 @@ export interface OpenOptions<S extends Session> {
 }
 
 /**
- * A GUI backend: what the shared take needs to film on it. `src/backends/index.ts`
+ * A GUI backend: what the shared take needs to film on it. `src/backends/registry.ts`
  * registers one for each `video.backend` value other than `terminal`.
  */
 export interface GuiBackend<S extends Session = Session> {
