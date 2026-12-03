@@ -5,7 +5,7 @@
  */
 
 import { readFile } from 'node:fs/promises';
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { createRequire } from 'node:module';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { STAGE_DIR } from '../core/paths.js';
@@ -48,14 +48,43 @@ function resolveRoute(pathname: string, castFile: string): string | undefined {
   return undefined;
 }
 
+/**
+ * The decoded path a request to a server on 127.0.0.1:`port` asks for, or the status to
+ * refuse it with: 400 for a path that is not valid percent-encoding, which
+ * `decodeURIComponent` would throw on and crash the server, and 403 for a Host header
+ * that names another server. A page on another site whose name an attacker points at
+ * 127.0.0.1 (DNS rebinding) sends its own name as the Host, so it cannot read the cast.
+ */
+export function requestPath(
+  request: Pick<IncomingMessage, 'url' | 'headers'>,
+  port: number,
+): { path: string } | { status: 400 | 403 } {
+  const hosts = [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`];
+  if (!hosts.includes(request.headers.host ?? '')) {
+    return { status: 403 };
+  }
+  try {
+    return { path: decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname) };
+  } catch {
+    return { status: 400 };
+  }
+}
+
 export interface StageServer {
   url: string;
   close(): Promise<void>;
 }
 
 export async function startStageServer(castFile: string, port = 0): Promise<StageServer> {
+  /** The port the server listens on, known once it does; no request arrives before. */
+  let actualPort = port;
   const server: Server = createServer((request, response) => {
-    const pathname = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);
+    const asked = requestPath(request, actualPort);
+    if ('status' in asked) {
+      response.writeHead(asked.status).end();
+      return;
+    }
+    const pathname = asked.path;
     if (pathname === '/fonts/fonts.css') {
       response.writeHead(200, { 'content-type': TYPES['.css']!, 'cache-control': 'no-store' });
       response.end(stylesheet());
@@ -79,7 +108,7 @@ export async function startStageServer(castFile: string, port = 0): Promise<Stag
   });
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
   const address = server.address();
-  const actualPort = typeof address === 'object' && address ? address.port : port;
+  actualPort = typeof address === 'object' && address ? address.port : port;
   return {
     url: `http://127.0.0.1:${actualPort}`,
     close: () =>

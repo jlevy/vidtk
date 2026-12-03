@@ -17,7 +17,13 @@ import { dirname } from 'node:path';
 import { CliError } from '../core/errors.js';
 import { FONT_FAMILY, missingFaces } from './fonts.js';
 import { publish, temporarySibling, writeJsonAtomic } from '../core/fsutil.js';
-import { type Provenance, provenance, receiptRelative } from '../core/provenance.js';
+import {
+  type Provenance,
+  provenance,
+  receiptRelative,
+  type SourceState,
+  sourceState,
+} from '../core/provenance.js';
 import {
   type DeliveryName,
   masterArgs,
@@ -26,6 +32,7 @@ import {
 } from '../core/profiles.js';
 import type { ResolvedSetting, Settings, Source, VideoSettings } from '../core/settings.js';
 import { type ChromePage, findChrome, launchChrome } from './chrome.js';
+import { encodeFrames } from './encoder.js';
 import { stageAddress, startStageServer } from './server.js';
 import { findProgram, programVersion, requireEncoderFor, whichProgram } from '../core/tools.js';
 import { type Budget, budget } from '../verify/budget.js';
@@ -162,7 +169,6 @@ export async function capture(
     throw error;
   });
   const started = performance.now();
-  mkdirSync(dirname(masterPath), { recursive: true });
   const temporary = temporarySibling(masterPath);
   /** Size the page in CSS pixels at the capture scale, as a viewport would be. */
   const resize = (width: number, height: number): Promise<unknown> =>
@@ -174,7 +180,10 @@ export async function capture(
       screenWidth: width,
       screenHeight: height,
     });
+  // Everything after the launch is inside the try, so the finally stops Chrome and the
+  // server however the capture ends.
   try {
+    mkdirSync(dirname(masterPath), { recursive: true });
     // Lay out in a viewport larger than any window, then shrink it to the stage.
     await resize(4000, 3000);
     await browser.send('Page.navigate', {
@@ -214,76 +223,44 @@ export async function capture(
     };
 
     const total = Math.ceil((stage.duration + video.hold_end) * fps);
-    const child = spawn(
-      ffmpeg,
-      [
-        '-y',
-        '-loglevel',
-        'error',
-        '-f',
-        'image2pipe',
-        '-framerate',
-        String(fps),
-        '-i',
-        '-',
-        ...masterArgs(fps),
-        '-r',
-        String(fps),
-        temporary,
-      ],
-      { stdio: ['pipe', 'inherit', 'inherit'] },
-    );
-    // If ffmpeg dies, report its exit status rather than a broken pipe.
-    let failed: Error | undefined;
-    const done = exited(child, 'ffmpeg').catch((error: unknown) => {
-      failed = error instanceof Error ? error : new Error(String(error));
-    });
-    const stdin = child.stdin;
-    stdin.on('error', () => undefined);
-    const send = (frame: Buffer): Promise<void> => {
-      if (failed) {
-        return Promise.reject(failed);
-      }
-      return new Promise((resolve) => {
-        if (stdin.write(frame)) {
-          resolve();
-          return;
+    const args = [
+      '-y',
+      '-loglevel',
+      'error',
+      '-f',
+      'image2pipe',
+      '-framerate',
+      String(fps),
+      '-i',
+      '-',
+      ...masterArgs(fps),
+      '-r',
+      String(fps),
+      temporary,
+    ];
+    const screenshots = await encodeFrames(ffmpeg, args, async (send) => {
+      let frame: Buffer | undefined;
+      let cursor = 0;
+      let taken = 0;
+      for (let i = 0; i < total; i++) {
+        const t = Math.min(i / fps, stage.duration);
+        let changed = frame === undefined;
+        while (cursor < stage.eventTimes.length && stage.eventTimes[cursor]! <= t) {
+          cursor++;
+          changed = true;
         }
-        const settle = (): void => {
-          stdin.off('drain', settle);
-          stdin.off('close', settle);
-          resolve();
-        };
-        stdin.on('drain', settle);
-        stdin.on('close', settle);
-      });
-    };
-
-    let frame: Buffer | undefined;
-    let cursor = 0;
-    let screenshots = 0;
-    for (let i = 0; i < total; i++) {
-      const t = Math.min(i / fps, stage.duration);
-      let changed = frame === undefined;
-      while (cursor < stage.eventTimes.length && stage.eventTimes[cursor]! <= t) {
-        cursor++;
-        changed = true;
+        if (changed) {
+          await browser.evaluate(`window.stage.seek(${JSON.stringify(t)})`);
+          frame = await screenshot();
+          taken++;
+        }
+        await send(frame!);
+        if (i % fps === 0) {
+          options.onProgress?.(i, total);
+        }
       }
-      if (changed) {
-        await browser.evaluate(`window.stage.seek(${JSON.stringify(t)})`);
-        frame = await screenshot();
-        screenshots++;
-      }
-      await send(frame!);
-      if (i % fps === 0) {
-        options.onProgress?.(i, total);
-      }
-    }
-    stdin.end();
-    await done;
-    if (failed) {
-      throw failed;
-    }
+      return taken;
+    });
     publish(temporary, masterPath);
     return {
       master: masterPath,
@@ -434,8 +411,16 @@ export async function deliver(
   return args;
 }
 
-/** Whether a setting shaped a render in `profile`: capture and appearance, and its own knobs. */
-export function renderSettingFor(profile: ProfileName, key: string): boolean {
+/**
+ * Whether a setting shaped a render in `profile`: capture and appearance, and its own
+ * knobs. A delivery `derived` from a kept master was shaped only by the scale its master
+ * was read at and its own knobs: the capture's rate, margin, and appearance are in the
+ * master, whatever this command's settings say.
+ */
+export function renderSettingFor(profile: ProfileName, key: string, derived: boolean): boolean {
+  if (derived) {
+    return key === 'video.scale' || key.startsWith(`video.${profile}.`);
+  }
   return (
     /^video\.(fps|scale|margin|hold_end)$/.test(key) ||
     /^terminal\.(font_size|font_family|line_height|theme)/.test(key) ||
@@ -443,7 +428,11 @@ export function renderSettingFor(profile: ProfileName, key: string): boolean {
   );
 }
 
-/** Write the receipt beside a delivered video and return it. */
+/**
+ * Write the receipt beside a delivered video and return it. `source` is the repository
+ * state of the cast's directory from before the command wrote anything, as `sourceState`
+ * read it then.
+ */
 export function writeRenderReceipt(
   castPath: string | null,
   videoPath: string,
@@ -451,6 +440,7 @@ export function writeRenderReceipt(
   captured: Capture,
   encoderArgs: string[],
   masterKept: boolean,
+  source: SourceState | null,
   sources: readonly ResolvedSetting[] = [],
 ): RenderReceipt {
   const ffmpeg = findProgram('ffmpeg');
@@ -466,7 +456,8 @@ export function writeRenderReceipt(
     encoder_args: encoderArgs,
     settings: Object.fromEntries(
       sources
-        .filter((s) => renderSettingFor(profileName, s.key))
+        // masterInfo reads a kept master back with no margin; a capture always has one.
+        .filter((s) => renderSettingFor(profileName, s.key, captured.margin === null))
         .map((s) => [s.key, { value: s.value, source: s.source }]),
     ),
     stream: probe(videoPath),
@@ -483,7 +474,7 @@ export function writeRenderReceipt(
       ffmpeg: programVersion(ffmpeg, ['-version']),
       node: process.version,
     },
-    provenance: provenance(receiptFile, castPath === null ? null : dirname(castPath), {
+    provenance: provenance(receiptFile, source, {
       sources: [],
       outputs: [castPath, keptMaster, videoPath].filter((file): file is string => file !== null),
     }),
@@ -502,6 +493,7 @@ export async function render(
   requireEncoderFor(findProgram('ffmpeg'), chosen.name); // before the capture, not after
   const keepMaster = chosen.name === 'master' ? videoPath : options.masterPath;
   const masterPath = keepMaster ?? temporarySibling(`${videoPath}.master.mp4`);
+  const source = sourceState(dirname(castPath));
   try {
     const captured = await capture(castPath, masterPath, options);
     const args =
@@ -515,6 +507,7 @@ export async function render(
       captured,
       args,
       keepMaster !== undefined,
+      source,
       options.sources,
     );
   } finally {

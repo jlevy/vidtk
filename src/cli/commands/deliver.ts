@@ -1,10 +1,12 @@
 /** `vidtk deliver`: derive another delivery from a kept master, without capturing again. */
 
+import { dirname } from 'node:path';
 import { type Command, Option } from 'commander';
 import { DELIVERY_NAMES, type DeliveryName } from '../../core/profiles.js';
+import { sourceState } from '../../core/provenance.js';
 import { resolveSettings } from '../../core/settings.js';
 import { deliver, masterInfo, writeRenderReceipt } from '../../render/capture.js';
-import { context } from '../lib/context.js';
+import { context, integer } from '../lib/context.js';
 import {
   addSettingsOptions,
   flagOverrides,
@@ -30,7 +32,12 @@ export function registerDeliver(program: Command): void {
         .choices([...DELIVERY_NAMES])
         .default('web'),
     )
-    .option('--cast <cast>', 'the cast the master came from, for the receipt');
+    .option('--cast <cast>', 'the cast the master came from, for the receipt')
+    .addOption(
+      new Option('--scale <n>', 'the scale the master was captured at (video.scale)').argParser(
+        integer,
+      ),
+    );
   addSettingsOptions(command, { file: true, budget: true }).action(
     async (master: string, opts: DeliverOptions, cmd: Command) => {
       const { out } = context(cmd);
@@ -45,6 +52,7 @@ export function registerDeliver(program: Command): void {
       }
       // The master holds pixels, not CSS pixels: `video.scale` says how many per CSS pixel.
       const info = masterInfo(master, settings.video.scale);
+      const source = opts.cast === undefined ? null : sourceState(dirname(opts.cast));
       const args = await deliver(info, opts.output, opts.profile, settings.video);
       const receipt = writeRenderReceipt(
         opts.cast ?? null,
@@ -53,6 +61,7 @@ export function registerDeliver(program: Command): void {
         info,
         args,
         true,
+        source,
         sources,
       );
       if (receipt.size.advice) {

@@ -2,6 +2,7 @@
 
 import type { Command } from 'commander';
 import { EXIT_CHECK_FAILED } from '../../core/errors.js';
+import { ASCIINEMA_3 } from '../../backends/terminal/take.js';
 import { findChrome } from '../../render/chrome.js';
 import { fontsDir, missingFaces } from '../../render/fonts.js';
 import {
@@ -66,7 +67,7 @@ function checks(): Record<string, Check> {
   return {
     node: { ok: Number(process.versions.node.split('.')[0]) >= 22, detail: process.version },
     asciinema: {
-      ok: /\b3\.\d+/.test(asciinemaVersion),
+      ok: ASCIINEMA_3.test(asciinemaVersion),
       detail: asciinema ? asciinemaVersion : 'not on PATH (needs 3.x)',
     },
     ffmpeg: {

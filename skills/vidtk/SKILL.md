@@ -39,7 +39,7 @@ terminal: { cols: 100, rows: 30, font_size: 22 }  # make cols fit the widest lin
 typing: { seed: 1, wpm: 220 }      # a different seed is a different, reproducible take
 cwd: .                             # relative to this file; $VAR expands
 path: [./bin]                      # prepended to PATH, relative to this file
-env: { MODE: demo }                # set for every command
+env: { MODE: demo }                # set for every command; PATH comes from `path`
 pass_env: [MYTOOL_CONFIG]          # passed through; others are not (see below)
 setup: [make build]                # hidden, before recording starts
 steps:
@@ -66,7 +66,8 @@ vidtk serve out/demo.cast               # watch the replay in a browser
 ```
 
 Step by step: `take` → `render --master out/demo.master.mp4` → `verify <cast> <master>`
-→ `deliver <master> --profile gif`.
+→ `deliver <master> --profile gif -o out/demo.gif`. Add `--json` to any command for
+machine-readable results; exit 1 means a check failed, 2 a usage or environment error.
 
 ## Tune the Output
 
