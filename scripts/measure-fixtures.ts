@@ -42,6 +42,8 @@ const SLIDE_CELLS = 48;
 interface Paint {
   /** The bar's left column. */
   bar: number;
+  /** Whether the bar fills from its start to there, as a progress bar does, or slides. */
+  grow?: boolean;
   flash?: boolean;
   blank?: boolean;
 }
@@ -61,7 +63,7 @@ function fill(
 }
 
 /** One frame of the page: its text, a bar 6 cells wide, and the flash's box if asked. */
-function paint({ bar, flash = false, blank = false }: Paint): Uint8Array {
+function paint({ bar, grow = false, flash = false, blank = false }: Paint): Uint8Array {
   const luma = new Uint8Array(WIDTH * HEIGHT).fill(PAPER);
   if (blank) {
     return luma;
@@ -70,7 +72,7 @@ function paint({ bar, flash = false, blank = false }: Paint): Uint8Array {
   for (let y = 2; y < 38; y += 4) {
     fill(luma, 4, y, 60, y + 2, INK);
   }
-  fill(luma, bar, 12, bar + 6, 28, BAR);
+  fill(luma, grow ? SLIDE_FROM : bar, 12, bar + 6, 28, BAR);
   if (flash) {
     const { x, y, w, h } = FLASH_BOX;
     fill(luma, x, y, x + w, y + h, FLASH_GRAY);
@@ -95,6 +97,8 @@ interface Slide {
   /** The frame of the slide with the flash's box, and the one drawn blank. */
   flash?: number;
   blank?: number;
+  /** Whether the bar fills rather than slides (`Paint`). */
+  grow?: boolean;
 }
 
 /**
@@ -224,6 +228,7 @@ function fixture(
         index,
         luma: paint({
           bar: SLIDE_FROM + Math.round((SLIDE_CELLS * moved) / total),
+          grow: slide.grow === true,
           flash: slide.flash === n,
           blank: slide.blank === n,
         }),
@@ -453,6 +458,16 @@ export const FIXTURES = {
     'a loading message, and 120 ms later the results over it, the page blocked for 60',
     120,
     60,
+  ),
+  fill: fixture(
+    'a progress bar fills for 10 frames, with the page helper’s log',
+    [{ ...SLIDE, grow: true }],
+    { page: true },
+  ),
+  'fill-stall': fixture(
+    'the fill, blocked for 4 frames and held 100.3 ms, with the page helper’s log',
+    [{ ...SLIDE, grow: true, blocked: span(4, 4), delays: heldUntil(3, 8, 100.3, 2.9) }],
+    { page: true },
   ),
   flash: fixture('the slide, with a box drawn for one frame elsewhere on the page', [
     { ...SLIDE, flash: 4 },

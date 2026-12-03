@@ -21,8 +21,9 @@ After a block, the screencast delivers the late frame bunched with the next one,
 held and not one more; in `stall-fast` the frame after the stall came 10 ms after the one
 before, on a refresh of its own, and the stall keeps its size.
 A block that holds the display past the still window is still a stall: `stall4-long`,
-whose page helper drew no frame through it, and `stall6-long`, with no page log, by its
-length.
+whose page helper drew no frame through it, `stall6-long`, with no page log, by its
+length, and `fill-stall`, a bar that fills rather than slides, each step beside the
+cells the last one filled.
 A gap while the page is still is not a stall: `pause`’s two slides are 120 ms apart with
 the page helper’s log quiet between them, `still-gap`’s are 400 ms apart, and pacing
 counts no frame missed.
@@ -81,6 +82,12 @@ pause-late-log: the pause, the page helper’s log starting 5 ms into it
   pacing: 10 changes over 253 ms, longest stall 120 ms, 6 frames missed, hitch 395 ms/s, dropped 40% worst, 40% p95
 block-pause: a loading message, and 120 ms later the results over it, the page blocked for 60
   frames after the first input: first change 33 ms, settle 153 ms
+fill: a progress bar fills for 10 frames, with the page helper’s log
+  frames after the first input: first change 33 ms, settle 183 ms
+  pacing: 10 changes over 150 ms, longest stall 0 ms, 0 frames missed, hitch 0 ms/s, dropped 0% worst, 0% p95
+fill-stall: the fill, blocked for 4 frames and held 100.3 ms, with the page helper’s log
+  frames after the first input: first change 33 ms, settle 187 ms
+  pacing: 6 changes over 153 ms, longest stall 100 ms, 4 frames missed, hitch 435 ms/s, dropped 44.4% worst, 44.4% p95
 flash: the slide, with a box drawn for one frame elsewhere on the page
   frames after the first input: first change 33 ms, settle 183 ms
   pacing: 10 changes over 150 ms, longest stall 0 ms, 0 frames missed, hitch 0 ms/s, dropped 0% worst, 0% p95
@@ -170,6 +177,6 @@ $ measure-fixtures --json stall
 
 ```console
 $ measure-fixtures nonesuch 2>&1
-measure-fixtures: no fixture named nonesuch; the fixtures are clean, stall, late1, late2, late4, stall-fast, clean-page, stall4-long, stall6-long, pause, pause-busy, pause-late-log, block-pause, flash, blank, latency, slow-settle, still-gap, typing, typing-stall, typing-slow, fade, fade-stall
+measure-fixtures: no fixture named nonesuch; the fixtures are clean, stall, late1, late2, late4, stall-fast, clean-page, stall4-long, stall6-long, pause, pause-busy, pause-late-log, block-pause, fill, fill-stall, flash, blank, latency, slow-settle, still-gap, typing, typing-stall, typing-slow, fade, fade-stall
 ? 2
 ```

@@ -230,10 +230,10 @@ export const NOISE_DELTA = 0;
  *   of one frame each, such as a loading message and the results drawn over it, has none
  *   on either side, whatever the page's main thread did in it;
  * - **the motion goes on across it**: the change across the gap moved at least
- *   `CHANGE_MIN_CELLS` of the cells the change into it moved. A frozen slide, fade, or
- *   scroll picks up in the cells it left; a second effect elsewhere moves other cells.
- *   Every gap over 100 ms in the calibration's constant motion moved 216 to 2,601 of the
- *   same cells (in the lanes or over the whole frame);
+ *   `CHANGE_MIN_CELLS` cells in or next to the cells the change into it moved. A frozen
+ *   slide, fade, or scroll picks up in the cells it left, and a fill or a wipe in the cells
+ *   beside its edge; a second effect elsewhere moves other cells. Every gap over 100 ms in
+ *   the calibration's constant motion moved 216 to 2,601 of the same cells;
  * - **and the page's own frames do not say it was quiet** (`PAGE_SHARE`): a page that
  *   drew quiet frames over the gap had nothing to show, so the motion after it is another
  *   one. A page that drew no frame for most of the gap had its main thread blocked, and
@@ -244,11 +244,11 @@ export const NOISE_DELTA = 0;
  * What these cannot tell apart: a page that changes its DOM every frame without showing
  * it never reads quiet, so a pause of up to `STALL_MAX_MS` between two motions in the
  * same cells reads as a stall. A stall before a motion's last frame, with no change after
- * it within this window, reads as its end, and so does one in a motion that moves on to
- * other cells, such as a fill or a wipe. The helper does not see a canvas drawn, so a
- * page that draws its motion there reports quiet frames while it moves, and a camera's
- * own stall in that motion longer than this window reads as a pause; a block still reads
- * as a stall.
+ * it within this window, reads as its end, and so does one in a motion whose next step
+ * lands more than a cell from its last, such as dots drawn apart. The helper does not see
+ * a canvas drawn, so a page that draws its motion there reports quiet frames while it
+ * moves, and a camera's own stall in that motion longer than this window reads as a
+ * pause; a block still reads as a stall.
  */
 export const STILL_WINDOW_MS = 100;
 
@@ -713,7 +713,12 @@ export function analyseFrames(
     /** Whether the step sent an input after frame `a` was drawn and before frame `b` was. */
     const inputBetween = (a: number, b: number): boolean =>
       window.inputs_ms.some((t) => t >= at(a) && t < at(b));
-    /** Whether the change from frame `a` to `b` moved some of the cells the change into `a` moved. */
+    /**
+     * Whether the change from frame `a` to `b` goes on with the change into `a`: it moved
+     * at least `minCells` cells in or next to the cells that change moved, so a slide or
+     * scroll that picks up where it stopped goes on, and so does a fill or a wipe, whose
+     * growing edge moves on to the cells beside it.
+     */
     const goesOn = (a: number, b: number): boolean => {
       if (a === 0) {
         return false;
@@ -721,14 +726,25 @@ export function analyseFrames(
       const before = frames[a - 1]!.luma;
       const from = frames[a]!.luma;
       const to = frames[b]!.luma;
+      const near = new Uint8Array(width * height);
+      for (let y = area.y0; y < area.y1; y++) {
+        for (let x = area.x0; x < area.x1; x++) {
+          if (Math.abs(from[y * width + x]! - before[y * width + x]!) > noise) {
+            for (let ny = Math.max(area.y0, y - 1); ny <= Math.min(area.y1 - 1, y + 1); ny++) {
+              near.fill(
+                1,
+                ny * width + Math.max(area.x0, x - 1),
+                ny * width + Math.min(area.x1, x + 2),
+              );
+            }
+          }
+        }
+      }
       let common = 0;
       for (let y = area.y0; y < area.y1; y++) {
         for (let x = area.x0; x < area.x1; x++) {
           const cell = y * width + x;
-          if (
-            Math.abs(from[cell]! - before[cell]!) > noise &&
-            Math.abs(to[cell]! - from[cell]!) > noise
-          ) {
+          if (near[cell] === 1 && Math.abs(to[cell]! - from[cell]!) > noise) {
             common += 1;
             if (common >= minCells) {
               return true;

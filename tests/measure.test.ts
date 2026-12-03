@@ -357,6 +357,18 @@ describe('stalls and pauses on synthetic frames', () => {
     }
   });
 
+  it('read a block in a filling bar as a stall, the fill going on beside the cells it filled', () => {
+    const fill = measureFixture('fill');
+    assert.equal(fill.pacing?.runs, 1);
+    assert.equal(fill.pacing.missed_frames, 0);
+    const stalled = measureFixture('fill-stall');
+    assert.equal(stalled.pacing?.runs, 1);
+    assert.equal(stalled.pacing.missed_frames, 4);
+    near(stalled.pacing.longest_stall_ms, 100.3);
+    near(stalled.settle_ms, 5 * FRAME_MS + 100.3 + 2.9);
+    assert.equal(stalled.later_changes, 0);
+  });
+
   it('do not count a gap longer than STALL_MAX_MS as a stall, whatever the page drew', () => {
     const { sequence, window } = FIXTURES['still-gap'];
     const [gap] = analyseFrames(sequence, [{ ...window, page_frames: changing }]).steps;
