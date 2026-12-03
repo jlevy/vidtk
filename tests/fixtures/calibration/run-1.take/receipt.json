@@ -1,0 +1,50 @@
+{
+  "t": 0,
+  "kind": "take",
+  "ok": true,
+  "failures": [],
+  "title": "vidtk: calibration stage",
+  "backend": "chrome",
+  "window": {
+    "width": 1200,
+    "height": 820,
+    "scale": 2,
+    "theme": "light"
+  },
+  "overlays": false,
+  "camera": {
+    "name": "screencast-jpeg-q90",
+    "real_time": true,
+    "frames": 956,
+    "width": 2400,
+    "height": 1640
+  },
+  "frames": {
+    "captured": 956,
+    "kept": 956,
+    "bytes_before": 65384518,
+    "bytes_after": 65384518
+  },
+  "clock": {
+    "epoch_ms": 1796275392529.6504,
+    "page_ahead_ms": -0.02,
+    "round_trip_ms": 0.197,
+    "wall_ahead_ms": -0.8
+  },
+  "duration_seconds": 16.222,
+  "machine": {
+    "platform": "darwin arm64",
+    "cpus": 10,
+    "loadavg": [
+      7.37,
+      6.82,
+      7.38
+    ]
+  },
+  "scenario": "calibrate.yaml",
+  "targets": "calibrate.yaml",
+  "tools": {
+    "chrome": "Chrome/152.0.7977.83",
+    "node": "v24.19.0"
+  }
+}
