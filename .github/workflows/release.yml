@@ -50,6 +50,11 @@ jobs:
       tag: ${{ steps.plan.outputs.tag }}
       rehearsal: ${{ steps.plan.outputs.rehearsal }}
     steps:
+      - name: Require a protected release tag
+        if: github.event_name == 'push' && !github.ref_protected
+        run: |
+          echo "A release requires a protected v* tag. See docs/publishing.md." >&2
+          exit 1
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
@@ -153,7 +158,10 @@ jobs:
 
   publish-npm:
     name: Publish to npm and verify
-    if: needs.plan.outputs.rehearsal == 'false'
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      startsWith(github.ref_name, 'v') && github.ref_protected &&
+      needs.plan.outputs.rehearsal == 'false'
     needs: [plan, validate]
     runs-on: ubuntu-latest
     # The publish, then at most 5 minutes polling the registry (scripts/release.ts), then
@@ -179,7 +187,10 @@ jobs:
 
   github-release:
     name: GitHub Release
-    if: needs.plan.outputs.rehearsal == 'false'
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      startsWith(github.ref_name, 'v') && github.ref_protected &&
+      needs.plan.outputs.rehearsal == 'false'
     needs: [plan, publish-npm]
     runs-on: ubuntu-latest
     timeout-minutes: 10
