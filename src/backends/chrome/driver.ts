@@ -61,7 +61,7 @@ export function realTimeClock(pageAheadMs: number): Clock {
     now: () => performance.now(),
     sleepUntil: (ms) =>
       new Promise((resolve) => setTimeout(resolve, Math.max(0, ms - performance.now()))),
-    until: (pending) => pending,
+    until: (start, pageBoundMs) => start(pageBoundMs + WAIT_ANSWER_SLACK_MS),
     pageNow: () => nodeEpoch() + pageAheadMs,
   };
 }
@@ -372,7 +372,10 @@ export class Driver implements ClockOwner {
     const { name, args } = parseReference(reference);
     const bound = this.options.waitBoundMs;
     const call = `wait(${JSON.stringify(name)}, ${JSON.stringify(args)}, ${mark ?? -1}, ${bound})`;
-    return this.clock.until(this.helper<WaitResult>(call, bound + WAIT_ANSWER_SLACK_MS));
+    return this.clock.until(
+      (transportBoundMs) => this.helper<WaitResult>(call, transportBoundMs),
+      bound,
+    );
   }
 
   /** Everything the helper logged since the last drain, and everything sent since. */
