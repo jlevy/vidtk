@@ -11,8 +11,8 @@
  * - `dry-run-publish <dir>`: exercise the publish command against the local archive.
  * - `publish-npm <dir>`: classify the registry's state for the version as absent,
  *   identical, or conflicting; publish only when absent, under an explicit dist-tag, fail
- *   on a conflict, then poll the registry until it serves these bytes and run the
- *   installed bin.
+ *   on a conflict, then wait for the bytes, dist-tag, and attestation to appear.
+ *   Verify the signed provenance and run the installed bin.
  * - `github-release <dir>`: create the GitHub Release with the artifacts when absent,
  *   accept an identical one, and fail on a different one.
  *
@@ -31,7 +31,9 @@ import { NPM_PACKAGE_NAME } from '../src/core/package-identity.js';
 import { fail, output, run } from './lib/process.js';
 import { githubNotes, releaseNotes } from './release-notes.js';
 
-const REGISTRY_PACKAGE = `https://registry.npmjs.org/${NPM_PACKAGE_NAME}`;
+const NPM_REGISTRY = 'https://registry.npmjs.org';
+const REGISTRY_PACKAGE = `${NPM_REGISTRY}/${NPM_PACKAGE_NAME}`;
+const SLSA_PROVENANCE = 'https://slsa.dev/provenance/v1';
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 
@@ -457,8 +459,8 @@ export function verifyPublisher(report: string, manifest: Manifest, repository: 
   const target = audit.verified?.find(
     (p) => p.name === NPM_PACKAGE_NAME && p.version === manifest.version,
   );
-  const slsa = 'https://slsa.dev/provenance/v1';
-  const attestations = target?.attestationBundles.filter((a) => a.predicateType === slsa) ?? [];
+  const attestations =
+    target?.attestationBundles.filter((a) => a.predicateType === SLSA_PROVENANCE) ?? [];
   if (attestations.length !== 1) {
     throw new Error(
       `missing or ambiguous verified SLSA provenance for ${NPM_PACKAGE_NAME}@${manifest.version}`,
@@ -495,7 +497,7 @@ export function verifyPublisher(report: string, manifest: Manifest, repository: 
     !raw ||
     new X509Certificate(Buffer.from(raw, 'base64')).subjectAltName !==
       `URI:${repository}/${path}@${ref}` ||
-    statement.predicateType !== slsa ||
+    statement.predicateType !== SLSA_PROVENANCE ||
     !isDeepStrictEqual(definition.externalParameters.workflow, { repository, path, ref }) ||
     !definition.resolvedDependencies.some(
       (dep) => dep.uri === `git+${repository}@${ref}` && dep.digest.gitCommit === manifest.commit,
@@ -505,6 +507,25 @@ export function verifyPublisher(report: string, manifest: Manifest, repository: 
       `the verified provenance does not identify the release workflow, tag, and commit for ${manifest.tag}`,
     );
   }
+}
+
+/** Check visibility only. npm audit verifies the cryptographic evidence after this. */
+export async function provenanceAvailable(version: string, request = fetch): Promise<boolean> {
+  const url = `${NPM_REGISTRY}/-/npm/v1/attestations/${NPM_PACKAGE_NAME}@${version}`;
+  const response = await request(url, { cache: 'no-store', signal: AbortSignal.timeout(30_000) });
+  if (response.status === 404) {
+    return false;
+  }
+  if (response.status !== 200) {
+    throw new Error(`npm attestation state for ${version} is unknown (HTTP ${response.status})`);
+  }
+  const body = (await response.json()) as {
+    attestations?: ({ predicateType?: string } | null)[];
+  } | null;
+  if (!Array.isArray(body?.attestations)) {
+    throw new Error(`invalid npm attestations response for ${version}`);
+  }
+  return body.attestations.some((entry) => entry?.predicateType === SLSA_PROVENANCE);
 }
 
 const POLLS = 10;
@@ -527,7 +548,7 @@ async function publishNpm(dir: string): Promise<void> {
   if (!retry) {
     run('npm', publishArgs(join(dir, tarball.file), tag));
   }
-  // At most five minutes for the new version and its dist-tag to become visible.
+  // The attestation can become visible later than the package and its dist-tag.
   for (let poll = 1; ; poll++) {
     const now = await fetchState(tarball, manifest.version);
     if (now === 'conflicting') {
@@ -535,13 +556,14 @@ async function publishNpm(dir: string): Promise<void> {
     }
     if (
       now === 'identical' &&
-      tagVerified(manifest.version, tag, (await packageHistory())['dist-tags'][tag], retry)
+      tagVerified(manifest.version, tag, (await packageHistory())['dist-tags'][tag], retry) &&
+      (await provenanceAvailable(manifest.version))
     ) {
       break;
     }
     if (poll === POLLS) {
       throw new Error(
-        `npm has not verified ${NPM_PACKAGE_NAME}@${manifest.version} and dist-tag ${tag} after ${POLLS} polls`,
+        `npm has not verified ${NPM_PACKAGE_NAME}@${manifest.version}, dist-tag ${tag}, and provenance after ${POLLS} polls`,
       );
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_EVERY_MS));
