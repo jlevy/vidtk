@@ -6,6 +6,7 @@
 
 import type { Metrics } from './take.js';
 import type { Box, StepMetrics } from './analyse.js';
+import type { Resolution } from './calibration.js';
 
 const ms = (value: number): string => `${String(Math.round(value))} ms`;
 const box = (b: Box): string =>
@@ -33,11 +34,24 @@ const ANCHOR: Record<StepMetrics['anchor'], string> = {
   begin: 'the step began',
 };
 
+/** A value no larger than the camera's resolution for it reads as below resolution. */
+const BELOW = 'below resolution';
+const resolved = (value: number, floor: number | null | undefined, text: string): string =>
+  floor != null && value <= floor ? BELOW : text;
+
 /**
  * A step's measured frames, each line indented to sit under the step's own line. Every
- * time on the frames line counts from the step's anchor, the page's own included.
+ * time on the frames line counts from the step's anchor, the page's own included. With a
+ * camera's resolution (`vidtk audit --calibration`), a metric no larger than it, which
+ * the camera's own noise could make, reads "below resolution".
  */
-export function stepMetricLines(step: StepMetrics, indent = '     '): string[] {
+export function stepMetricLines(
+  step: StepMetrics,
+  indent = '     ',
+  resolution: Resolution | null = null,
+  interval_ms: number | null = null,
+): string[] {
+  const r = resolution;
   const lines: string[] = [];
   const from = `frames after ${ANCHOR[step.anchor]}`;
   if (step.first_change_ms === null || step.settle_ms === null) {
@@ -48,8 +62,8 @@ export function stepMetricLines(step: StepMetrics, indent = '     '): string[] {
       step.page?.still_ms == null ? null : `still ${ms(step.page.still_ms)}`,
     ].filter((part) => part !== null);
     lines.push(
-      `${from}: first change ${ms(step.first_change_ms)}, ` +
-        `settle ${ms(step.settle_ms)}${step.settled ? '' : ' (unconfirmed)'}` +
+      `${from}: first change ${resolved(step.first_change_ms, r?.latency_ms, ms(step.first_change_ms))}, ` +
+        `settle ${resolved(step.settle_ms, r?.latency_ms, ms(step.settle_ms))}${step.settled ? '' : ' (unconfirmed)'}` +
         (page.length === 0 ? '' : `; page ${page.join(', ')}`),
     );
   }
@@ -57,9 +71,10 @@ export function stepMetricLines(step: StepMetrics, indent = '     '): string[] {
   if (pacing !== null) {
     lines.push(
       `pacing: ${plural(pacing.intervals_ms.length + pacing.runs, 'change')} over ${ms(pacing.motion_ms)}, ` +
-        `longest stall ${ms(pacing.longest_stall_ms)}, ${plural(pacing.missed_frames, 'frame')} missed, ` +
-        `hitch ${String(Math.round(pacing.hitch_ms_per_s))} ms/s, ` +
-        `dropped ${String(pacing.dropped_pct.worst)}% worst, ${String(pacing.dropped_pct.p95)}% p95`,
+        `longest stall ${resolved(interval_ms === null ? Number.POSITIVE_INFINITY : Math.round(pacing.longest_stall_ms / interval_ms) - 1, r?.stall_frames, ms(pacing.longest_stall_ms))}, ` +
+        `${plural(pacing.missed_frames, 'frame')} missed, ` +
+        `hitch ${resolved(pacing.hitch_ms_per_s, r?.hitch_ms_per_s, `${String(Math.round(pacing.hitch_ms_per_s))} ms/s`)}, ` +
+        `dropped ${resolved(pacing.dropped_pct.worst, r?.dropped_pct, `${String(pacing.dropped_pct.worst)}% worst`)}, ${String(pacing.dropped_pct.p95)}% p95`,
     );
   }
   for (const flash of step.flashes) {
