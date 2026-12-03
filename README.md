@@ -20,15 +20,14 @@ native macOS window, use macOS 14.4 or later and Swift 6 or later.
 `vidtk doctor` reports the tools it finds.
 
 The npm package `vidtk-cli` installs the `vidtk` command.
-Try the latest version without installing it globally.
+From a project directory, run
 
 ```sh
-npx vidtk-cli@latest doctor
+npm install --ignore-scripts --save-exact vidtk-cli@0.2.0
+npx vidtk doctor
 ```
 
-Pin a version to keep a script reproducible.
-If your project installs `vidtk-cli` as a dev dependency, run it with `npx vidtk`. For a
-global install, use `npm install -g vidtk-cli@0.2.0`.
+To try it without adding a dependency, use `npx vidtk-cli@latest doctor`.
 
 <details>
 <summary>Build from a checkout</summary>
@@ -69,7 +68,8 @@ commands into another video.
 <!-- vidtk:record-a-demo -->
 <!-- /vidtk:record-a-demo -->
 
-Save the scenario shown in the video as `commands.yaml`.
+Save the scenario shown in the video as `commands.yaml` in the project where you
+installed vidtk.
 
 ```yaml
 title: 'A short shell session'
@@ -82,7 +82,7 @@ steps:
 ```
 
 ```sh
-npx --yes vidtk-cli@0.2.0 make commands.yaml --out out
+npx vidtk make commands.yaml --out out
 ```
 
 Open `out/commands.mp4` to watch the shell session.
@@ -95,18 +95,19 @@ for the viewer. A `run` step types a command and executes it.
 
 ```yaml
 title: 'Record a terminal demo with vidtk'
-terminal: { cols: 74, rows: 18 }
+terminal: { cols: 74, rows: 25 }
 typing: { seed: 27 }
 video: { scale: 1, webp: { width: 1100 } }
 publish:
   alt: 'A terminal runs vidtk from npm, shows the YAML scenario, and makes an MP4.'
 steps:
   - comment: '# vidtk recorded the video you are watching.'
-  - run: npx --yes vidtk-cli@0.2.0 --version
+  - run: npm install --ignore-scripts --save-exact vidtk-cli@0.2.0
+  - run: npx vidtk --version
   - comment: '# List the commands you want to record in YAML.'
   - run: cat commands.yaml
     hold: 2
-  - run: npx --yes vidtk-cli@0.2.0 --quiet make commands.yaml --out out
+  - run: npx vidtk --quiet make commands.yaml --out out
     hold: 3
 ```
 
@@ -114,7 +115,7 @@ The README preset needs an FFmpeg build with `libwebp_anim`. `vidtk doctor` chec
 it.
 
 ```sh
-npx --yes vidtk-cli@0.2.0 make record-a-demo.yaml --out out/readme --channel github-readme
+npx vidtk make record-a-demo.yaml --out out/readme --channel github-readme
 ```
 
 Both files are in the
