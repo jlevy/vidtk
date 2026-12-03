@@ -8,6 +8,7 @@
  * - `package <dir>`: pack once, check the built CLI's version, and write the frozen artifact
  *   manifest, SHA256SUMS, the release notes, and a copy of these programs into <dir>.
  * - `verify-artifact <dir>`: the tarball's bytes are the manifest's.
+ * - `dry-run-publish <dir>`: exercise the publish command against the local archive.
  * - `publish-npm <dir>`: classify the registry's state for the version as absent,
  *   identical, or conflicting; publish only when absent, under an explicit dist-tag, fail
  *   on a conflict, then poll the registry until it serves these bytes and run the
@@ -22,7 +23,7 @@
 import { createHash, X509Certificate } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { writeFileAtomic, writeJsonAtomic } from '../src/core/fsutil.js';
@@ -174,9 +175,9 @@ export function distTag(version: string, latest: string | undefined): string {
   return `release-${major ?? '0'}.${minor ?? '0'}`;
 }
 
-/** `npm publish`'s arguments for a tarball; provenance needs a CI provider's OIDC. */
+/** npm interprets a path such as release/package.tgz as a GitHub shorthand. */
 export function publishArgs(tarball: string, tag: string): string[] {
-  return ['publish', tarball, '--access', 'public', '--tag', tag, '--provenance'];
+  return ['publish', resolve(tarball), '--access', 'public', '--tag', tag, '--provenance'];
 }
 
 export type RegistryState = 'absent' | 'identical' | 'conflicting';
@@ -306,6 +307,42 @@ function packageStep(dir: string): void {
   writeJsonAtomic(join(dir, 'tool', 'package.json'), { type: 'module', private: true });
   // The copy must run on its own, as the publish jobs run it.
   run('node', [join(dir, 'tool', 'scripts', 'release.js'), 'verify-artifact', dir]);
+}
+
+/** Verify npm reads the frozen archive, from the same relative directory as publish. */
+function dryRunPublish(dir: string): void {
+  const { manifest, tarball } = verifiedTarball(dir);
+  const cache = mkdtempSync(join(tmpdir(), 'vidtk-publish-dry-run-'));
+  try {
+    // Offline with an empty cache also works when this version is already published.
+    const json = output('npm', [
+      ...publishArgs(join(dir, tarball.file), distTag(manifest.version, undefined)),
+      '--dry-run',
+      '--offline',
+      '--ignore-scripts',
+      '--json',
+      '--cache',
+      cache,
+    ]);
+    const result = JSON.parse(json) as Record<
+      string,
+      { name?: string; version?: string; size?: number; integrity?: string }
+    >;
+    const pkg = result[NPM_PACKAGE_NAME];
+    if (
+      pkg?.name !== NPM_PACKAGE_NAME ||
+      pkg.version !== manifest.version ||
+      pkg.size !== tarball.size ||
+      pkg.integrity !== tarball.integrity
+    ) {
+      throw new Error('npm dry run did not read the frozen tarball in the release manifest');
+    }
+    process.stdout.write(
+      `npm dry run: ${NPM_PACKAGE_NAME}@${manifest.version} ${tarball.integrity}\n`,
+    );
+  } finally {
+    rmSync(cache, { recursive: true, force: true });
+  }
 }
 
 async function fetchState(tarball: Artifact, version: string): Promise<RegistryState> {
@@ -671,13 +708,15 @@ async function main([step, dir]: string[]): Promise<void> {
     planStep();
   } else if (dir === undefined) {
     throw new Error(
-      'usage: release plan | package|verify-artifact|publish-npm|github-release <dir>',
+      'usage: release plan | package|verify-artifact|dry-run-publish|publish-npm|github-release <dir>',
     );
   } else if (step === 'package') {
     packageStep(dir);
   } else if (step === 'verify-artifact') {
     const { tarball } = verifiedTarball(dir);
     process.stdout.write(`${tarball.file}: ${tarball.sha256}\n`);
+  } else if (step === 'dry-run-publish') {
+    dryRunPublish(dir);
   } else if (step === 'publish-npm') {
     await publishNpm(dir);
   } else if (step === 'github-release') {

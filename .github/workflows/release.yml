@@ -2,8 +2,7 @@ name: Release
 
 # The release state machine (`tbd guidelines release-engineering-rules`): plan, gate,
 # package, validate, then publish to npm and create the GitHub Release. A `v*` tag on a
-# commit of main publishes that version through npm trusted publishing (OIDC): no npm
-# token exists anywhere. The package is built once, validated as packed on Linux and
+# commit of main publishes through npm trusted publishing (OIDC) without a stored npm token. The package is built once, validated as packed on Linux and
 # macOS, and the publish job uploads exactly the bytes the manifest froze.
 #
 # Run it by hand (workflow_dispatch) with an explicit commit and version to rehearse every
@@ -122,6 +121,9 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
           COMMIT: ${{ needs.plan.outputs.commit }}
         run: node dist/scripts/release.js package "$RUNNER_TEMP/release"
+      - name: Dry-run publication from the frozen archive
+        working-directory: ${{ runner.temp }}
+        run: node release/tool/scripts/release.js dry-run-publish release
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release
