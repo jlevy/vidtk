@@ -9,12 +9,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
+  chmodSync,
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -439,6 +442,31 @@ describe('vidtk audit without ffmpeg', () => {
       rmSync(scratch, { recursive: true, force: true });
     }
   });
+
+  it('says why when an ffmpeg on PATH cannot start', () => {
+    const scratch = mkdtempSync(join(tmpdir(), 'vidtk-measure-test-'));
+    try {
+      const take = join(scratch, 'fixture.take');
+      cpSync(FIXTURE_TAKE, take, { recursive: true });
+      // Executable, but its interpreter is missing: the spawn itself fails, and leaves
+      // ffmpeg's output streams null.
+      const bin = join(scratch, 'bin');
+      mkdirSync(bin);
+      writeFileSync(join(bin, 'ffmpeg'), '#!/nonexistent/interpreter\n', { mode: 0o755 });
+      const audit = spawnSync(process.execPath, [CLI_MAIN, 'audit', take], {
+        encoding: 'utf8',
+        env: { ...process.env, NO_COLOR: '1', PATH: bin },
+      });
+      assert.equal(audit.status, 0, audit.stderr);
+      assert.match(
+        audit.stdout,
+        /^frames: not measured: ffmpeg could not decode the frames to measure: spawnSync \S*ffmpeg E[A-Z]+$/m,
+      );
+      assert.match(audit.stdout, /^ 6 key Escape/m);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
 });
 
 const ffmpeg = whichProgram('ffmpeg');
@@ -560,6 +588,42 @@ describe.skipIf(ffmpeg === undefined)('the fixture take, decoded (ffmpeg)', () =
     assert.deepEqual(written, metrics);
     assert.match(audit.stdout, /^frames \(advisory\): 18 frames at 4 CSS px a cell/m);
     assert.match(audit.stdout, /^ {5}flash at 23 ms for 16 ms \(1 frame\) in 32,184 736x316$/m);
+  });
+
+  it('audits a take whose frames cannot be measured, and says why', () => {
+    const take = join(scratch, 'missing-frame.take');
+    cpSync(FIXTURE_TAKE, take, { recursive: true });
+    rmSync(join(take, 'frames', '000005.jpg'));
+    const audit = spawnSync(process.execPath, [CLI_MAIN, 'audit', take], {
+      encoding: 'utf8',
+      env: { ...process.env, NO_COLOR: '1' },
+    });
+    assert.equal(audit.status, 0, audit.stderr);
+    // ffmpeg stops at a concat input it cannot open and exits 0; what it said is the reason.
+    assert.match(
+      audit.stdout,
+      /^frames: not measured: ffmpeg decoded \d+ of 18 frames to measure: .*Impossible to open .*000005\.jpg/m,
+    );
+    assert.match(audit.stdout, /^ 6 key Escape/m);
+    assert.ok(!existsSync(join(take, 'metrics.json')));
+  });
+
+  it.skipIf(process.getuid?.() === 0)('prints the metrics of a take it cannot write into', () => {
+    const take = join(scratch, 'read-only.take');
+    cpSync(FIXTURE_TAKE, take, { recursive: true });
+    chmodSync(take, 0o555);
+    try {
+      const audit = spawnSync(process.execPath, [CLI_MAIN, 'audit', take], {
+        encoding: 'utf8',
+        env: { ...process.env, NO_COLOR: '1' },
+      });
+      assert.equal(audit.status, 0, audit.stderr);
+      assert.match(audit.stdout, /^frames \(advisory\): 18 frames/m);
+      assert.match(audit.stderr, /^warning: could not write .*metrics\.json: /m);
+    } finally {
+      chmodSync(take, 0o755);
+    }
+    assert.ok(!existsSync(join(take, 'metrics.json')));
   });
 
   it('measures in the camera’s order a track whose frame times went backwards', () => {
