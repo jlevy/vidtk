@@ -35,13 +35,13 @@ The npm package `vidtk-cli` installs the `vidtk` command.
 Run it without a checkout:
 
 ```sh
-npx vidtk-cli@0.1.1 doctor
-npx vidtk-cli@0.1.1 make demo.yaml --out out/
+npx vidtk-cli@0.1.2 doctor
+npx vidtk-cli@0.1.2 make demo.yaml --out out/
 ```
 
 Pin the version when using `npx`. A project with `vidtk-cli` pinned as a dev dependency
 can run its installed copy with `npx vidtk`. For a global install, use
-`npm install -g vidtk-cli@0.1.1`.
+`npm install -g vidtk-cli@0.1.2`.
 
 ## Recording a Demo
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 import { describe, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import { compare } from '../scripts/compare-frames.js';
@@ -407,10 +407,11 @@ describe('release publishing', () => {
     assert.equal(distTag('0.2.0', '0.2.0'), 'release-0.2');
   });
 
-  it('publishes with provenance and an explicit dist-tag', () => {
-    assert.deepEqual(publishArgs('r/vidtk-cli-0.1.0.tgz', 'latest'), [
+  it('publishes a local tarball with provenance and an explicit dist-tag', () => {
+    const tarball = 'release/vidtk-cli-0.1.0.tgz';
+    assert.deepEqual(publishArgs(tarball, 'latest'), [
       'publish',
-      'r/vidtk-cli-0.1.0.tgz',
+      resolve(tarball),
       '--access',
       'public',
       '--tag',

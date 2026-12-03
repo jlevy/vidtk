@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1
+## 0.1.2
 
 The first release of vidtk, an open-source tool for making software demos from a script.
 Vidtk runs the software, records the interaction, and checks the resulting video.
@@ -26,7 +26,7 @@ It grew out of [FDU’s terminal demo tooling](https://github.com/jlevy/fdu).
   Receipts record the scenario commit and artifact hashes.
 - **README embeds.** Prepare a content-addressed delivery set with a manifest, create a
   README embed, and check that the declared files match locally or on the host.
-- **CLI and integration.** Run `npx vidtk-cli@0.1.1` or build from a pinned submodule.
+- **CLI and integration.** Run `npx vidtk-cli@0.1.2` or build from a pinned submodule.
   Use `vidtk doctor` to check dependencies, `--dry-run` to check a scenario, and
   `vidtk settings` to inspect resolved values.
   Scenarios can be YAML files or Markdown front matter with a published schema for

@@ -9,7 +9,8 @@ when a protected `v*` tag is pushed at a commit on `main`.
 2. **Gate:** run `npm run verify` on that commit.
 3. **Package:** build and pack once; the built CLI must report the version; freeze the
    artifact manifest (`manifest.json`: file, size, SHA-256, npm integrity, commit, and
-   run) and `SHA256SUMS`, and write the release notes from `CHANGELOG.md`.
+   run) and `SHA256SUMS`, and write the release notes from `CHANGELOG.md`. An offline
+   npm publish dry run checks that npm reads the frozen archive.
 4. **Validate:** on Linux and macOS, check that the tarball is the manifest’s bytes, run
    the end-to-end tests, check the packed file list and installed bin, and run the
    zero-install check against that tarball.
@@ -28,7 +29,8 @@ when a protected `v*` tag is pushed at a commit on `main`.
 Both publishing jobs require a push to a protected `v*` tag and a plan that confirms its
 commit is on `main`. A manual run always rehearses the release.
 Every publication of vidtk queues behind the one running; none is cancelled.
-npm trusted publishing (OIDC) authorizes the publish, and no npm token exists anywhere.
+GitHub Actions publishes through npm trusted publishing (OIDC) without a stored npm
+token.
 
 ## One-Time Setup
 
@@ -51,11 +53,11 @@ vt-tx6t, and vt-u6qx).
 
 ## First npm Release
 
-The protected `v0.1.0` tag records a canceled release.
-Its workflow stopped before publishing to npm.
+The protected `v0.1.0` and `v0.1.1` tags record earlier attempts.
+Both runs ended before npm publication.
 
-1. Prepare `0.1.1` using [Each Release](#each-release).
-   This version goes to `latest`. A prerelease such as `0.1.1-alpha.1` would use `next`.
+1. Prepare `0.1.2` using [Each Release](#each-release).
+   This version goes to `latest`. A prerelease such as `0.1.2-alpha.1` would use `next`.
    Wait for the final commit’s CI, including the native macOS recording.
    Rehearse that commit and retain the validated tarball and manifest.
 2. If the npm name still returns 404, reserve it from the maintainer’s npm session using
@@ -81,7 +83,7 @@ Its workflow stopped before publishing to npm.
    The manifest’s run URL differs between runs.
    If the bytes differ, withhold approval and investigate the toolchain and the build
    inputs before publishing.
-5. After the run succeeds, verify that npm’s `latest` points to `0.1.1`, its provenance
+5. After the run succeeds, verify that npm’s `latest` points to `0.1.2`, its provenance
    identifies the release commit and workflow, and the registry serves the same
    integrity as the release manifest.
    Confirm GitHub marks the release immutable, check its downloaded assets against the
