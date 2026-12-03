@@ -19,17 +19,14 @@ const stops: Stop[] = [];
  * and unregistered once run, for the caller to run when it is done with the thing.
  */
 export function onStop(stop: Stop): () => Promise<void> {
-  let done = false;
-  const once = async (): Promise<void> => {
-    if (done) {
-      return;
-    }
-    done = true;
-    const at = stops.indexOf(once);
-    if (at >= 0) {
-      stops.splice(at, 1);
-    }
-    await stop();
+  let running: Promise<void> | undefined;
+  const once = (): Promise<void> => {
+    running ??= Promise.resolve()
+      .then(stop)
+      .finally(() => {
+        stops.splice(stops.indexOf(once), 1);
+      });
+    return running;
   };
   stops.push(once);
   return once;

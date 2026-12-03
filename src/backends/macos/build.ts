@@ -28,7 +28,8 @@ import { rm } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { cacheDir } from '../../core/cache.js';
 import { spawn, spawnSync } from '../../core/commands.js';
-import { CliError } from '../../core/errors.js';
+import { CliError, EXIT_INTERRUPTED } from '../../core/errors.js';
+import { onStop } from '../../gui/lifecycle.js';
 import { writeJsonAtomic } from '../../core/fsutil.js';
 import { VERSION } from '../../core/package.js';
 import { PACKAGE_ROOT } from '../../core/paths.js';
@@ -127,7 +128,8 @@ export function swiftToolchain(): { ok: boolean; detail: string } {
 }
 
 /** Run `swift` with `args`, under BUILD_BOUND_MS; reject with the end of its output. */
-function runSwift(args: string[]): Promise<string> {
+function runSwift(args: string[], signal: AbortSignal): Promise<string> {
+  signal.throwIfAborted();
   return new Promise((resolve, reject) => {
     // Its own process group, so a build past its bound is stopped with every compiler
     // process it started, not only the driver.
@@ -143,23 +145,30 @@ function runSwift(args: string[]): Promise<string> {
     });
     child.stderr.on('data', keep);
     let late = false;
-    const bound = setTimeout(() => {
-      late = true;
+    const killGroup = (): void => {
       if (child.pid !== undefined) {
         try {
           process.kill(-child.pid, 'SIGKILL');
         } catch {
-          // It exited as the bound fired.
+          // The driver and its compilers have already exited.
         }
       }
+    };
+    signal.addEventListener('abort', killGroup, { once: true });
+    const bound = setTimeout(() => {
+      late = true;
+      killGroup();
     }, BUILD_BOUND_MS);
     child.on('error', (error) => {
       clearTimeout(bound);
       reject(new CliError(`could not run swift: ${error.message}: ${INSTALL_SWIFT}`));
     });
-    child.on('close', (code, signal) => {
+    child.on('close', (code, exitSignal) => {
       clearTimeout(bound);
-      if (late) {
+      signal.removeEventListener('abort', killGroup);
+      if (signal.aborted) {
+        reject(signal.reason as Error);
+      } else if (late) {
         reject(
           new CliError(
             `swift ${args[0] ?? ''} did not finish in ${BUILD_BOUND_MS / 1000} s:\n${output.trim()}`,
@@ -169,7 +178,7 @@ function runSwift(args: string[]): Promise<string> {
         resolve(stdout);
       } else {
         reject(
-          new CliError(`swift ${args.join(' ')} failed (${code ?? signal}):\n${output.trim()}`),
+          new CliError(`swift ${args.join(' ')} failed (${code ?? exitSignal}):\n${output.trim()}`),
         );
       }
     });
@@ -198,6 +207,23 @@ export interface BuildOptions {
  * of these sources and this version is there.
  */
 export async function buildHost(options: BuildOptions = {}): Promise<string> {
+  const controller = new AbortController();
+  const build = buildHostInCache(options, controller.signal);
+  const stop = onStop(async () => {
+    controller.abort(new CliError('the Swift host build was interrupted', EXIT_INTERRUPTED));
+    // The build owns its private staging directory until its compiler closes and cleanup finishes.
+    await build.catch(() => undefined);
+  });
+  try {
+    const binary = await build;
+    controller.signal.throwIfAborted();
+    return binary;
+  } finally {
+    await stop();
+  }
+}
+
+async function buildHostInCache(options: BuildOptions, signal: AbortSignal): Promise<string> {
   if (process.platform !== 'darwin') {
     throw new CliError(`the macos backend runs only on macOS, not ${process.platform}`);
   }
@@ -227,8 +253,11 @@ export async function buildHost(options: BuildOptions = {}): Promise<string> {
     }
     const scratch = join(staging, 'scratch');
     const common = ['-c', 'release', '--package-path', copy, '--scratch-path', scratch];
-    await runSwift(['build', ...common, '--product', HOST_PRODUCT]);
-    const bin = (await runSwift(['build', ...common, '--show-bin-path'])).trim().split('\n').pop();
+    await runSwift(['build', ...common, '--product', HOST_PRODUCT], signal);
+    const bin = (await runSwift(['build', ...common, '--show-bin-path'], signal))
+      .trim()
+      .split('\n')
+      .pop();
     const built = join(bin ?? '', HOST_PRODUCT);
     if (!bin || !isExecutable(built)) {
       throw new CliError(`swift build reported success but left no ${HOST_PRODUCT} in ${bin}`);

@@ -15,6 +15,7 @@
 
 import type { ChildProcess } from 'node:child_process';
 import { spawn } from '../../core/commands.js';
+import { onStop } from '../../gui/lifecycle.js';
 import readline from 'node:readline';
 import { z } from 'zod';
 import type { TakeProcesses } from './tcc.js';
@@ -338,6 +339,18 @@ export async function connectHost(
     [`${window.width}x${window.height}`, window.theme, ...PINNED_DEFAULTS],
     { stdio: ['pipe', 'pipe', 'pipe'] },
   );
+  // Cover the startup interval before the caller can register the returned session.
+  const close = onStop(async () => {
+    // A host that never started has no pid, and one that exited has nothing to stop.
+    if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) {
+      return;
+    }
+    const gone = new Promise((resolve) => child.once('exit', resolve));
+    child.stdin?.end();
+    const late = setTimeout(() => child.kill('SIGKILL'), EXIT_WAIT_MS);
+    await gone;
+    clearTimeout(late);
+  });
   let stderr = '';
   child.stderr?.on('data', (chunk: Buffer) => {
     stderr = (stderr + chunk.toString('utf8')).slice(-STDERR_TAIL_CHARS);
@@ -469,23 +482,11 @@ export async function connectHost(
     });
   };
 
-  const close = async (): Promise<void> => {
-    // A host that never started has no pid, and one that exited has nothing to stop.
-    if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) {
-      return;
-    }
-    const gone = new Promise((resolve) => child.once('exit', resolve));
-    child.stdin?.end();
-    const late = setTimeout(() => child.kill('SIGKILL'), EXIT_WAIT_MS);
-    await gone;
-    clearTimeout(late);
-  };
-
   let ready: HostReady;
   try {
     ready = await readyEvent;
   } catch (error) {
-    child.kill('SIGKILL');
+    await close();
     throw error;
   }
   const pids = new Set([ready.pid]);

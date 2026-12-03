@@ -197,6 +197,24 @@ describe('stops', () => {
     }
   });
 
+  it('waits for an in-progress stop when the command is interrupted', async () => {
+    let finish!: () => void;
+    const cleanup = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const stop = onStop(() => cleanup);
+    const closing = stop();
+    let stopped = false;
+    const interrupted = stopAll().then(() => {
+      stopped = true;
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(stopped, false);
+    finish();
+    await Promise.all([closing, interrupted]);
+    assert.equal(stopped, true);
+  });
+
   it('run newest first, each once, and one that throws does not keep the rest', async () => {
     const order: string[] = [];
     const reports: string[] = [];

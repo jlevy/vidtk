@@ -255,7 +255,6 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
     response.end(PAGE);
   });
   let base = '';
-  let session: HostSession;
 
   beforeAll(
     async () => {
@@ -296,19 +295,17 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
   });
 
   /** A fresh host on the page, for one test. */
-  async function open(): Promise<HostSession> {
-    session = await connectHost(binary, { window: WINDOW });
+  async function preparePage(session: HostSession): Promise<void> {
     assert.equal(session.ready.engine.name, 'WKWebView');
     await session.send('Page.addScriptToEvaluateOnNewDocument', {
       source: 'window.__vidtkInstalled = true;',
     });
     await session.send('Page.navigate', { url: base });
     assert.equal(await session.evaluate('window.__vidtkInstalled'), true);
-    return session;
   }
 
   /** What the page saw, after checking every event was trusted. */
-  async function seenByPage(): Promise<Seen[]> {
+  async function seenByPage(session: HostSession): Promise<Seen[]> {
     const seen = await session.evaluate<Seen[]>('window.seen');
     assert.deepEqual(
       seen.filter((event) => !event.trusted),
@@ -331,8 +328,9 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
     { timeout: 60_000 },
     async () => {
       const start = Date.now();
-      await open();
+      const session = await connectHost(binary, { window: WINDOW });
       try {
+        await preparePage(session);
         const dir = join(root, 'window');
         const capture = await film(
           session,
@@ -352,7 +350,7 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
         );
         assert.ok((capture.stats?.delivered ?? 0) >= capture.frames.length);
 
-        const seen = await seenByPage();
+        const seen = await seenByPage(session);
         const count = (type: string) => seen.filter((event) => event.type === type).length;
         assert.ok(count('pointermove') > 0, 'the page saw pointer moves');
         assert.equal(count('mousedown'), 1);
@@ -377,8 +375,9 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
 
   it('films the page with the snapshot camera', { timeout: 60_000 }, async () => {
     const start = Date.now();
-    await open();
+    const session = await connectHost(binary, { window: WINDOW });
     try {
+      await preparePage(session);
       const dir = join(root, 'snapshot');
       const capture = await film(
         session,
@@ -386,7 +385,7 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
         dir,
       );
       checkFrames(capture, dir, session, 2);
-      const seen = await seenByPage();
+      const seen = await seenByPage(session);
       assert.ok(seen.length > 0);
       const shot = await session.send('Page.captureScreenshot', { format: 'png' });
       assert.equal(Buffer.from(shot.data, 'base64').readUInt32BE(0), 0x89504e47);
@@ -397,8 +396,9 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
   });
 
   it('rejects a page exception with its message, and a stop with nothing filming', async () => {
-    await open();
+    const session = await connectHost(binary, { window: WINDOW });
     try {
+      await preparePage(session);
       await assert.rejects(
         session.evaluate('(() => { throw new Error("the page broke") })()'),
         /the page threw: .*the page broke/,

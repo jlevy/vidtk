@@ -5,12 +5,16 @@
  */
 
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import {
   chmodSync,
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -205,6 +209,77 @@ describe('the macos backend', () => {
 });
 
 describe('the native Swift toolchain', () => {
+  it.skipIf(process.platform !== 'darwin').each(['SIGTERM', 'SIGINT'] as const)(
+    'stops the Swift driver and compiler and cleans their staging before the CLI exits on %s',
+    { timeout: 25_000 },
+    async (signal) => {
+      const bin = mkdtempSync(join(root, 'waiting-swift-'));
+      const cache = mkdtempSync(join(root, 'interrupt-cache-'));
+      const marker = join(bin, 'pids');
+      writeFileSync(join(bin, 'xcode-select'), '#!/bin/sh\necho /\n', { mode: 0o755 });
+      writeFileSync(
+        join(bin, 'swift'),
+        `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "Apple Swift version 6.0"; exit 0; fi
+/bin/sleep 90 &
+echo "$$ $!" > "$VIDTK_TEST_SWIFT_PIDS"
+wait
+`,
+        { mode: 0o755 },
+      );
+      const file = join(bin, 'tour.yaml');
+      writeFileSync(
+        file,
+        "url: http://127.0.0.1:1/\nvideo: { backend: macos }\ntargets: { targets: { go: '#go' } }\nsteps: [{ click: go }]\n",
+      );
+      const cli = join(import.meta.dirname, '..', 'dist', 'src', 'cli', 'bin.cjs');
+      const child = spawn(process.execPath, [cli, 'take', file, '-o', join(bin, 'out.take')], {
+        env: {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH ?? ''}`,
+          VIDTK_CACHE_DIR: cache,
+          VIDTK_TEST_SWIFT_PIDS: marker,
+        },
+        stdio: ['ignore', 'ignore', 'pipe'],
+      });
+      let stderr = '';
+      child.stderr.on('data', (chunk: Buffer) => {
+        stderr += chunk.toString();
+      });
+      const stopped = once(child, 'exit');
+      try {
+        await vi.waitFor(
+          () => {
+            assert.ok(existsSync(marker), stderr);
+          },
+          { timeout: 15_000 },
+        );
+        const pids = readFileSync(marker, 'utf8').trim().split(' ').map(Number);
+        child.kill(signal);
+        assert.deepEqual(await stopped, [130, null], stderr);
+        assert.deepEqual(readdirSync(join(cache, 'macos-host')), []);
+        await vi.waitFor(() => {
+          for (const pid of pids) {
+            assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+          }
+        });
+      } finally {
+        if (child.exitCode === null && child.signalCode === null) {
+          child.kill('SIGKILL');
+        }
+        if (existsSync(marker)) {
+          const pid = Number(readFileSync(marker, 'utf8').split(' ')[0]);
+          try {
+            process.kill(-pid, 'SIGKILL');
+          } catch {
+            // The process group was already cleaned up.
+          }
+        }
+        await stopped;
+      }
+    },
+  );
+
   it.skipIf(process.platform !== 'darwin' || process.getuid?.() === 0)(
     'reports the compiler failure when its staging directory cannot be removed',
     async () => {

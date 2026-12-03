@@ -5,10 +5,11 @@
  */
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, it } from 'vitest';
+import { afterAll, describe, it, vi } from 'vitest';
+import { stopAll } from '../src/gui/lifecycle.js';
 import { connectHost, type HostSession } from '../src/backends/macos/host.js';
 
 const root = mkdtempSync(join(tmpdir(), 'vidtk-host-'));
@@ -64,6 +65,42 @@ async function withHost<T>(binary: string, use: (host: HostSession) => Promise<T
 }
 
 describe('connectHost', () => {
+  it('stops a host that ignores EOF before its ready event', { timeout: 15_000 }, async () => {
+    const marker = join(root, 'waiting-host.pid');
+    const binary = standIn(
+      'waiting-host',
+      `require('node:fs').writeFileSync(${JSON.stringify(marker)}, String(process.pid));
+       process.stdin.resume();
+       setInterval(() => {}, 1000);`,
+    );
+    const result = connectHost(binary, { window: WINDOW }).then(
+      () => 'ready',
+      (error: unknown) => String(error),
+    );
+    try {
+      await vi.waitFor(
+        () => {
+          assert.ok(existsSync(marker));
+        },
+        { timeout: 5000 },
+      );
+      const pid = Number(readFileSync(marker, 'utf8'));
+      await stopAll();
+      assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+      assert.match(await result, /exited \(SIGKILL\)/);
+    } finally {
+      if (existsSync(marker)) {
+        const pid = Number(readFileSync(marker, 'utf8'));
+        try {
+          process.kill(pid, 'SIGKILL');
+        } catch {
+          // The host was already cleaned up.
+        }
+      }
+      await result;
+    }
+  });
+
   it('fails at once when the host exits before it is ready, with what it said', QUICK, async () => {
     const host = standIn('exits', 'process.stderr.write("no window server\\n"); process.exit(3);');
     await assert.rejects(connectHost(host, { window: WINDOW }), /exited \(3\): no window server/);

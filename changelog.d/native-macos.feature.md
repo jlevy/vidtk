@@ -1,5 +1,6 @@
 - `vidtk doctor` checks for Swift on macOS: the macOS backend builds its host from the
   package’s sources on first use, into the user cache.
+  Interrupting a take stops a first-use build or a host waiting to open.
   If Swift fails, vidtk reports the compiler error even if build files remain.
 - Web GUIs in a native macOS window: `video.backend: macos` runs the same scenarios,
   target maps, and checks in a WKWebView in vidtk’s own Swift host, which never takes
