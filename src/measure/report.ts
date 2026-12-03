@@ -71,7 +71,6 @@ export function stepMetricLines(
   step: StepMetrics,
   indent = '     ',
   resolution: StepResolution | null = null,
-  interval_ms: number | null = null,
 ): string[] {
   const r = resolution;
   const lines: string[] = [];
@@ -94,18 +93,13 @@ export function stepMetricLines(
     const changes = `pacing: ${plural(pacing.intervals_ms.length + pacing.runs, 'change')} over ${ms(pacing.motion_ms)}`;
     // The step's page frames: each interval, and each frame it missed.
     const slots = pacing.intervals_ms.length + pacing.missed_frames;
-    const stallFrames =
-      interval_ms === null
-        ? null
-        : Math.max(0, Math.round(pacing.longest_stall_ms / interval_ms) - 1);
     const cameraAlone = r === null ? null : cameraMissed(r, slots);
     const long = pacing.motion_ms >= DROP_WINDOW_MS;
     if (
       r !== null &&
       pacing.missed_frames > 0 &&
-      stallFrames !== null &&
       r.stall_frames !== null &&
-      stallFrames <= r.stall_frames &&
+      pacing.longest_stall_frames <= r.stall_frames &&
       cameraAlone !== null &&
       pacing.missed_frames <= cameraAlone
     ) {

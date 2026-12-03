@@ -115,9 +115,7 @@ function auditLines(
     );
     const frames = steps.get(step.step);
     if (frames !== undefined) {
-      lines.push(
-        ...stepMetricLines(frames, undefined, profile?.resolution, profile?.expected_interval_ms),
-      );
+      lines.push(...stepMetricLines(frames, undefined, profile?.resolution));
     }
     if (busy.length > 0) {
       lines.push(

@@ -60,19 +60,21 @@ the profile scored under --min-quality, 2 on a usage error.
 
 The camera delivered every page frame in the window, each about 23 ms after the page drew
 it and within half a frame of that.
-The frame analysers counted the two-frame hitch as three, a known limit of theirs
-(vt-hhor), though the camera’s frames show its display gap at its size; that one control is
-the run’s only shortfall, so the profile grades fair.
+The frame analysers counted the two-frame hitch at its size: the camera delivered its late
+frame 58.8 ms after the one before and the next 10.1 ms after that, and they count the two
+frames over their span.
+The run has no shortfall, so the profile grades excellent; the one cause is that a single
+run has no noise floor.
 
 ```console
 $ vidtk calibrate --from .
 measuring run 1
 chrome calibration, screencast-jpeg-q90 camera, 1 of 1 runs measured at 1200x820, scale 2; Chrome/152.0.7977.83
-Fair (93): trust stalls of 1+ frames; latency to ±4 ms.
+Excellent (100): trust stalls of 1+ frames; latency to ±4 ms.
 
 What this calibration can measure:
   latency          to ±4 ms: capture times at p95, plus the runs' spread
-  stalls           of 1+ frames: the camera alone made none; sizes read up to 1 long (vt-hhor)
+  stalls           of 1+ frames: the camera alone made none
   missed frames    any: the camera alone made none look missed
   dropped          above 0.0% in a 1000 ms window, hitch above 0.0 ms/s
   1-frame flashes  not measured
@@ -80,20 +82,18 @@ What this calibration can measure:
   transitions      not measured
   refresh          59.9 Hz (16.70 ms a frame)
 
-Quality: 93 of 100 (fair), 7 short of a capture identical to what was drawn
+Quality: 100 of 100 (excellent), 0 short of a capture identical to what was drawn
   dimension  score spread  grade      measured
   delivery   100.0         excellent  100.0% of the page's frames; 100.0% in holds, 100.0% at steps
   timing     100.0         excellent  p95 4.3 ms from the median delay of 23.4 ms
   pacing     100.0         excellent  intervals off by 0.10 frames on average
-  controls    75.0         poor       0 of 1 measured near their size
+  controls   100.0         excellent  1 of 1 measured near their size
   fidelity   100.0         excellent  100.0% of frames read
 
 Controls: the size injected, the size the page drew where it differed, and what each run measured:
-  hitch2   2 frames injected; measured 3; score 75
+  hitch2   2 frames injected; measured 2; score 100
 
 Causes and remedies:
-  controls: hitch2 (run 1): the analysers counted a 2-frame hitch as 3, though the camera's frames show it at its size (a known limit, vt-hhor)
-    try: read a stall’s size as up to a frame long
   stability: one run has no noise floor
     try: take two or more repeats (--repeats 3)
 
@@ -110,27 +110,28 @@ gives, and its score from the two.
 
 ```console
 $ vidtk --json calibrate --from . 2>/dev/null | node -e 'const p = JSON.parse(require("fs").readFileSync(0)); const { calibration_version, expected_interval_ms, summary } = p; const { score, grade } = p.quality; console.log(JSON.stringify({ calibration_version, expected_interval_ms, score, grade })); console.log(summary); console.log(JSON.stringify(p.resolution.missed_in_window[2])); const { kind, expected, measured, camera_measured, score: s } = p.runs[0].controls[0]; console.log(JSON.stringify({ kind, expected, measured, camera_measured, score: s }))'
-{"calibration_version":2,"expected_interval_ms":16.7,"score":93.1,"grade":"fair"}
-Fair (93): trust stalls of 1+ frames; latency to ±4 ms.
+{"calibration_version":2,"expected_interval_ms":16.7,"score":100,"grade":"excellent"}
+Excellent (100): trust stalls of 1+ frames; latency to ±4 ms.
 {"slots":16,"missed":0}
-{"kind":"hitch","expected":2,"measured":3,"camera_measured":2,"score":0.75}
+{"kind":"hitch","expected":2,"measured":2,"camera_measured":2,"score":1}
 ? 0
 ```
 
 # Test: a minimum quality
 
-The profile is still written and printed; a score under the minimum makes the exit status
-1, and the last line says which.
+The profile is still written and printed; a score under the minimum, or a dimension the
+profile did not score, such as the camera’s overhead the fixture never measured, makes the
+exit status 1, and the last line says which.
 
 ```console
-$ vidtk calibrate --from . --min-quality 99 > report.txt
+$ vidtk calibrate --from . --min-quality overhead=fair > report.txt
 measuring run 1
 ? 1
 ```
 
 ```console
 $ tail -1 report.txt
-below minimum: overall 93.1, under the minimum of 99
+below minimum: overhead not scored, under the minimum of 85
 ? 0
 ```
 
@@ -156,11 +157,11 @@ A profile of one run has no spread, so its floor is one point.
 ```console
 $ cp calibration.json before.json && vidtk calibrate --compare before.json calibration.json
 before.json to calibration.json: steady
-  overall     93.1 to  93.1  noise ±1.0  steady
+  overall    100.0 to 100.0  noise ±1.0  steady
   delivery   100.0 to 100.0  noise ±1.0  steady
   timing     100.0 to 100.0  noise ±1.0  steady
   pacing     100.0 to 100.0  noise ±1.0  steady
-  controls    75.0 to  75.0  noise ±1.0  steady
+  controls   100.0 to 100.0  noise ±1.0  steady
   fidelity   100.0 to 100.0  noise ±1.0  steady
 ? 0
 ```

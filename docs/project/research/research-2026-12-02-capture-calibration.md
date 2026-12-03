@@ -36,6 +36,9 @@ Profiles A and B were filmed through the same code (`filmCalibration` in
 `src/calibrate/film.ts`) when the page’s record was a file beside each take; it now sits
 in the take as `page-record.json`, and both were measured again from their takes with
 `vidtk calibrate --from` under the scoring described here.
+All three Chrome profiles were measured again from their takes once the frame analysers
+counted a hitch’s late frame with the next one and held a long stall in motion
+([Positive Controls](#positive-controls)); the numbers here are from that measurement.
 
 ## The Machine
 
@@ -82,6 +85,9 @@ against a step of about a second, 60 frames at 60 Hz:
 A first draft set the bands at 95, 85, and 70. Under it profile B graded excellent while
 its own resolution said not to trust stalls under 6 frames, so the bands were raised to
 the frame rates above.
+Measured again once the analysers changed, profile B grades excellent under these bands
+too, at 99.6, with the same resolution: the overall score does not carry the stalls the
+camera makes on its own, which only the resolution names.
 
 Beside the scores, a profile says what it can resolve (`Resolution` in
 `src/measure/quality.ts`): latency to the worst run’s capture-time deviation at p95 plus
@@ -100,14 +106,14 @@ constant motion.
 
 | Score | Profile A | Profile B | Profile C |
 | --- | --- | --- | --- |
-| Overall | **93, fair** (runs 93, 91, 97) | **97, good** (97, 98, 97) | **89, fair** (89, 97) |
+| Overall | **97.1, good** (runs 97.0, 99.6, 97.1) | **99.6, excellent** (99.6, 97.7, 99.9) | **97.2, good** (97.7, 97.2) |
 | Delivery | 97.3 good | 99.4 excellent | 97.1 good |
 | Timing | 86.8 fair | 99.7 excellent | 87.1 fair |
 | Pacing | 99.1 excellent | 99.5 excellent | 99.5 excellent |
-| Controls | 85.0 fair | 90.0 fair | 68.3 poor |
+| Controls | 100 excellent | 100 excellent | 100 excellent |
 | Fidelity | 100 excellent | 100 excellent | 100 excellent |
 | Overhead | 100 excellent | 100 excellent | 100 excellent |
-| Stability | 94.2 fair | 98.9 good | 92.1 fair |
+| Stability | 97.4 good | 97.8 good | 99.5 excellent |
 | Load average, each run | 12.3, 10.6, 11.9 | 12.1, 9.9, 15.7 | 12.4, 16.8 |
 
 What each could resolve:
@@ -117,8 +123,8 @@ What each could resolve:
 | Latency | ±21 ms | ±19 ms | ±22 ms |
 | Stalls | 17+ frames | 6+ frames | 9+ frames |
 | Longest camera stall, worst and median run | 16, 6 frames | 5, 3 | 8, 6 |
-| Dropped, in a 1 s window | above 30% | above 10% | above 20% |
-| Hitch time | above 29.2 ms/s | above 11.3 ms/s | above 30 ms/s |
+| Dropped, in a 1 s window | above 28.3% | above 8.3% | above 20% |
+| Hitch time | above 27.0 ms/s | above 9.0 ms/s | above 29.3 ms/s |
 | One-frame flash | 3 of 3 runs | 3 of 3 | 2 of 2 |
 | Layout shift of 48 px | 3 of 3 runs | 3 of 3 | 2 of 2 |
 | Transitions’ first change and settle | within 0.1 ms | within 0.1 ms | within 0.1 ms |
@@ -126,14 +132,16 @@ What each could resolve:
 Profile B’s report opens:
 
 ```text
-Good (97): trust stalls of 6+ frames, 1-frame flashes and layout shifts; latency to ±19 ms; not stalls under 6 frames.
+Excellent (100): trust stalls of 6+ frames, 1-frame flashes and layout shifts; latency to ±19 ms; not stalls under 6 frames.
 ```
 
 Profile A’s:
 
 ```text
-Fair (93): trust stalls of 17+ frames, 1-frame flashes and layout shifts; latency to ±21 ms; not stalls under 17 frames.
+Good (97): trust stalls of 17+ frames, 1-frame flashes and layout shifts; latency to ±21 ms; not stalls under 17 frames.
 ```
+
+The one-line summary rounds the overall score: profile B’s is 99.6.
 
 Every frame read in every run, and no frame was repeated, caught half-drawn, or torn.
 The camera cost the page nothing measurable: its frame times were the same with the
@@ -158,9 +166,9 @@ Two findings come from the scores rather than the old pass or fail:
 
 | Control | Profile A, measured | Profile B | Profile C |
 | --- | --- | --- | --- |
-| Hitch of 1 frame | 2, 2, 1 | 2, 1, 2 | 2, 1 |
-| Hitch of 2 frames | 3, 3, 2 | 3, 2, 2 | 3, 2 |
-| Hitch of 4 frames | 5, none, 4 | 4, 4, 5 | none, 4 |
+| Hitch of 1 frame | 1, 1, 1 | 1, 1, 1 | 1, 1 |
+| Hitch of 2 frames | 2, 2, 2 | 2, 2, 2 | 2, 2 |
+| Hitch of 4 frames | 4, 4, 4 | 4, 4, 4 | 4, 4 |
 | Layout shift of 48 px | 48, 48, 48 | 48, 48, 48 | 48, 48 |
 | One-frame flash | 1, 1, 1 | 1, 1, 1 | 1, 1 |
 
@@ -171,26 +179,58 @@ injected sizes (33.3 to 33.4, 49.9 to 50.0, and 83.2 to 83.4 ms), so no score ch
 when that rule came in.
 The display gap gives every hitch’s size exactly, in all eight runs: the time from the
 last frame before the blocked one to the first after it, in frame intervals, less two.
-Every shortfall in the table is one of two known limits of the Phase A frame analysers
-(`src/measure/analyse.ts`), not the camera, and the report names each by its bead:
+As first scored, the frame analysers (`src/measure/analyse.ts`) missed that size at 13
+of the 24 hitches, through two limits of theirs, not the camera’s, and the report named
+each by its bead. The analysers were changed for both, and every control above is
+measured at its size:
 
-- **vt-hhor: the pacing analyser over-counts a hitch by one frame in about half the
-  runs.** The screencast presents the blocked frame late, bunched with the next one, so
-  nearly all of the display gap falls before the blocked frame.
-  Counting missed frames gap by gap rounds that first gap to N + 1 whenever it is longer
-  than N + 1.5 intervals.
-  One frame long costs a 1-frame hitch a third of its score, a 2-frame hitch a quarter,
-  and a 4-frame hitch a sixth.
-- **vt-i5hr: a 4-frame hitch can end the analysers’ run of motion.** Through the
-  screencast the display did not change for 98.8 to 100.3 ms around profile A’s 4-frame
-  hitches, and `STILL_WINDOW_MS` is 100 ms, so in profile A’s second run and profile C’s
-  first the analysers saw the motion stop and start again rather than a stall, and
-  measured none. The control scores 0 there, and that run’s controls score falls to 68.
+| Hitch, as first scored | Profile A | Profile B | Profile C |
+| --- | --- | --- | --- |
+| 1 frame | 2, 2, 1 | 2, 1, 2 | 2, 1 |
+| 2 frames | 3, 3, 2 | 3, 2, 2 | 3, 2 |
+| 4 frames | 5, none, 4 | 4, 4, 5 | none, 4 |
 
-Neither was changed here.
-Raising the still window changes when a step reads as settled, and judging a stall over
-the bunched pair changes pacing’s definition; both belong to a Phase A change with its
-own fixtures.
+Controls scored 85.0, 90.0, and 68.3, and overall 93, 97, and 89.
+
+- **vt-hhor: a hitch read one frame long.** The screencast presents the frame drawn as
+  the block ends late, bunched with the next one, so nearly all of the display gap falls
+  before it: at 12 of the 24 hitches the next frame came 2.0 to 8.1 ms later, and at
+  profile B’s first 2-frame hitch 10.1 ms after a gap of 58.8 ms where the page drew 50.
+  Counting missed frames gap by gap rounded the long gap up to N + 1 at 13 hitches, two
+  of them the 4-frame hitches the still window hid (below).
+  The analysers now count a gap that missed frames together with the frames bunched
+  after it, and with the next frame if it came in less than an interval, over their span
+  (`presentationEvents`). Over the 128 gaps that missed frames in the lanes of the eight
+  runs, that counts 223 frames, as the page’s own frame times do over the same frames,
+  where gap by gap counted 250; the 30 gaps it still misses are the camera’s own times
+  off by an interval or more.
+  The camera’s noise floor is counted the same way, so the hitch time and drop rate the
+  camera makes on its own fell a little in every profile.
+- **vt-i5hr: a 4-frame hitch ended the analysers’ run of motion.** Through the
+  screencast the display held for 85.8 to 100.3 ms at a 4-frame hitch, either side of
+  the 100 ms `STILL_WINDOW_MS`, so in profile A’s second run and profile C’s first the
+  analysers saw the motion stop and start again and measured no stall.
+  A gap past the still window now holds a run of motion when it is no longer than
+  `STALL_MAX_MS`, the display moved within the still window on both sides of it, the
+  change after it moves cells in or next to those the change before it moved, and the
+  page’s own frames do not say it was quiet (`PAGE_SHARE`). At both hitches the page
+  drew no frame for 83 ms of the gap, a block; a pause between motions is quiet in the
+  page’s frames for all of it but the camera’s delay at its start, 21 to 31 ms.
+  Every gap over 100 ms in the calibration’s constant motion moved 216 to 2,601 of the
+  same cells, and the longest, 288 ms, was the screencast’s own stall while the page
+  drew every frame (profile A’s first run).
+  With no bound on its length, the rule holds only the two hitches, 100.3 and 100.1 ms,
+  in all eight runs, over the whole frame and in the lanes.
+  `STALL_MAX_MS` is half again the longer, 150 ms: a page that changes its DOM without
+  showing it never reads quiet, and the bound keeps short the pause such a page can make
+  read as a stall.
+
+The calibration page draws on canvases, which the page helper does not see, so its
+frames are quiet while the lanes move.
+Its hitches read as stalls because the page drew no frame through most of the gap; a
+camera’s own stall in that motion past the still window still reads as a pause, as
+profile A’s 288 ms one did in its first run, and so does one longer than `STALL_MAX_MS`
+in any motion.
 
 `HITCH_MARGIN_FRAMES` in `src/measure/calibration.ts`, the window around a hitch the
 analysers judge, was tried at 1.5, 2.5, and 3.5 frames on profiles A and B: all 18
@@ -202,12 +242,13 @@ hitches measured the same size at each.
 the larger of the two profiles’ spreads: steady within it, drifted within twice it,
 changed past that. Profile A against B drifted: delivery moved from 97.3 to 99.4 against
 a noise floor of 1.9, while every other score held within its noise.
-B against C drifted too, on delivery (99.4 to 97.1) and overall (97.2 to 88.9 against
-7.9). A against C was steady.
-The load averages were alike throughout, so the load average alone does not describe
-what changed; profiles filmed 27 to 99 minutes apart differed by more than one profile’s
-runs did. A measurement run should be bracketed by profiles taken right before and after
-it.
+B against C drifted too, on delivery (99.4 to 97.1) and overall (99.6 to 97.2 against
+2.2). A against C was steady.
+As first scored, before the analysers changed, the same three comparisons came out the
+same way. The load averages were alike throughout, so the load average alone does not
+describe what changed; profiles filmed 27 to 99 minutes apart differed by more than one
+profile’s runs did. A measurement run should be bracketed by profiles taken right before
+and after it.
 
 Stability is left out of the comparison, since it is itself the spread that sets each
 score’s noise floor.
@@ -270,6 +311,8 @@ Each value is in code beside the measurement that set it:
   three Chrome runs took 3 min 31 s, two took 2 min 27 s, and three terminal runs 24 s.
 - `HITCH_MARGIN_FRAMES`, as above; `SAME_FRAME_MS` and `CONTROL_CELLS`
   (`src/measure/calibration.ts`) are the tolerances that name a control’s frame and box.
+- `presentationEvents`, `STALL_MAX_MS`, and `PAGE_SHARE` (`src/measure/analyse.ts`),
+  from the hitches and gaps above.
 - `BAR_PATCHES`, `BAR_PATCH_CSS_PX`, and `MARKER_INSET_CSS_PX`
   (`src/measure/barcode.ts`): patches 4 to 16 CSS px tall and insets 0 to 12 all read
   within 1.4 of their colour over the 2,613 frames of profiles A and B’s first runs.

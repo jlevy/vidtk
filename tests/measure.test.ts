@@ -1,9 +1,11 @@
 /**
  * The frame analysers (src/measure/): each defect's synthetic fixture
  * (`scripts/measure-fixtures.ts`) must trip its analyser and the clean control must trip
- * none; a gap while the page is still must not read as a stall; the track places each
- * step as the page helper does; and, where ffmpeg is installed, the real fixture take
- * decodes and measures to its pinned numbers.
+ * none; a stall must count the frames it missed, however its frames were bunched and
+ * however long it held the display; a gap while the page is still, or between effects
+ * with no motion beside it, must not read as a stall; the track places each step as the
+ * page helper does; and, where ffmpeg is installed, the real fixture take decodes and
+ * measures to its pinned numbers.
  */
 
 import assert from 'node:assert/strict';
@@ -23,6 +25,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  BUNCH_MS,
+  blockPause,
+  END_MS,
   FIXTURES,
   FLASH_BOX,
   FRAME_MS,
@@ -40,6 +45,9 @@ import {
   FLASH_TILE_CELLS,
   type FrameSequence,
   type LumaFrame,
+  type PageFrame,
+  presentationEvents,
+  STALL_MAX_MS,
   type StepWindow,
 } from '../src/measure/analyse.js';
 import {
@@ -71,6 +79,7 @@ const step = (overrides: Partial<StepWindow> = {}): StepWindow => ({
   page: null,
   region: null,
   inputs_ms: [1000],
+  page_frames: [],
   ...overrides,
 });
 
@@ -233,6 +242,248 @@ describe('the analysers on synthetic frames', () => {
     near(faded?.settle_ms, 44 * FRAME_MS);
     assert.equal(faded?.changes, 43);
     assert.equal(faded.pacing?.missed_frames, 0);
+  });
+});
+
+describe('stalls and pauses on synthetic frames', () => {
+  /** The page helper's log over a fixture's step, every frame changing. */
+  const changing: PageFrame[] = [];
+  for (let t = INPUT_MS - 100; t <= END_MS; t += FRAME_MS) {
+    changing.push({ t_ms: t, quiet: false });
+  }
+
+  it('count a frame bunched after a block with the late frame before it', () => {
+    // The gap before the late frame holds N + 2 intervals less BUNCH_MS, which counted
+    // gap by gap once missed N + 1.
+    for (const blocked of [1, 2, 4] as const) {
+      const late = measureFixture(`late${String(blocked)}` as 'late1' | 'late2' | 'late4');
+      assert.equal(late.pacing?.runs, 1);
+      assert.equal(late.pacing.missed_frames, blocked, `a block of ${String(blocked)}`);
+      assert.equal(late.pacing.longest_stall_frames, blocked);
+      near(late.pacing.longest_stall_ms, (blocked + 2) * FRAME_MS - BUNCH_MS);
+    }
+    assert.equal(measureFixture('clean').pacing?.missed_frames, 0, 'the control');
+  });
+
+  it('keep a stall its size when the frame after it came early, on a refresh of its own', () => {
+    const fast = measureFixture('stall-fast');
+    assert.equal(fast.pacing?.missed_frames, 2);
+    assert.equal(fast.pacing.longest_stall_frames, 2);
+    near(fast.pacing.longest_stall_ms, 3 * FRAME_MS);
+    assert.equal(measureFixture('stall').pacing?.missed_frames, 2, 'the stall, on time');
+  });
+
+  it('read a block longer than the still window mid-motion as a stall', () => {
+    const control = measureFixture('clean-page');
+    assert.equal(control.pacing?.runs, 1);
+    assert.equal(control.pacing.missed_frames, 0);
+    // Both once ended the transition at the block, and their last frames were later changes.
+    const four = measureFixture('stall4-long');
+    assert.equal(four.pacing?.runs, 1);
+    assert.equal(four.pacing.missed_frames, 4);
+    near(four.pacing.longest_stall_ms, 100.3);
+    near(four.settle_ms, 5 * FRAME_MS + 100.3 + 2.9);
+    assert.equal(four.later_changes, 0);
+    const six = measureFixture('stall6-long');
+    assert.equal(six.pacing?.runs, 1);
+    assert.equal(six.pacing.missed_frames, 6, 'without the page’s log, by its length');
+    near(six.pacing.longest_stall_ms, 7 * FRAME_MS);
+    near(six.settle_ms, 15 * FRAME_MS);
+    assert.equal(six.later_changes, 0);
+  });
+
+  it('read a block as a stall where the helper saw no motion, as on a canvas', () => {
+    const { sequence, window } = FIXTURES['stall4-long'];
+    const quiet = window.page_frames.map((frame) => ({ ...frame, quiet: true }));
+    const [canvas] = analyseFrames(sequence, [{ ...window, page_frames: quiet }]).steps;
+    assert.equal(
+      canvas?.pacing?.missed_frames,
+      4,
+      'the frame after the block does not speak for it',
+    );
+  });
+
+  it('do not count a pause between two motions where the page said it was quiet', () => {
+    const pause = measureFixture('pause');
+    assert.equal(pause.pacing?.runs, 2);
+    assert.equal(pause.pacing.missed_frames, 0);
+    assert.equal(pause.pacing.longest_stall_ms, 0);
+    near(pause.settle_ms, 6 * FRAME_MS + 120 + 4 * FRAME_MS);
+    // Without the page's log, a gap this short between motions in the same cells is a
+    // stall: nothing else parts the two.
+    const { sequence, window } = FIXTURES.pause;
+    const [unlogged] = analyseFrames(sequence, [{ ...window, page_frames: [] }]).steps;
+    assert.equal(unlogged?.pacing?.runs, 1);
+    assert.equal(unlogged.pacing.missed_frames, 6);
+  });
+
+  it('take the page’s log as quiet across a gap only where it reaches both ends', () => {
+    // The log starts 5 ms into the gap: quiet over most of it, but silent on its start.
+    const late = measureFixture('pause-late-log');
+    assert.equal(late.pacing?.runs, 1);
+    assert.equal(late.pacing.missed_frames, 6, 'read as no log, as above');
+    assert.equal(measureFixture('pause').pacing?.missed_frames, 0, 'the log over all of it');
+  });
+
+  it('count a pause up to STALL_MAX_MS as a stall where the page changed what it did not show', () => {
+    // A limit: the page's log changing throughout, it never reads quiet, so only the bound
+    // parts two motions in the same cells.
+    const { sequence, window } = FIXTURES.pause;
+    const [busy] = analyseFrames(sequence, [{ ...window, page_frames: changing }]).steps;
+    assert.equal(busy?.pacing?.runs, 1);
+    assert.equal(busy.pacing.missed_frames, 6, 'the 120 ms pause, read as a stall');
+    const longer = measureFixture('pause-busy');
+    assert.equal(longer.pacing?.runs, 2, 'a pause of 200 ms, past the bound');
+    assert.equal(longer.pacing.missed_frames, 0);
+  });
+
+  it('do not count the wait between a still message and the results drawn over it', () => {
+    // Each is drawn in one frame, so no motion runs on either side of the gap, whatever
+    // the page's log says of it: blocked, it logged no frames for the end of the wait.
+    const wait = measureFixture('block-pause');
+    assert.equal(wait.changes, 2);
+    assert.equal(wait.pacing, null);
+    for (const [gap, blocked] of [
+      [230, 150],
+      [280, 140],
+    ] as const) {
+      const { sequence, window } = blockPause('', gap, blocked);
+      const about = `${String(gap)} ms apart, blocked for ${String(blocked)}`;
+      for (const pageFrames of [window.page_frames, []]) {
+        const [step] = analyseFrames(sequence, [{ ...window, page_frames: pageFrames }]).steps;
+        assert.equal(step?.changes, 2, about);
+        assert.equal(step.pacing, null, about);
+      }
+    }
+  });
+
+  it('read a block in a filling bar as a stall, the fill going on beside the cells it filled', () => {
+    const fill = measureFixture('fill');
+    assert.equal(fill.pacing?.runs, 1);
+    assert.equal(fill.pacing.missed_frames, 0);
+    const stalled = measureFixture('fill-stall');
+    assert.equal(stalled.pacing?.runs, 1);
+    assert.equal(stalled.pacing.missed_frames, 4);
+    near(stalled.pacing.longest_stall_ms, 100.3);
+    near(stalled.settle_ms, 5 * FRAME_MS + 100.3 + 2.9);
+    assert.equal(stalled.later_changes, 0);
+  });
+
+  it('end the transition at a gap held as a stall when a key was sent in it', () => {
+    // The page never still and never quiet, the gap holds; the key ends the transition there.
+    const key = measureFixture('pause-key');
+    assert.equal(key.pacing?.runs, 1);
+    near(key.settle_ms, 6 * FRAME_MS);
+    assert.equal(key.later_changes, 5);
+    const { sequence, window } = FIXTURES['pause-key'];
+    const [unkeyed] = analyseFrames(sequence, [{ ...window, inputs_ms: [INPUT_MS] }]).steps;
+    assert.equal(unkeyed?.pacing?.missed_frames, 6, 'without the key, one motion');
+    assert.equal(unkeyed.later_changes, 0);
+  });
+
+  it('do not count a gap longer than STALL_MAX_MS as a stall, whatever the page drew', () => {
+    const { sequence, window } = FIXTURES['still-gap'];
+    const [gap] = analyseFrames(sequence, [{ ...window, page_frames: changing }]).steps;
+    const longest = Math.max(
+      ...sequence.frames.slice(1).map((frame, i) => frame.t_ms - sequence.frames[i]!.t_ms),
+    );
+    assert.ok(longest > STALL_MAX_MS, `the slides are ${String(longest)} ms apart`);
+    assert.equal(gap?.pacing?.runs, 2);
+    assert.equal(gap.pacing.missed_frames, 0);
+  });
+
+  it('do not count a gap as a stall when the change after it moved other cells', () => {
+    // A dot crosses the top row, and 120 ms later another crosses the bottom one.
+    const dot = (row: number, x: number): Uint8Array => {
+      const luma = new Uint8Array(16 * 8).fill(240);
+      luma[row * 16 + x] = 40;
+      luma[row * 16 + x + 1] = 40;
+      return luma;
+    };
+    const frames: LumaFrame[] = [{ t_ms: 900, index: null, luma: dot(0, 0) }];
+    for (let n = 1; n <= 5; n++) {
+      frames.push({ t_ms: 1000 + n * FRAME_MS, index: null, luma: dot(0, 2 * n) });
+    }
+    for (let n = 1; n <= 5; n++) {
+      const luma = dot(0, 10);
+      luma.set(dot(7, 2 * n).subarray(7 * 16), 7 * 16);
+      frames.push({ t_ms: 1000 + 5 * FRAME_MS + 120 + n * FRAME_MS, index: null, luma });
+    }
+    const [two] = analyseFrames({ width: 16, height: 8, cell_css: 1, frames }, [
+      step({ page_still_at_ms: 1500 }),
+    ]).steps;
+    assert.equal(two?.pacing?.runs, 2);
+    assert.equal(two.pacing.missed_frames, 0);
+  });
+
+  it('do not count the pause between keys as a stall, though the change goes on across it', () => {
+    const slow = measureFixture('typing-slow');
+    assert.equal(slow.pacing, null, 'each key’s response is a run of one frame');
+    assert.equal(slow.changes, 1, 'the transition is the first key’s response');
+    near(slow.settle_ms, FRAME_MS);
+    assert.equal(slow.later_changes, 4);
+    // Without the keys, still a pause: no motion runs on either side of each gap, though
+    // the change goes on across it and the page changes throughout.
+    const { sequence, window } = FIXTURES['typing-slow'];
+    const [unkeyed] = analyseFrames(sequence, [{ ...window, inputs_ms: [INPUT_MS] }]).steps;
+    assert.equal(unkeyed?.pacing, null);
+    assert.equal(unkeyed.later_changes, 4);
+    assert.equal(measureFixture('typing').pacing?.missed_frames, 0, 'the control');
+  });
+});
+
+describe('presentation events', () => {
+  const I = FRAME_MS;
+
+  it('join a gap that missed frames with the frames bunched after it', () => {
+    assert.deepEqual(presentationEvents([I, 4 * I - 3, 3, I], I), [
+      [0, 1],
+      [1, 3],
+      [3, 4],
+    ]);
+    assert.deepEqual(presentationEvents([4 * I - 6, 3, 3, I], I), [
+      [0, 3],
+      [3, 4],
+    ]);
+  });
+
+  it('join the next frame when it came less than an interval after the one before', () => {
+    // Profile B's run 1: a 2-frame hitch the page drew 50 ms after the frame before.
+    assert.deepEqual(presentationEvents([58.8, 10.1, 16.6], I), [
+      [0, 2],
+      [2, 3],
+    ]);
+    assert.deepEqual(presentationEvents([4 * I - 3, 3, I - 2, I], I), [
+      [0, 3],
+      [3, 4],
+    ]);
+  });
+
+  it('join nothing to a gap that missed no frame, or to one an interval or more long', () => {
+    assert.deepEqual(presentationEvents([I, 3, I], I), [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+    ]);
+    assert.deepEqual(presentationEvents([3 * I, I, 3 * I, 2 * I], I), [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 4],
+    ]);
+  });
+
+  it('keep a stall its size when the frame after it came early, but half an interval after', () => {
+    const missed = (gaps: number[]): number =>
+      presentationEvents(gaps, I).reduce((sum, [start, end]) => {
+        const span = gaps.slice(start, end).reduce((a, b) => a + b, 0);
+        return sum + Math.max(0, Math.round(span / I) - (end - start));
+      }, 0);
+    for (const early of [I / 2, 10, I - 1]) {
+      assert.equal(missed([3 * I, early, I]), 2, `a frame ${String(early)} ms after`);
+    }
+    // Less than half an interval after reads as bunched with a late frame.
+    assert.equal(missed([3 * I, I / 2 - 1, I]), 1);
   });
 });
 
@@ -416,6 +667,15 @@ describe('stepWindows on the fixture take’s track', () => {
       'a and b, each down and up',
     );
     assert.deepEqual(windows[2]!.inputs_ms, [], 'a step with no input');
+  });
+
+  it('carries the page’s frames over each step, from before its beginning past its end', () => {
+    const typed = windows[4]!;
+    assert.equal(typed.page_frames.length, 46);
+    assert.equal(typed.page_frames.filter((frame) => !frame.quiet).length, 3);
+    near(typed.page_frames[0]?.t_ms, 4675.5);
+    near(typed.page_frames.at(-1)?.t_ms, 5425.4);
+    assert.ok(typed.page_frames.at(-1)!.t_ms >= typed.end_ms);
   });
 
   it('moves the page’s own times onto the step’s anchor', () => {

@@ -123,7 +123,7 @@ export function guiProfileLines(profile: CalibrationProfile<RunProfile>): string
         : `the camera alone made stalls of up to ${fixed(r.stall_frames, 0)} (${fixed(r.stall_frames_median, 0)} in the median run)`) +
       (r.stall_size_error_frames === null || r.stall_size_error_frames === 0
         ? ''
-        : `; sizes read up to ${String(r.stall_size_error_frames)} long (vt-hhor)`),
+        : `; sizes read up to ${String(r.stall_size_error_frames)} ${r.stall_size_error_frames === 1 ? 'frame' : 'frames'} off`),
     `  missed frames    ${r.missed_in_window.every((each) => each.missed === 0) ? 'any: the camera alone made none look missed' : `more than the camera alone made look missed: ${windows} page frames`}`,
     `  dropped          above ${fixed(r.dropped_pct)}% in a ${String(DROP_WINDOW_MS)} ms window, hitch above ${fixed(r.hitch_ms_per_s)} ms/s`,
     `  1-frame flashes  ${seen(r.flash)}`,
