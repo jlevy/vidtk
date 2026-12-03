@@ -509,7 +509,7 @@ describe('release retries', () => {
     assert.equal(tagVerified('1.2.1', 'release-1.2', undefined, true), false);
   });
 
-  it('requires a verified bundle for the package, signed workflow, tag and source commit', () => {
+  it('requires a verified bundle for the frozen digest, signed workflow, tag and source commit', () => {
     // Self-signed test certificate with this workflow URI as its only SAN. npm checks
     // the real certificate chain and bundle signature before returning the audit report.
     const rawBytes =
@@ -519,8 +519,11 @@ describe('release retries', () => {
     const slsa = 'https://slsa.dev/provenance/v1';
     const workflow = { ref, repository, path: '.github/workflows/release.yml' };
     const source = { uri: `git+${repository}@${ref}`, digest: { gitCommit: SHA } };
+    const sha512 = Buffer.from(tar.integrity.slice('sha512-'.length), 'base64').toString('hex');
+    const subject = { name: `pkg:npm/vidtk@${manifest.version}`, digest: { sha512 } };
     const statement = {
       predicateType: slsa,
+      subject: [subject],
       predicate: {
         buildDefinition: { externalParameters: { workflow }, resolvedDependencies: [source] },
       },
@@ -546,6 +549,11 @@ describe('release retries', () => {
         ],
       });
     verifyPublisher(report(), manifest, repository);
+    subject.digest.sha512 = '0'.repeat(128);
+    assert.throws(() => {
+      verifyPublisher(report(), manifest, repository);
+    }, /digest/);
+    subject.digest.sha512 = sha512;
     assert.throws(() => {
       verifyPublisher('{"verified":[]}', manifest, repository);
     }, /missing/);
@@ -568,7 +576,13 @@ describe('release retries', () => {
   it('creates only an absent release and rechecks the complete asset set after create', () => {
     const dir = mkdtempSync(join(tmpdir(), 'vidtk-retry-'));
     const api = `repos/${repo}/releases`;
-    const published = { id: 42, tag_name: manifest.tag, draft: false, prerelease: false };
+    const published = {
+      id: 42,
+      tag_name: manifest.tag,
+      draft: false,
+      prerelease: false,
+      immutable: true,
+    };
     const sum = checksums(manifest);
     const remote = { ...manifest, run: `https://github.com/${repo}/actions/runs/1` };
     const digest = (s: string) => `sha256:${createHash('sha256').update(s).digest('hex')}`;
@@ -617,6 +631,8 @@ describe('release retries', () => {
       tagCommit = SHA;
       releases = [{ ...published, draft: true }];
       assert.throws(check, /draft/);
+      releases = [{ ...published, immutable: false }];
+      assert.throws(check, /mutable/);
       releaseResponse = '[{}]';
       assert.throws(check, /unknown/);
       assert.throws(() => {

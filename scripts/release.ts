@@ -395,6 +395,7 @@ interface SignedBundle {
 
 interface ProvenanceStatement {
   predicateType: string;
+  subject?: { name: string; digest: { sha512: string } }[];
   predicate: {
     buildDefinition: {
       externalParameters: { workflow: { repository: string; path: string; ref: string } };
@@ -418,6 +419,23 @@ export function verifyPublisher(report: string, manifest: Manifest, repository: 
   const statement = JSON.parse(
     Buffer.from(dsseEnvelope.payload, 'base64').toString('utf8'),
   ) as ProvenanceStatement;
+  const targetIntegrity = manifest.artifacts[0]?.integrity ?? '';
+  const expectedDigest = Buffer.from(targetIntegrity.slice('sha512-'.length), 'base64').toString(
+    'hex',
+  );
+  if (
+    !targetIntegrity.startsWith('sha512-') ||
+    !statement.subject?.some(
+      (subject) =>
+        subject.name === `pkg:npm/vidtk@${manifest.version}` &&
+        subject.digest.sha512 === expectedDigest,
+    )
+  ) {
+    throw new Error(
+      `the signed provenance digest does not match the frozen tarball for ${manifest.tag}`,
+    );
+  }
+
   const definition = statement.predicate.buildDefinition;
   const path = '.github/workflows/release.yml';
   const ref = `refs/tags/${manifest.tag}`;
@@ -547,6 +565,7 @@ export function githubRelease(dir: string, read = output, write = run): void {
       tag_name: string;
       draft?: boolean;
       prerelease: boolean;
+      immutable?: boolean;
     }>(`${endpoint}?per_page=100`, read);
     if (releases.some((release) => typeof release.tag_name !== 'string')) {
       throw new Error('unknown GitHub release tag in list');
@@ -565,6 +584,11 @@ export function githubRelease(dir: string, read = output, write = run): void {
     ) {
       throw new Error(
         `inspect the GitHub Release for ${manifest.tag}; for a draft, compare all staged files with the frozen artifacts, upload only verified missing files, and publish the complete draft before retrying`,
+      );
+    }
+    if (release.immutable !== true) {
+      throw new Error(
+        `the GitHub Release ${manifest.tag} is mutable. Check repository immutable releases settings`,
       );
     }
     const assets = githubList<GitHubAsset>(`${endpoint}/${release.id}/assets?per_page=100`, read);

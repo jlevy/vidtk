@@ -70,7 +70,8 @@ vt-tx6t, and vt-u6qx).
    Its first successful trusted publish must complete within two days.
    A rehearsal and a run that finds identical bytes already on npm both skip that
    publish. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
-4. Push the protected tag on the rehearsed commit.
+4. Confirm that GitHub reports immutable releases enabled, then push the protected tag
+   on the rehearsed commit.
    The tag run builds its own tarball.
    At the `npm` environment review, compare its package version, commit, tarball
    SHA-256, SRI, and size to the rehearsal.
@@ -80,8 +81,8 @@ vt-tx6t, and vt-u6qx).
 5. After the run succeeds, verify that npm’s `latest` points to `0.1.0`, its provenance
    identifies the release commit and workflow, and the registry serves the same
    integrity as the release manifest.
-   Check the downloaded GitHub assets against the rehearsed tarball, then install the
-   exact npm version from an empty directory.
+   Confirm GitHub marks the release immutable, check its downloaded assets against the
+   rehearsed tarball, then install the exact npm version from an empty directory.
    Reject the unused bootstrap stage with maintainer 2FA. FDU and Metabrowser can adopt
    the npm version in separate changes after their demo checks pass.
 
