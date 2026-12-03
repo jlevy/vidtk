@@ -19,10 +19,14 @@ export function metricsSummary(metrics: Metrics): string {
   const flashes = steps.reduce((sum, step) => sum + step.flashes.length, 0);
   const blanks = steps.reduce((sum, step) => sum + step.blanks.length, 0);
   const missed = steps.reduce((sum, step) => sum + (step.pacing?.missed_frames ?? 0), 0);
+  const incomplete = steps.filter((step) => step.unexplained_gaps_ms.length > 0).length;
   return (
     `frames (advisory): ${plural(metrics.frames, 'frame')} at ${String(grid.cell_css)} CSS px a cell ` +
     `(${String(grid.width)}x${String(grid.height)}); ${plural(flashes, 'flash', 'flashes')}, ` +
-    `${plural(blanks, 'blank frame')}, ${plural(missed, 'frame')} missed in motion` +
+    `${plural(blanks, 'blank frame')}, ` +
+    (incomplete === 0
+      ? `${plural(missed, 'frame')} missed in motion`
+      : `pacing incomplete in ${plural(incomplete, 'step')}`) +
     (metrics.reordered === 0
       ? ''
       : `; ${plural(metrics.reordered, 'frame')} out of the camera's order, measured in it`)
@@ -57,7 +61,12 @@ export function stepMetricLines(step: StepMetrics, indent = '     '): string[] {
     );
   }
   const pacing = step.pacing;
-  if (pacing !== null) {
+  if (step.unexplained_gaps_ms.length > 0) {
+    lines.push(
+      `pacing: incomplete; ${plural(step.unexplained_gaps_ms.length, 'unexplained gap')} ` +
+        `between display changes (longest ${ms(Math.max(...step.unexplained_gaps_ms))})`,
+    );
+  } else if (pacing !== null) {
     lines.push(
       `pacing: ${plural(pacing.intervals_ms.length + pacing.runs, 'change')} over ${ms(pacing.motion_ms)}, ` +
         `longest stall ${ms(pacing.longest_stall_ms)}, ${plural(pacing.missed_frames, 'frame')} missed, ` +

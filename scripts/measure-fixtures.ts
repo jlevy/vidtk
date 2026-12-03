@@ -255,6 +255,13 @@ export const FIXTURES = {
     ],
     { repeats: 24, pageStillMs: 700 },
   ),
+  'unexplained-gap': fixture(
+    'the slide resumes after a 250 ms gap with no input or observed repeats',
+    [
+      { start_ms: FRAME_MS, frames: 3 },
+      { start_ms: 3 * FRAME_MS + 250, frames: 7 },
+    ],
+  ),
   typing: typing('5 keys 55 ms apart, each drawing its glyph and then a row of results'),
   'typing-stall': typing('the typing, with the third key’s row of results drawn a frame late', {
     lateKey: 2,

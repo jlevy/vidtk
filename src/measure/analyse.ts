@@ -20,8 +20,8 @@
  *   said it was still, where the track records it; a change after that is not the step's
  *   response (on the fixture take, the driver scrolled the page for the step's zoom 25 ms
  *   after the page's wait resolved), and is counted as a later change. Without the page's
- *   word, the transition runs while display changes follow each other within
- *   `STILL_WINDOW_MS`. Its last frame is the *final* frame.
+ *   word, the transition includes the step's later display changes. Its last frame is
+ *   the *final* frame. Unexplained gaps between changes leave the result unconfirmed.
  * - **First change**: the first frame that differs from the baseline, in the step's region
  *   if it has one. A gradual change, such as a fade, moves cells by less than
  *   `CHANGE_DELTA` a frame, so comparing each frame with the one before would find it late
@@ -41,11 +41,12 @@
  *
  * A gap is not a drop. A screencast delivers a frame only when something drew, so a long
  * gap while the page is still is correct: pacing is judged only inside runs of display
- * changes, and a gap longer than the still window ends a run rather than counting as a
- * stall. So does a gap with an input in it, such as the pause between two keys or two
- * wheel turns: the display was waiting on the input, not missing frames. A camera that
- * delivers repeats has them pruned after the take (`pruneRepeatedFrames`,
- * src/core/frames.ts), so a repeat shows here only as a jump in the camera's frame
+ * changes. A gap longer than the still window ends a run; if no input or pruned repeats
+ * explain it, resumed activity makes settle unconfirmed and pacing incomplete. A gap
+ * with an input in it, such as the pause between two keys or two wheel turns, waited on
+ * the input rather than the display. A camera that delivers repeats has them pruned
+ * after the take (`pruneRepeatedFrames`, src/core/frames.ts), so a repeat shows here
+ * only as a jump in the camera's frame
  * numbers; its interval is counted from the frames that changed, which is the same.
  *
  * Every threshold is a named constant with the measurement that set it. They are
@@ -318,11 +319,17 @@ export interface StepMetrics {
   settle_ms: number | null;
   /**
    * Whether the still window after the settle passed, inside the step, with no frame that
-   * differs from the final one.
+   * differs from the final one, and no unexplained gap occurred in the transition.
    */
   settled: boolean;
+  /**
+   * Gaps longer than the still window between display changes before the page's still,
+   * in milliseconds, with neither an input nor enough pruned repeats to account for
+   * their expected frames. The camera cannot distinguish a pause from lost motion.
+   */
+  unexplained_gaps_ms: number[];
   page: PageTimes | null;
-  /** Null when no run of two or more changes happened: a single change has no pacing. */
+  /** Null when no run of two or more changes happened, or unexplained gaps make it incomplete. */
   pacing: Pacing | null;
   flashes: Flash[];
   blanks: Blank[];
@@ -577,9 +584,11 @@ export function analyseFrames(
     const stillAt = window.page_still_at_ms;
     const inTransition = (i: number): boolean => stillAt === null || at(i) <= stillAt;
     // The first change, against the baseline; the final frame, the last before the page's
-    // still when it said so, or else the last display change of those that follow each
-    // other within the still window; and the settle, the first frame from which every
-    // frame to the final one is within the change threshold of it.
+    // still when it said so, or else the last display change; and the settle, the first
+    // frame from which every frame to the final one is within the change threshold of it.
+    // A later change across an unexplained gap cannot prove an earlier end to the response.
+    const unexplainedGaps: number[] = [];
+    const missedIn = (gap: number): number => Math.max(0, Math.round(gap / interval) - 1);
     const span = ((): { first: number; final: number; settle: number } | null => {
       const first =
         baseline === undefined
@@ -589,16 +598,27 @@ export function analyseFrames(
         return null;
       }
       let final = first;
+      let previousChange = first;
+      let repeatsSinceChange = 0;
       for (const i of inStep) {
         if (i <= first || !inTransition(i)) {
           continue;
         }
-        if (stillAt !== null) {
-          final = i;
-        } else if (display(i)) {
-          if (at(i) - at(final) > still) {
-            break;
+        repeatsSinceChange += repeatsBefore(i);
+        const isDisplayChange = display(i);
+        if (isDisplayChange) {
+          const gap = at(i) - at(previousChange);
+          if (
+            gap > still &&
+            !inputBetween(previousChange, i) &&
+            repeatsSinceChange < missedIn(gap)
+          ) {
+            unexplainedGaps.push(round1(gap));
           }
+          previousChange = i;
+          repeatsSinceChange = 0;
+        }
+        if (stillAt !== null || isDisplayChange) {
           final = i;
         }
       }
@@ -640,9 +660,8 @@ export function analyseFrames(
       }
     }
     const moving = runs.filter((run) => run.length > 1);
-    const missedIn = (gap: number): number => Math.max(0, Math.round(gap / interval) - 1);
     let pacing: Pacing | null = null;
-    if (moving.length > 0) {
+    if (moving.length > 0 && unexplainedGaps.length === 0) {
       const intervals = moving.flatMap((run) => run.slice(1).map((i, k) => at(i) - at(run[k]!)));
       const missed = intervals.reduce((sum, gap) => sum + missedIn(gap), 0);
       const motion = moving.reduce((sum, run) => sum + at(run.at(-1)!) - at(run[0]!), 0);
@@ -761,9 +780,11 @@ export function analyseFrames(
       settle_ms: settle === null ? null : since(at(settle)),
       settled:
         settle !== null &&
+        unexplainedGaps.length === 0 &&
         (after === undefined
           ? at(settle) + still <= window.end_ms
           : at(after) - at(settle) > still),
+      unexplained_gaps_ms: unexplainedGaps,
       page: window.page,
       pacing,
       flashes,

@@ -48,7 +48,7 @@ import {
   decodeFrames,
   MAX_DECODED_BYTES,
 } from '../src/measure/decode.js';
-import { metricsSummary } from '../src/measure/report.js';
+import { metricsSummary, stepMetricLines } from '../src/measure/report.js';
 import {
   cameraOrder,
   type Metrics,
@@ -140,15 +140,95 @@ describe('the analysers on synthetic frames', () => {
     assert.equal(gap.pacing.longest_stall_ms, 0);
     assert.equal(gap.repeats, 24, 'the pruned repeats are counted, as repeats');
     near(gap.settle_ms, 2 * FRAME_MS + 4 * FRAME_MS + 400 + 4 * FRAME_MS);
+    assert.deepEqual(gap.unexplained_gaps_ms, []);
+    const { sequence, window } = FIXTURES['still-gap'];
+    const [withoutPage] = analyseFrames(sequence, [{ ...window, page_still_at_ms: null }]).steps;
+    assert.equal(withoutPage?.settle_ms, gap.settle_ms);
+    assert.equal(withoutPage.settled, true, 'pruned repeats account for the held content');
+    assert.equal(withoutPage.pacing?.missed_frames, 0);
   });
 
-  it('end the transition at the gap when the page did not say it was still', () => {
-    const { sequence, window } = FIXTURES['still-gap'];
-    const [gap] = analyseFrames(sequence, [{ ...window, page_still_at_ms: null }]).steps;
-    near(gap?.settle_ms, 2 * FRAME_MS + 4 * FRAME_MS);
-    assert.equal(gap?.later_changes, 5);
-    assert.equal(gap.pacing?.missed_frames, 0);
-  });
+  it.each([166.7, 250])(
+    'marks resumed activity across an unexplained %s ms gap incomplete',
+    (gap) => {
+      const times = [16.7, 33.4, 50.1, 50.1 + gap, 66.8 + gap, 83.5 + gap];
+      const frames: LumaFrame[] = [
+        { t_ms: 900, index: 0, luma: new Uint8Array(128).fill(20) },
+        ...times.map((t, k) => ({
+          t_ms: 1000 + t,
+          index: k + 1,
+          luma: new Uint8Array(128).fill(40 + k * 20),
+        })),
+      ];
+      const sequence = { width: 16, height: 8, cell_css: 1, frames };
+      const [uncertain] = analyseFrames(sequence, [step()]).steps;
+      assert.equal(uncertain?.settled, false);
+      assert.equal(uncertain.pacing, null, 'the omitted interval cannot support clean pacing');
+      near(uncertain.settle_ms, times.at(-1)!);
+      assert.equal(uncertain.first_change_ms, 16.7);
+      assert.equal(uncertain.changes, 6);
+      assert.equal(uncertain.later_changes, 0, 'resumed activity remains part of the response');
+      assert.deepEqual(uncertain.unexplained_gaps_ms, [gap]);
+      const text = stepMetricLines(uncertain).join('\n');
+      assert.match(text, /settle .* \(unconfirmed\)/);
+      assert.match(text, /pacing: incomplete; 1 unexplained gap/);
+      assert.doesNotMatch(text, /0 frames missed/);
+
+      const measured: Metrics = {
+        kind: 'vidtk.metrics',
+        metrics_version: METRICS_VERSION,
+        title: null,
+        backend: null,
+        camera: null,
+        frames: frames.length,
+        grid: { width: 16, height: 8, cell_css: 1 },
+        reordered: 0,
+        parameters: DEFAULT_PARAMETERS,
+        steps: [uncertain, measureFixture('clean')],
+        timeline: [],
+      };
+      assert.match(metricsSummary(measured), /pacing incomplete in 1 step/);
+      assert.doesNotMatch(metricsSummary(measured), /0 frames missed/);
+
+      const repeated = (count: number): FrameSequence => ({
+        ...sequence,
+        frames: frames.map((frame, i) => ({ ...frame, index: i + (i >= 4 ? count : 0) })),
+      });
+      const [sparseRepeats] = analyseFrames(repeated(1), [step()]).steps;
+      assert.deepEqual(
+        sparseRepeats?.unexplained_gaps_ms,
+        [gap],
+        'one repeat cannot explain the gap',
+      );
+      assert.equal(sparseRepeats.pacing, null);
+      const [observedHold] = analyseFrames(repeated(Math.round(gap / FRAME_MS) - 1), [
+        step(),
+      ]).steps;
+      assert.deepEqual(observedHold?.unexplained_gaps_ms, []);
+      assert.equal(observedHold.settled, true);
+      assert.equal(observedHold.pacing?.missed_frames, 0);
+
+      const [input] = analyseFrames(sequence, [step({ inputs_ms: [1000, 1100] })]).steps;
+      assert.ok(input !== undefined);
+      near(input.settle_ms, times.at(-1)!);
+      assert.equal(input.settled, true);
+      assert.deepEqual(input.unexplained_gaps_ms, []);
+      assert.equal(input.pacing?.runs, 2);
+      assert.equal(input.pacing.missed_frames, 0, 'the gap waited on a new input');
+
+      const [page] = analyseFrames(sequence, [step({ page_still_at_ms: 1160 })]).steps;
+      assert.equal(page?.settle_ms, 50.1);
+      assert.equal(page.settled, true);
+      assert.deepEqual(page.unexplained_gaps_ms, []);
+      assert.equal(page.later_changes, 3);
+      assert.equal(page.pacing?.missed_frames, 0, 'the gap crossed the page’s still boundary');
+
+      const [latePage] = analyseFrames(sequence, [step({ page_still_at_ms: 1500 })]).steps;
+      assert.equal(latePage?.settled, false, 'a later page still does not explain an earlier gap');
+      assert.deepEqual(latePage.unexplained_gaps_ms, [gap]);
+      assert.equal(latePage.pacing, null);
+    },
+  );
 
   it('end the transition where the page said it was still', () => {
     const { sequence, window } = FIXTURES.clean;

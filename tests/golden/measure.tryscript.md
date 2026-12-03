@@ -16,7 +16,9 @@ The lines are the ones `vidtk audit` prints under a step.
 # Test: each defect trips its analyser, and the clean control trips none
 
 A gap while the page is still is not a stall: `still-gap`’s two slides are 400 ms apart,
-and pacing counts no frame missed.
+and pacing counts no frame missed because its pruned repeats account for the held page.
+When activity resumes after an unexplained long gap, `unexplained-gap` reports its final
+observed change as an unconfirmed settle and leaves pacing incomplete.
 Nor is the pause between two keys: `typing` judges each key’s response on its own, and
 `typing-stall` still finds the frame one of them missed.
 A fade moves most frames by no more than the change threshold, so `fade` finds its first
@@ -48,6 +50,9 @@ slow-settle: a slower slide of 36 frames
 still-gap: two slides 400 ms apart, the page still and its 24 repeats pruned between them
   frames after the first input: first change 33 ms, settle 567 ms
   pacing: 10 changes over 133 ms, longest stall 0 ms, 0 frames missed, hitch 0 ms/s, dropped 0% worst, 0% p95
+unexplained-gap: the slide resumes after a 250 ms gap with no input or observed repeats
+  frames after the first input: first change 17 ms, settle 400 ms (unconfirmed)
+  pacing: incomplete; 1 unexplained gap between display changes (longest 250 ms)
 typing: 5 keys 55 ms apart, each drawing its glyph and then a row of results
   frames after the first input: first change 17 ms, settle 253 ms
   pacing: 10 changes over 83 ms, longest stall 0 ms, 0 frames missed, hitch 0 ms/s, dropped 0% worst, 0% p95
@@ -83,6 +88,7 @@ $ measure-fixtures --json stall
     "first_change_ms": 33.3,
     "settle_ms": 183.3,
     "settled": true,
+    "unexplained_gaps_ms": [],
     "page": null,
     "pacing": {
       "runs": 1,
@@ -116,6 +122,10 @@ $ measure-fixtures --json stall
 
 ```console
 $ measure-fixtures nonesuch 2>&1
-measure-fixtures: no fixture named nonesuch; the fixtures are clean, stall, flash, blank, latency, slow-settle, still-gap, typing, typing-stall, fade, fade-stall
+measure-fixtures: no fixture named nonesuch; the fixtures are clean, stall, flash, blank, latency, slow-settle, still-gap, unexplained-gap, typing, typing-stall, fade, fade-stall
 ? 2
 ```
+
+<!-- This document follows common-doc-guidelines.md.
+See github.com/jlevy/practical-prose and review guidelines before editing.
+-->

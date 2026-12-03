@@ -67,11 +67,25 @@ export function analysisGrid(
   devicePerCss: number,
   frames: number,
 ): { width: number; height: number; cell_css: number } {
+  const cssWidth = device.width / devicePerCss;
+  const cssHeight = device.height / devicePerCss;
+  const validDimension = (value: number): boolean => value > 0 && value <= Number.MAX_SAFE_INTEGER;
+  if (
+    !validDimension(device.width) ||
+    !validDimension(device.height) ||
+    !validDimension(devicePerCss) ||
+    !validDimension(cssWidth) ||
+    !validDimension(cssHeight) ||
+    !Number.isSafeInteger(frames) ||
+    frames < 0 ||
+    frames > MAX_DECODED_BYTES
+  ) {
+    throw new Error('cannot choose a measurement grid for these frame dimensions or count');
+  }
   for (let cell = CELL_CSS_PX; ; cell *= 2) {
-    const side = cell * devicePerCss;
-    const width = Math.max(1, Math.round(device.width / side));
-    const height = Math.max(1, Math.round(device.height / side));
-    if (frames * width * height <= MAX_DECODED_BYTES || (width === 1 && height === 1)) {
+    const width = Math.max(1, Math.round(cssWidth / cell));
+    const height = Math.max(1, Math.round(cssHeight / cell));
+    if (frames * width * height <= MAX_DECODED_BYTES) {
       return { width, height, cell_css: cell };
     }
   }

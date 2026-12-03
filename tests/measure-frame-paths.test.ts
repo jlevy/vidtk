@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { it } from 'vitest';
 import { PACKAGE_ROOT } from '../src/core/paths.js';
-import { frameDirectory, frameImagePath } from '../src/measure/decode.js';
+import { analysisGrid, frameDirectory, frameImagePath } from '../src/measure/decode.js';
 
 it('uses only named regular images inside the take’s real frame directory', () => {
   const take = mkdtempSync(join(tmpdir(), 'vidtk-measure-paths-'));
@@ -27,4 +27,13 @@ it('uses only named regular images inside the take’s real frame directory', ()
   } finally {
     rmSync(take, { recursive: true, force: true });
   }
+});
+
+it('rejects invalid measurement dimensions and scale', () => {
+  assert.throws(() => analysisGrid({ width: 0, height: 10 }, 1, 2), /measurement grid/);
+  assert.throws(() => analysisGrid({ width: 10, height: 10 }, 0, 2), /measurement grid/);
+  assert.throws(
+    () => analysisGrid({ width: 10, height: 10 }, Number.MIN_VALUE, 2),
+    /measurement grid/,
+  );
 });
