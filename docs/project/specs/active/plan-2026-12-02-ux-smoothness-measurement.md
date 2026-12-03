@@ -161,8 +161,8 @@ no dependencies, draws on every animation frame:
   rotating at known degrees per frame, so judder shows as uneven displacement.
 - **Full-screen transitions** of known duration and easing: a fade, a slide, and a wipe,
   each started by a scripted step, with the page’s own timings as a reference.
-- **Markers:** a key-colour flash on each input, so input-to-change latency has a known
-  zero.
+- **Markers:** a key-colour flash gives each input a visible reference.
+  Its timing includes page rendering and capture delay.
 - **Positive controls:** on cue, the page injects a hitch of 1, 2, and 4 frames by
   blocking its main thread, a layout shift of known size and distance, and a one-frame
   flash. The analyser must find each one, at the right step, with the right size.
