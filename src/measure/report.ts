@@ -22,7 +22,10 @@ export function metricsSummary(metrics: Metrics): string {
   return (
     `frames (advisory): ${plural(metrics.frames, 'frame')} at ${String(grid.cell_css)} CSS px a cell ` +
     `(${String(grid.width)}x${String(grid.height)}); ${plural(flashes, 'flash', 'flashes')}, ` +
-    `${plural(blanks, 'blank frame')}, ${plural(missed, 'frame')} missed in motion`
+    `${plural(blanks, 'blank frame')}, ${plural(missed, 'frame')} missed in motion` +
+    (metrics.reordered === 0
+      ? ''
+      : `; ${plural(metrics.reordered, 'frame')} out of the camera's order, measured in it`)
   );
 }
 

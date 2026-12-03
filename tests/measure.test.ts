@@ -8,7 +8,14 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -26,12 +33,22 @@ import {
   analyseFrames,
   CHANGE_DELTA,
   CHANGE_MIN_CELLS,
+  DEFAULT_PARAMETERS,
+  FLASH_TILE_CELLS,
   type FrameSequence,
   type LumaFrame,
   type StepWindow,
 } from '../src/measure/analyse.js';
 import { analysisGrid, CELL_CSS_PX, MAX_DECODED_BYTES } from '../src/measure/decode.js';
-import { type Metrics, measureTake, METRICS_VERSION, stepWindows } from '../src/measure/take.js';
+import { metricsSummary } from '../src/measure/report.js';
+import {
+  cameraOrder,
+  type Metrics,
+  measureTake,
+  METRICS_VERSION,
+  parametersForCell,
+  stepWindows,
+} from '../src/measure/take.js';
 
 const FIXTURE_TAKE = join(PACKAGE_ROOT, 'tests/fixtures/same-frames-gui/take');
 
@@ -45,6 +62,7 @@ const step = (overrides: Partial<StepWindow> = {}): StepWindow => ({
   page_still_at_ms: null,
   page: null,
   region: null,
+  inputs_ms: [1000],
   ...overrides,
 });
 
@@ -141,6 +159,138 @@ describe('the analysers on synthetic frames', () => {
     assert.equal(boxed?.changes, 2, 'the box appearing and going; the bar is outside');
     assert.equal(boxed.flashes.length, 1);
   });
+
+  it('do not count the pause between keys as a stall, and find one between them', () => {
+    const typing = measureFixture('typing');
+    assert.equal(typing.pacing?.runs, 5, 'each key’s response is a run of its own');
+    assert.equal(typing.pacing.missed_frames, 0);
+    assert.equal(typing.pacing.longest_stall_ms, 0);
+    const stalled = measureFixture('typing-stall');
+    assert.equal(stalled.pacing?.missed_frames, 1);
+    near(stalled.pacing.longest_stall_ms, 2 * FRAME_MS);
+  });
+
+  it('do not count the pause between keys as a stall when each key draws one frame', () => {
+    // Five glyphs 55 ms apart, as typing at 220 words a minute draws them: once read as 8
+    // missed frames and a hitch of 606 ms/s.
+    const glyphs = (count: number): Uint8Array => {
+      const luma = new Uint8Array(16 * 8).fill(240);
+      for (let g = 0; g < count; g++) {
+        luma[16 + g] = 40;
+        luma[32 + g] = 40;
+      }
+      return luma;
+    };
+    const keys = [0, 1, 2, 3, 4].map((k) => 1000 + 55 * k);
+    const frames: LumaFrame[] = [
+      { t_ms: 900, index: null, luma: glyphs(0) },
+      ...keys.map((key, k) => ({ t_ms: key + 16, index: null, luma: glyphs(k + 1) })),
+    ];
+    const [typed] = analyseFrames({ width: 16, height: 8, cell_css: 1, frames }, [
+      step({ page_still_at_ms: 1306, inputs_ms: keys }),
+    ]).steps;
+    assert.equal(typed?.changes, 5);
+    assert.equal(typed.pacing, null, 'no change follows another without a key between');
+  });
+
+  it('follow a gradual change from the baseline to the final frame', () => {
+    const fade = measureFixture('fade');
+    // Paper dims past the threshold 7 frames after the input (by 6), and is within it of the
+    // final frame 26 frames after (by 4); every frame between moved, by 1 to 5 levels.
+    near(fade.first_change_ms, 7 * FRAME_MS);
+    near(fade.settle_ms, 26 * FRAME_MS);
+    assert.equal(fade.changes, 20);
+    assert.equal(fade.pacing?.missed_frames, 0);
+    const stalled = measureFixture('fade-stall');
+    assert.equal(stalled.pacing?.missed_frames, 2);
+    near(stalled.pacing.longest_stall_ms, 3 * FRAME_MS);
+  });
+
+  it('count every frame of a linear fade that moves each frame by less than the threshold', () => {
+    // 240 to 40 over 45 frames, 4 or 5 levels a frame: once read as 20 changes and 23
+    // missed frames.
+    const frames: LumaFrame[] = [{ t_ms: 900, index: null, luma: new Uint8Array(128).fill(240) }];
+    for (let n = 1; n <= 45; n++) {
+      const value = Math.round(240 - (200 * n) / 45);
+      frames.push({
+        t_ms: 1000 + n * FRAME_MS,
+        index: null,
+        luma: new Uint8Array(128).fill(value),
+      });
+    }
+    const [faded] = analyseFrames({ width: 16, height: 8, cell_css: 1, frames }, [
+      step({ end_ms: 2500, page_still_at_ms: 1000 + 45 * FRAME_MS + 70 }),
+    ]).steps;
+    near(faded?.first_change_ms, 2 * FRAME_MS);
+    near(faded?.settle_ms, 44 * FRAME_MS);
+    assert.equal(faded?.changes, 43);
+    assert.equal(faded.pacing?.missed_frames, 0);
+  });
+});
+
+describe('the camera’s order', () => {
+  // Each glyph is 2×2 dark cells in a tile of its own; the camera drew 0 to 4 glyphs in
+  // frames 0 to 4, but frame 3's time went back before frame 2's.
+  const glyphs = (t_ms: number, index: number): LumaFrame => {
+    const luma = new Uint8Array(40 * 8).fill(240);
+    for (let g = 0; g < index; g++) {
+      for (const cell of [80, 81, 120, 121]) {
+        luma[cell + 8 * g] = 40;
+      }
+    }
+    return { t_ms, index, luma };
+  };
+  const byTime = [
+    glyphs(900, 0),
+    glyphs(1025, 1),
+    glyphs(1042, 3),
+    glyphs(1050, 2),
+    glyphs(1066, 4),
+  ];
+  const window = step({ page_still_at_ms: 1140 });
+
+  it('puts frames back in it, with no time earlier than the frame before', () => {
+    const files = byTime.map((frame) => ({
+      file: `${String(frame.index)}.jpg`,
+      t_ms: frame.t_ms,
+      index: frame.index,
+    }));
+    const { frames, reordered } = cameraOrder(files);
+    assert.equal(reordered, 1);
+    assert.deepEqual(
+      frames.map((frame) => [frame.index, frame.t_ms]),
+      [
+        [0, 900],
+        [1, 1025],
+        [2, 1050],
+        [3, 1050],
+        [4, 1066],
+      ],
+    );
+    const inOrder = frames.map((frame) => ({
+      ...byTime.find((f) => f.index === frame.index)!,
+      ...frame,
+    }));
+    const [typed] = analyseFrames({ width: 40, height: 8, cell_css: 1, frames: inOrder }, [
+      window,
+    ]).steps;
+    assert.deepEqual(typed?.flashes, [], 'a glyph drawn before its neighbour is no flash');
+    assert.equal(typed.repeats, 0);
+    const unnumbered = files.map((file) => ({
+      ...file,
+      index: file.index === 2 ? null : file.index,
+    }));
+    assert.deepEqual(cameraOrder(unnumbered), { frames: unnumbered, reordered: 0 });
+  });
+
+  it('counts repeats from the highest number before a frame', () => {
+    const { timeline } = analyseFrames({ width: 40, height: 8, cell_css: 1, frames: byTime }, []);
+    assert.deepEqual(
+      timeline.map((entry) => entry.repeats),
+      [0, 0, 1, 0, 0],
+      'frame 4 follows 3, whatever came between',
+    );
+  });
 });
 
 describe('change detection', () => {
@@ -223,6 +373,14 @@ describe('the analysis grid', () => {
     assert.equal(grid.cell_css, 2 * CELL_CSS_PX);
     assert.ok(frames * grid.width * grid.height <= MAX_DECODED_BYTES);
   });
+
+  it('keeps the flash tiles their size in CSS px at a larger cell', () => {
+    for (const cell of [CELL_CSS_PX, 2 * CELL_CSS_PX, 4 * CELL_CSS_PX]) {
+      const tile = parametersForCell(DEFAULT_PARAMETERS, cell).flash_tile_cells;
+      assert.equal(tile * cell, FLASH_TILE_CELLS * CELL_CSS_PX);
+    }
+    assert.equal(parametersForCell(DEFAULT_PARAMETERS, 1024).flash_tile_cells, 1);
+  });
 });
 
 describe('stepWindows on the fixture take’s track', () => {
@@ -240,6 +398,16 @@ describe('stepWindows on the fixture take’s track', () => {
         ['key Escape', 'input', 5414.7],
       ],
     );
+  });
+
+  it('carries every input each step sent, which bounds its runs of changes', () => {
+    const typed = windows[4]!;
+    assert.deepEqual(
+      typed.inputs_ms.map((t) => Math.round(t * 10) / 10),
+      [4712.9, 4715.6, 4740.5, 4741.9],
+      'a and b, each down and up',
+    );
+    assert.deepEqual(windows[2]!.inputs_ms, [], 'a step with no input');
   });
 
   it('moves the page’s own times onto the step’s anchor', () => {
@@ -354,7 +522,8 @@ describe.skipIf(ffmpeg === undefined)('the fixture take, decoded (ffmpeg)', () =
         first: 22.6,
         settle: 38.1,
         changes: 2,
-        missed: 0,
+        // The second change answers the second key, sent between the two: no motion.
+        missed: null,
         flashes: 1,
         blanks: 0,
         later: 1,
@@ -379,7 +548,7 @@ describe.skipIf(ffmpeg === undefined)('the fixture take, decoded (ffmpeg)', () =
     ]);
   });
 
-  it('is written beside a take by vidtk audit, and printed under each step', () => {
+  it('is written into a take by vidtk audit, and printed under each step', () => {
     const take = join(scratch, 'fixture.take');
     cpSync(FIXTURE_TAKE, take, { recursive: true });
     const audit = spawnSync(process.execPath, [CLI_MAIN, 'audit', take], {
@@ -391,5 +560,28 @@ describe.skipIf(ffmpeg === undefined)('the fixture take, decoded (ffmpeg)', () =
     assert.deepEqual(written, metrics);
     assert.match(audit.stdout, /^frames \(advisory\): 18 frames at 4 CSS px a cell/m);
     assert.match(audit.stdout, /^ {5}flash at 23 ms for 16 ms \(1 frame\) in 32,184 736x316$/m);
+  });
+
+  it('measures in the camera’s order a track whose frame times went backwards', () => {
+    // Frame 13, the second key's, stamped 5 ms before frame 12, the flash before it.
+    const records = readTrack(join(FIXTURE_TAKE, 'track.jsonl')).map((record) =>
+      record.kind === 'frame' && record.index === 13 ? { ...record, t: 4.7305 } : record,
+    );
+    const inverted = [...records].sort((a, b) => a.t - b.t);
+    const measured = measureTake(FIXTURE_TAKE, inverted);
+    assert.equal(measured?.reordered, 1);
+    const indices = measured.timeline.map((entry) => entry.index ?? -1);
+    assert.deepEqual(
+      indices,
+      [...indices].sort((a, b) => a - b),
+    );
+    assert.equal(
+      measured.steps.reduce((sum, s) => sum + s.repeats, 0),
+      0,
+      'a frame number that went back is no repeat',
+    );
+    const typed = measured.steps.find((s) => s.label === 'type ab');
+    assert.equal(typed?.flashes.length, 1, 'the one flash, and no other');
+    assert.match(metricsSummary(measured), /; 1 frame out of the camera's order, measured in it$/);
   });
 });

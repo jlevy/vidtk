@@ -15,8 +15,13 @@ The lines are the ones `vidtk audit` prints under a step.
 
 # Test: each defect trips its analyser, and the clean control trips none
 
-A gap while the page is still is not a stall: the last fixture’s two slides are 400 ms
-apart, and pacing counts no frame missed.
+A gap while the page is still is not a stall: `still-gap`’s two slides are 400 ms apart,
+and pacing counts no frame missed.
+Nor is the pause between two keys: `typing` judges each key’s response on its own, and
+`typing-stall` still finds the frame one of them missed.
+A fade moves most frames by no more than the change threshold, so `fade` finds its first
+change against the frame before the input and its settle against its final frame, and
+counts every frame between as a change.
 
 ```console
 $ measure-fixtures
@@ -43,6 +48,18 @@ slow-settle: a slower slide of 36 frames
 still-gap: two slides 400 ms apart, the page still and its 24 repeats pruned between them
   frames after the first input: first change 33 ms, settle 567 ms
   pacing: 10 changes over 133 ms, longest stall 0 ms, 0 frames missed, hitch 0 ms/s, dropped 0% worst, 0% p95
+typing: 5 keys 55 ms apart, each drawing its glyph and then a row of results
+  frames after the first input: first change 17 ms, settle 253 ms
+  pacing: 10 changes over 83 ms, longest stall 0 ms, 0 frames missed, hitch 0 ms/s, dropped 0% worst, 0% p95
+typing-stall: the typing, with the third key’s row of results drawn a frame late
+  frames after the first input: first change 17 ms, settle 253 ms
+  pacing: 10 changes over 100 ms, longest stall 33 ms, 1 frame missed, hitch 167 ms/s, dropped 16.7% worst, 16.7% p95
+fade: the page dims over 30 frames with ease-in-out, by at most 5 levels a frame
+  frames after the first input: first change 117 ms, settle 433 ms
+  pacing: 20 changes over 317 ms, longest stall 0 ms, 0 frames missed, hitch 0 ms/s, dropped 0% worst, 0% p95
+fade-stall: the fade, with 2 frames in its middle never delivered
+  frames after the first input: first change 117 ms, settle 433 ms
+  pacing: 18 changes over 317 ms, longest stall 50 ms, 2 frames missed, hitch 105 ms/s, dropped 10.5% worst, 10.5% p95
 ? 0
 ```
 
@@ -99,6 +116,6 @@ $ measure-fixtures --json stall
 
 ```console
 $ measure-fixtures nonesuch 2>&1
-measure-fixtures: no fixture named nonesuch; the fixtures are clean, stall, flash, blank, latency, slow-settle, still-gap
+measure-fixtures: no fixture named nonesuch; the fixtures are clean, stall, flash, blank, latency, slow-settle, still-gap, typing, typing-stall, fade, fade-stall
 ? 2
 ```
