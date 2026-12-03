@@ -59,8 +59,8 @@ before they can gate CI.
 - **Cameras.**
   - Chrome `screencast` uses CDP `Page.startScreencast` with `everyNthFrame: 1`. Frames
     arrive only when the compositor draws, each with Chrome’s own timestamp (`wall_ms`)
-    and the time vidtk received it (`received_ms`). The 60 fps setting
-    (`video.camera.fps`) is a ceiling, not a rate.
+    and the time vidtk received it (`received_ms`). Chrome controls the delivery rate.
+    The `video.camera.fps` setting applies to the stepped camera.
   - Chrome `stepped` drives virtual time and takes screenshots.
     It was meant to be deterministic and in practice is not.
   - macOS `camera-window` uses ScreenCaptureKit through the in-process host.
@@ -178,7 +178,7 @@ calibration scenario and writes `calibration.json`:
 | Refresh rate | Detected from the barcode’s frame intervals |
 | Delivered rate | Captured frames per second during constant motion |
 | Dropped, repeated, partial | Counted against the barcode and colour bar |
-| Timestamp error | Capture timestamp minus the page’s own `performance.now()` |
+| Timestamp error | Compare capture time to `performance.timeOrigin + performance.now()` after aligning the clocks, and record the alignment uncertainty |
 | Input-to-first-frame | Marker flash to first captured frame showing it |
 | Fidelity | Exact match of the barcode and glyphs; SSIM of a still frame |
 | Overhead | Page frame time with the camera on versus off, interleaved |
