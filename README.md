@@ -1,8 +1,8 @@
 # vidtk
 
 vidtk is an open-source tool for making demo videos from scripts.
-It records terminal and web apps on Linux and macOS, and WebKit-based native apps on
-macOS.
+Terminal and web recording run on Linux and macOS. On macOS, vidtk can also record a
+native window that hosts a WebKit UI.
 
 Give vidtk a scenario with the commands to run and the controls to use.
 It drives the real interface, records the session, and checks the video against the
@@ -57,8 +57,8 @@ For an editor that supports JSON Schema, use
 
 A terminal scenario runs commands in a pseudoterminal.
 asciinema records their output and timing.
-[xterm.js](https://xtermjs.org/) renders the recording frame by frame, so a command that
-took two seconds on your machine takes two seconds in the video.
+[xterm.js](https://github.com/xtermjs/xterm.js) renders the recording frame by frame, so
+a command that took two seconds on your machine takes two seconds in the video.
 
 ```yaml
 title: "Node.js version"
@@ -185,14 +185,14 @@ current project, or add `--user` for a user-wide installation.
 | vidtk | Terminals, web apps, and WebKit-based macOS windows | A scenario drives the app. vidtk checks the finished video against the recording. |
 | [VHS](https://github.com/charmbracelet/vhs) | Terminals | A tape file types commands and controls the recording. |
 | asciinema and [agg](https://github.com/asciinema/agg) | Terminal casts and GIFs | Record a live session or a command, then render the cast as a GIF. An external driver can script the session. |
-| [Webreel](https://webreel.dev/) | Browser pages | A JSON script drives Chrome. The recording can include cursor animation, keystroke overlays, and sound effects. |
+| [Webreel](https://github.com/vercel-labs/webreel) | Browser pages | A JSON script drives Chrome. The recording can include cursor animation, keystroke overlays, and sound effects. |
 | [Playwright](https://github.com/microsoft/playwright) | Browser pages | A test or script drives the browser and can record video. The agent CLI can add chapters and callouts. |
 | [OBS Studio](https://github.com/obsproject/obs-studio) | Desktop, apps, and windows | Capture a live session or one driven by external automation. WebSocket commands can control the recorder. |
 | [Screen Studio](https://screen.studio/) | macOS screens, apps, and windows | Record an interaction, then edit its zooms and cursor effects. |
 
 See the
 [comparison and sources](docs/project/research/research-2026-12-02-demo-recording-tools.md)
-for each tool’s recording and verification features.
+for more tools, including Voilà, DemoTape, and newer desktop recorders.
 
 ## Development
 
