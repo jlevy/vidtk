@@ -1,6 +1,11 @@
-# Plan for Calibration and Stall Analysis
+# Calibration and Stall Analysis Design Notes
 
-Draft · 2026-12-03
+Superseded design · 2026-12-03
+
+The [GUI guide](../../guide/gui.md#check-ui-smoothness) documents the shipped workflow:
+a motion and blank control, a matching configuration check, and an advisory app audit.
+The richer timing and stall analysis below records proposals from the earlier reviews.
+Further research is tracked under `vt-wquq` and `vt-hkcx`.
 
 ## Overview
 
@@ -10,7 +15,7 @@ controls were recovered, and replay the analysis offline.
 Independently, improve how `vidtk audit` groups captured updates when Chrome delivers
 frames in bursts. Keep overall quality grades, calibrated audit thresholds, and CI
 performance budgets out of this release.
-[UX continuity plan](plan-2026-12-02-ux-smoothness-measurement.md)
+[UX continuity plan](../specs/active/plan-2026-12-02-ux-smoothness-measurement.md)
 
 ## What the Reviews Established
 
@@ -124,7 +129,7 @@ retains an honest failed report before advertising that backend for calibration.
 | File and run lifecycle | A nonempty destination survives unchanged. A malformed or failed first run preserves a valid second run without lending its identity to that run. An interrupted run leaves diagnosable artifacts. Invalid frames fail within bounded work. |
 | Synthetic timing | A 100 ms timestamp shift changes the measured offset by 100 ms. A clean transition, bunched update, intentional pause, deliberate slow cadence, and long unresolved gap have distinct results. Cover both sides of the existing 100 and 150 ms boundaries and gaps out to one second. |
 | Live capture | Run real Chrome on Linux and macOS. Assert a readable take and internally consistent data. Use the page’s retained timestamps for cadence checks instead of a fixed 60 Hz runner assumption. Check known control recovery separately on fixtures. Preserve diagnostics when live capture fails. Validate native capture separately. |
-| Clean package install | Extend the existing zero-install path to use the exact candidate `vidtk-cli` tarball, with an empty home and cache, lifecycle scripts disabled, and the installed package read-only. Run the installed `vidtk` binary for a live calibration and an offline replay. Check bundled stages, report output, exit status, and clean resource shutdown. [Publishing](../../../publishing.md) |
+| Clean package install | Extend the existing zero-install path to use the exact candidate `vidtk-cli` tarball, with an empty home and cache, lifecycle scripts disabled, and the installed package read-only. Run the installed `vidtk` binary for a live calibration and an offline replay. Check bundled stages, report output, exit status, and clean resource shutdown. [Publishing](../../publishing.md) |
 | Downstream regression | Replay the preserved Metabrowser native take through ordinary audit. Keep Metabrowser’s readiness checks and FDU’s benchmark checks as their performance gates. FDU’s terminal result measures cast output events. |
 
 ## Before Applying Calibration to Audit

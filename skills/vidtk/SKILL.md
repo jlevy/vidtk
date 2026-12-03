@@ -7,11 +7,10 @@ description: >-
 ---
 # vidtk
 
-vidtk runs a scripted demo for real, records it, renders a lossless master, checks the
-master frame by frame against the recording, and only then derives each delivery.
-This version films terminal programs (command-line tools and TUIs) and web GUIs driven
-in headless Chrome or in a native macOS window.
-The CLI documents itself, so read it rather than guessing.
+Use `vidtk make` to record, render, and verify a demo in one command.
+Use `take`, `audit`, `serve`, and `render` as separate steps when investigating UI
+behavior. vidtk records real terminal programs, web GUIs in headless Chrome, and native
+macOS WKWebView windows.
 
 ## Run It
 
@@ -58,14 +57,21 @@ vidtk audit out/app.take --calibration out/ui-controls/calibration.json --json
   Report the step, time, observation, and whether it was intended.
   Review the surrounding frames for short or localized artifacts, and keep unexplained
   gaps visible in the report.
-- Use the same scenario and settings when comparing app builds.
-  Captured frames give visual evidence for that run.
-  Keep app readiness checks and performance telemetry in the loop when a decision
-  depends on them.
+  Use `video.backend: chrome` for web apps and `video.backend: macos` for a native
+  WKWebView window or a compatible custom host.
+  See `vidtk guide gui` for scenario syntax and the audit fields.
 
-Use `video.backend: chrome` for web apps and `video.backend: macos` for a native
-WKWebView window or a compatible custom host.
-See `vidtk guide gui` for scenario syntax and the audit fields.
+### Compare UI Changes
+
+Run the same scenario against both builds and keep each take and audit under a different
+name. Keep the backend, viewport, camera, test data, and cache state the same.
+Compare script readiness separately from what the camera observes.
+
+Inspect the same interaction in both replays.
+For a preference review, render the two takes, trim the excerpts around the same input,
+and show them side by side in a small HTML page or a single video.
+Share the route and timing you compared, any capture limitations, and the clips or take
+paths. A UI inspection can end with the audit and replay evidence.
 
 ## Find Your Way
 
@@ -111,7 +117,7 @@ Add `--json` to any command for machine-readable results.
 Exit 1 means a check failed or something unexpected went wrong (rerun with `--verbose`
 for the cause); 2, a usage or environment error.
 
-## Done When
+## Before Sharing a Video
 
 - `make` exits 0: every picture change in the master lands on its event’s frame (for a
   GUI scenario, every GUI check passes), and each delivery exists with a `.json` receipt
