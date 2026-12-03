@@ -328,8 +328,18 @@ describe('hygieneRules', () => {
     assert.ok(!broken('by jquill').includes('the user name'));
   });
 
-  it('deny the host name and words the scenario denies', () => {
+  it('deny the host name as a word and still match a local hostname', () => {
     assert.ok(broken('on Inkwell.local').includes('the host name'));
+    assert.deepEqual(broken('view inkWELLness records'), []);
+    assert.deepEqual(broken('list inkwell-app files'), []);
+  });
+
+  it('ignore empty machine names', () => {
+    const rules = hygieneRules([], { ...MACHINE, user: '', host: '' });
+    assert.deepEqual(hygieneBreaks('plain text', rules, []), []);
+  });
+
+  it('deny words named in the scenario', () => {
     assert.ok(broken('codename Lark', ['lark']).includes('"lark"'));
   });
 

@@ -8,8 +8,19 @@
  */
 
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, it } from 'vitest';
@@ -26,6 +37,20 @@ const TOUR = join(import.meta.dirname, '..', 'examples', 'chrome', 'tour.yaml');
 
 const vidtk = (args: string[]): { status: number | null; stdout: string; stderr: string } =>
   spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 ** 2 });
+
+/** A port nothing listens on, from the system. */
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  await new Promise<void>((resolve) =>
+    server.close(() => {
+      resolve();
+    }),
+  );
+  assert.ok(typeof address === 'object' && address !== null);
+  return address.port;
+}
 
 describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'vidtk-gui-e2e-'));
@@ -178,4 +203,106 @@ describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
       ['webp', 'gif', 'still', 'video', 'manifest'],
     );
   });
+  it(
+    'ends a take whose frames cannot be written in an error, with Chrome, its profile, and the server stopped',
+    { timeout: 120_000 },
+    async () => {
+      // The example on a port of its own, so its server is told apart from any other.
+      const example = join(dir, 'unwritable');
+      cpSync(join(import.meta.dirname, '..', 'examples', 'chrome'), example, { recursive: true });
+      const port = await freePort();
+      const tour = join(example, 'tour.yaml');
+      writeFileSync(tour, readFileSync(tour, 'utf8').replaceAll('47321', String(port)));
+      // Chrome's profile goes under this TMPDIR, so the test knows which Chrome is the take's.
+      const temporary = join(dir, 'unwritable-tmp');
+      mkdirSync(temporary);
+      const takes = join(dir, 'unwritable-takes');
+      mkdirSync(takes);
+      const child = spawn(process.execPath, [CLI, 'take', tour, '-o', join(takes, 'tour.take')], {
+        env: { ...process.env, TMPDIR: temporary },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (chunk: Buffer) => {
+        stdout += chunk.toString();
+      });
+      child.stderr.on('data', (chunk: Buffer) => {
+        stderr += chunk.toString();
+      });
+      // Closed, not only exited, so every line it wrote has been read.
+      const exited = new Promise<number | null>((resolve) => child.once('close', resolve));
+      const chromes = new Set<number>();
+      const profiles = (): string[] =>
+        readdirSync(temporary).filter((name) => name.startsWith('vidtk-chrome-'));
+      const processes = (text: string): number[] =>
+        execFileSync('ps', ['-A', '-o', 'pid=,command='], { encoding: 'utf8' })
+          .split('\n')
+          .filter((line) => line.includes(text))
+          .map((line) => Number.parseInt(line.trim(), 10));
+      const alive = (pid: number): boolean => {
+        try {
+          process.kill(pid, 0);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      let frames: string | null = null;
+      try {
+        // Once the camera has written a frame, its directory turns read-only, as a full
+        // disk would refuse the next.
+        let code: number | null | undefined;
+        void exited.then((status) => {
+          code = status;
+        });
+        const deadline = Date.now() + 90_000;
+        while (code === undefined && Date.now() < deadline) {
+          for (const profile of profiles()) {
+            for (const pid of processes(join(temporary, profile))) {
+              chromes.add(pid);
+            }
+          }
+          if (frames === null) {
+            const found = readdirSync(takes)
+              .map((name) => join(takes, name, 'frames'))
+              .find((path) => existsSync(path) && readdirSync(path).length > 0);
+            if (found !== undefined) {
+              frames = found;
+              chmodSync(frames, 0o500);
+            }
+          }
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        assert.notEqual(code, undefined, 'the take did not exit before the deadline');
+        assert.ok(frames !== null, 'the take wrote no frame before it ended');
+        assert.ok(chromes.size > 0, 'no Chrome was seen with the take’s profile');
+        assert.equal(code, 1, `${stdout}\n${stderr}`);
+        // The take ran to its end and reports the camera's failure, as any failed take.
+        assert.match(stdout, /take failed/);
+        assert.match(stdout, /camera: .*(EACCES|permission denied)/i);
+        assert.doesNotMatch(stderr, /^\s+at /m, 'vidtk crashed instead of failing the take');
+        assert.deepEqual([...chromes].filter(alive), [], 'the take’s Chrome outlived it');
+        assert.deepEqual(profiles(), [], 'the take’s Chrome profile was left behind');
+        assert.deepEqual(
+          processes(`serve.mjs site ${String(port)}`).filter(alive),
+          [],
+          'the scenario’s server outlived the take',
+        );
+      } finally {
+        // Whatever this test started stops with it, whether or not vidtk stopped it.
+        child.kill('SIGKILL');
+        for (const pid of [...chromes, ...processes(`serve.mjs site ${String(port)}`)]) {
+          if (alive(pid)) {
+            process.kill(pid, 'SIGKILL');
+          }
+        }
+        for (const path of [frames, join(takes, 'tour.take', 'frames')]) {
+          if (path !== null && existsSync(path)) {
+            chmodSync(path, 0o700);
+          }
+        }
+      }
+    },
+  );
 });
