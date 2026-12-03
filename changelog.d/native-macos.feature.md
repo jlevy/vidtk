@@ -12,3 +12,7 @@
   `macos.host` names an app’s own host instead.
   Every macOS take ends with a check of macOS’s privacy log that fails it if the take
   asked for a privacy permission.
+
+<!-- This document follows common-doc-guidelines.md.
+See github.com/jlevy/practical-prose and review guidelines before editing.
+-->
