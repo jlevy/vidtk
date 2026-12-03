@@ -13,7 +13,7 @@
  *
  * | Kind | Written by | Holds |
  * | --- | --- | --- |
- * | `take` | the take, first line | title, backend, window, seeds, the clock's epoch and offsets, tools |
+ * | `take` | the take, first line | title, backend, window, the target map's busy selectors, seeds, the clock's epoch and offsets, tools |
  * | `step` | driver | a step's `begin` or `end`: its index, verb, and argument |
  * | `chapter`, `caption`, `zoom` | driver | a step's annotations, for the stage; `zoom` carries the target's rectangle |
  * | `target` | page helper | a named target's rectangle, the point pressed, and whether a press there reaches it |
@@ -56,6 +56,11 @@ const KINDS = {
     }),
     // Absent on a take made before it was recorded: those drew their overlays.
     overlays: z.boolean().optional(),
+    /**
+     * The target map's busy selectors: with none, nothing could show the page loading.
+     * Only `verify` reads them, and it refuses a take that does not say.
+     */
+    busy: z.array(z.string()).optional(),
     captions: z.looseObject({ min_seconds: z.number().optional() }).optional(),
   }),
   step: z.looseObject({

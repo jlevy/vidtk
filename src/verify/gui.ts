@@ -6,8 +6,8 @@
  * | --- | --- |
  * | `waits` | every wait resolved before its bound, and the take ended well |
  * | `input` | every event the driver sent reached the page, trusted, and nothing untrusted did |
- * | `holds` | no hold shows a busy state (the target map's `busy`) longer than `verify.busy_seconds` |
- * | `loading` | nothing filmed (a wait, a hold, or the tail) shows one longer than that |
+ * | `holds` | no hold shows a busy state (the target map's `busy`) longer than `verify.busy_seconds`; with no busy selector, not applicable |
+ * | `loading` | nothing filmed (a wait, a hold, or the tail) shows one longer than that; with no busy selector, not applicable |
  * | `frames` | the master changes on exactly the frames where the stage's state does |
  * | `cursor` | the page saw one press for each click step, and at each press's frame the modelled and drawn cursor's tip is inside the target, within `verify.cursor_slack`; with no click and no press, not applicable |
  * | `captions` | no caption covers the cursor or a target, and each stays `captions.min_seconds`; with overlays off, none is drawn |
@@ -147,7 +147,29 @@ export function checkInput(records: readonly TrackRecord[]): Check {
   };
 }
 
-export function checkHolds(records: readonly TrackRecord[], busySeconds: number): Check {
+/**
+ * The `holds` and `loading` checks' answer for a take whose target map names no busy
+ * selector: the page helper had nothing to look for, so no busy state was seen, and a pass
+ * would claim what nothing checked.
+ */
+function noBusySelectors(name: string): Check {
+  return {
+    name,
+    ok: true,
+    summary:
+      'not applicable: the target map names no busy selector (busy), so nothing was looked for',
+    details: [],
+  };
+}
+
+export function checkHolds(
+  records: readonly TrackRecord[],
+  busySeconds: number,
+  selectors: readonly string[],
+): Check {
+  if (selectors.length === 0) {
+    return noBusySelectors('holds');
+  }
   const steps = ofKind(records, 'step');
   const busy = ofKind(records, 'busy');
   const details: string[] = [];
@@ -185,7 +207,14 @@ export function checkHolds(records: readonly TrackRecord[], busySeconds: number)
  * from the start to the take's `end` record, waits and the tail included. A wait shows
  * what it waits for, so a placeholder in one is on screen as surely as in a hold.
  */
-export function checkLoading(records: readonly TrackRecord[], busySeconds: number): Check {
+export function checkLoading(
+  records: readonly TrackRecord[],
+  busySeconds: number,
+  selectors: readonly string[],
+): Check {
+  if (selectors.length === 0) {
+    return noBusySelectors('loading');
+  }
   const steps = ofKind(records, 'step');
   const busy = ofKind(records, 'busy');
   const end =
@@ -675,6 +704,11 @@ export function verifyGuiTake(takeDir: string, options: GuiVerifyOptions): GuiVe
   if (take === undefined) {
     throw new CliError(`${trackFile}: no take record`);
   }
+  if (take.busy === undefined) {
+    throw new CliError(
+      `${trackFile}: the take record does not say which busy selectors the page was watched for: take it again`,
+    );
+  }
   const rendered = readGuiRenderReceipt(options.master);
   const compose: ComposeOptions = rendered.compose;
   const data = composeStage(takeDir, compose);
@@ -685,8 +719,8 @@ export function verifyGuiTake(takeDir: string, options: GuiVerifyOptions): GuiVe
   const checks = [
     checkWaits(records),
     checkInput(records),
-    checkHolds(records, settings.verify.busy_seconds),
-    checkLoading(records, settings.verify.busy_seconds),
+    checkHolds(records, settings.verify.busy_seconds, take.busy),
+    checkLoading(records, settings.verify.busy_seconds, take.busy),
     checkFrames(data, options.master, rendered.capture.fps, rendered.capture.frames),
     checkCursor(records, data, composite, rendered.capture.fps, settings.verify.cursor_slack),
     checkCaptions(data, composite, compose.captionSeconds ?? captionMinSeconds(take)),

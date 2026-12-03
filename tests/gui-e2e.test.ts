@@ -107,13 +107,21 @@ describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
       '--json',
     ]);
     assert.equal(verified.status, 0, verified.stdout.slice(0, 4000));
-    assert.equal((JSON.parse(verified.stdout) as GuiVerifyResult).ok, true);
+    const checks = (JSON.parse(verified.stdout) as GuiVerifyResult).checks;
+    assert.ok(checks.every((check) => check.ok));
 
-    // The example shows no busy state: the audit has a window for the opening and each step.
+    // The example's page shows its busy placeholder while it loads, before the take begins.
+    // The page helper saw it in Chrome, so holds and loading checked something and passed,
+    // and the audit puts it in the opening, the window before the first step.
+    for (const name of ['holds', 'loading']) {
+      const check = checks.find((each) => each.name === name);
+      assert.doesNotMatch(check?.summary ?? '', /not applicable/, name);
+    }
     const audited = vidtk(['--json', 'audit', join(out, 'tour.take')]);
     assert.equal(audited.status, 0, audited.stderr);
     const report = JSON.parse(audited.stdout) as AuditReport;
     assert.equal(report.steps.length, 1 + 7);
-    assert.equal(report.totals.busy_steps, 0);
+    assert.ok((report.steps[0]?.busy_ms['.loading'] ?? 0) > 0, JSON.stringify(report.steps[0]));
+    assert.equal(report.totals.busy_steps, 1);
   });
 });

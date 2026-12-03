@@ -106,6 +106,10 @@
         margin: 0 0 18px;
         color: var(--muted);
       }
+      .loading {
+        margin: 0;
+        color: var(--muted);
+      }
       #notes {
         height: 360px;
         overflow-y: auto;
@@ -165,6 +169,7 @@
         <input id="search" type="search" placeholder="Search notes" autocomplete="off" />
       </header>
       <main>
+        <p class="loading">Loading notes…</p>
         <section data-page="home">
           <h1>Home</h1>
           <p class="lede">A notebook of small observations. Search above, or open Notes.</p>
@@ -284,7 +289,12 @@
         results.hidden = true;
         detail.hidden = false;
       });
-      document.getElementById('app').dataset.ready = '';
+      // The notes "load" for a moment, as an app's first fetch would: the target map names
+      // the placeholder busy, and the take begins once it is gone, so it is never filmed.
+      setTimeout(() => {
+        document.querySelector('.loading').remove();
+        document.getElementById('app').dataset.ready = '';
+      }, 300);
     </script>
   </body>
 </html>

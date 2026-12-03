@@ -15,3 +15,5 @@ waits:
 # Boxes whose movement counts as a change: a scroll inside the list moves no DOM node,
 # so its first row's box is what shows the list moving.
 regions: { main: 'main', list: '#notes li:first-child' }
+# What the page shows while it loads. It must never be filmed: the opening waits it out.
+busy: ['.loading']

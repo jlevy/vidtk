@@ -71,8 +71,8 @@ checks, and exits 1 if any fails, with each failure’s detail:
 | --- | --- |
 | `waits` | every wait resolved before its bound, and the take ended well |
 | `input` | every event the driver sent reached the page, trusted, and nothing untrusted did |
-| `holds` | no hold shows a busy state longer than `verify.busy_seconds` ({{verify.busy_seconds}} s) |
-| `loading` | nothing filmed shows one longer than that |
+| `holds` | no hold shows a busy state longer than `verify.busy_seconds` ({{verify.busy_seconds}} s); with no `busy` selector in the target map, not applicable |
+| `loading` | nothing filmed shows one longer than that; with no `busy` selector, not applicable |
 | `frames` | the master changes on exactly the frames where the stage’s state does |
 | `cursor` | at each click, the cursor’s tip is inside its target, within `verify.cursor_slack` ({{verify.cursor_slack}} CSS pixels) |
 | `captions` | no caption covers the cursor or a target, and each stays `captions.min_seconds` ({{captions.min_seconds}} s) |

@@ -113,6 +113,8 @@ export interface GuiTakeReceipt {
   backend: string;
   window: GuiScenario['window'] & { scale: number };
   overlays: boolean;
+  /** The target map's busy selectors, which the `holds` and `loading` checks need. */
+  busy: string[];
   seeds: { pointer: number; typing: number };
   captions: { min_seconds: number };
   camera: Record<string, unknown>;
@@ -450,6 +452,7 @@ export async function guiTake(
     backend: backend.name,
     window,
     overlays: scenario.video.overlays,
+    busy: scenario.map.busy,
     seeds: { pointer: scenario.pointer.seed, typing: scenario.typing.seed },
     captions: { min_seconds: scenario.captions.min_seconds },
     camera:

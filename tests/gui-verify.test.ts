@@ -109,6 +109,26 @@ describe('checkInput', () => {
   });
 });
 
+/** The target map's busy selectors in these cases. */
+const BUSY = ['.spinner', '.loading', '.x'];
+
+describe('holds and loading with no busy selector', () => {
+  // Nothing was looked for, so a pass would claim what nothing checked.
+  const list = records([...step(0, 1, 4, 'click', 1.5), { t: 5, kind: 'end', ok: true }]);
+
+  it('are not applicable when the target map names none', () => {
+    for (const check of [checkHolds(list, 0, []), checkLoading(list, 0, [])]) {
+      assert.equal(check.ok, true);
+      assert.match(check.summary, /^not applicable: the target map names no busy selector/);
+    }
+  });
+
+  it('are checked when it names one, though none showed', () => {
+    assert.equal(checkHolds(list, 0, BUSY).summary, '1 holds, 0 busy states shown in them');
+    assert.equal(checkLoading(list, 0, BUSY).summary, '0 busy states shown in 5.0 s filmed');
+  });
+});
+
 describe('checkHolds', () => {
   it('fails a busy state shown in a hold for longer than the threshold', () => {
     const list = records([
@@ -116,9 +136,12 @@ describe('checkHolds', () => {
       { t: 3, kind: 'busy', busy: ['.spinner'] },
       { t: 3.2, kind: 'busy', busy: [] },
     ]);
-    assert.equal(checkHolds(list, 0).ok, false);
-    assert.match(checkHolds(list, 0).details[0]!, /\.spinner shown for 200 ms of its 1\.5 s hold/);
-    assert.equal(checkHolds(list, 0.25).ok, true);
+    assert.equal(checkHolds(list, 0, BUSY).ok, false);
+    assert.match(
+      checkHolds(list, 0, BUSY).details[0]!,
+      /\.spinner shown for 200 ms of its 1\.5 s hold/,
+    );
+    assert.equal(checkHolds(list, 0.25, BUSY).ok, true);
   });
 
   it('passes a busy state that clears before the hold begins', () => {
@@ -127,7 +150,7 @@ describe('checkHolds', () => {
       { t: 1.2, kind: 'busy', busy: ['.spinner'] },
       { t: 2.4, kind: 'busy', busy: [] },
     ]);
-    assert.equal(checkHolds(list, 0).ok, true);
+    assert.equal(checkHolds(list, 0, BUSY).ok, true);
   });
 });
 
@@ -141,6 +164,7 @@ describe('checkLoading', () => {
         { t: 6.2, kind: 'end', ok: true },
       ]),
       0,
+      BUSY,
     );
     assert.equal(check.ok, false);
     assert.match(check.details[0]!, /\.loading shown for 800 ms at 5\.40 s/);
@@ -153,7 +177,7 @@ describe('checkLoading', () => {
       { t: 5.4, kind: 'busy', busy: [] },
       { t: 6.2, kind: 'end', ok: true },
     ]);
-    assert.equal(checkLoading(list, 0).ok, true);
+    assert.equal(checkLoading(list, 0, BUSY).ok, true);
   });
 
   it('a busy state after the end record is not filmed', () => {
@@ -162,7 +186,7 @@ describe('checkLoading', () => {
       { t: 6.2, kind: 'end', ok: true },
       { t: 6.5, kind: 'busy', busy: ['.x'] },
     ]);
-    assert.equal(checkLoading(list, 0).ok, true);
+    assert.equal(checkLoading(list, 0, BUSY).ok, true);
   });
 });
 
