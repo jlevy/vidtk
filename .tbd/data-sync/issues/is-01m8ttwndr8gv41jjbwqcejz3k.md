@@ -3,9 +3,9 @@ type: is
 id: is-01m8ttwndr8gv41jjbwqcejz3k
 title: Publish signed vidtk-cli 0.1.2 through GitHub OIDC
 kind: task
-status: in_progress
+status: closed
 priority: 2
-version: 9
+version: 10
 delegate: codex-vidtk-stabilization
 labels: []
 dependencies: []
@@ -15,9 +15,14 @@ child_order_hints:
   - is-01m8x0q467dzwkqhnv9931t3zs
 hold: null
 hold_until: null
+review: null
 created_at: 2026-12-02T07:35:47.383Z
-updated_at: 2026-12-03T08:22:36.356Z
+updated_at: 2026-12-03T09:16:24.839Z
 started_at: 2026-12-03T04:18:46.591Z
+closed_at: 2026-12-03T09:16:24.838Z
+close_reason: Public npm latest 0.1.2 installed and ran cleanly; signed provenance verified against tag, artifact and workflow. Retry verified identical published bytes and completed GitHub immutable release, whose three downloads matched frozen assets byte for byte. Release run 47069870886 attempt 2.
+resolution: null
+duplicate_of: null
 ---
 Ship the first public npm version through the protected GitHub tag workflow and operator gate. The prior protected runs ended before publication. Rehearse npm using the frozen local archive, verify both platform gates, compare tag and rehearsal hashes, approve via GitHub, and verify signed provenance, a clean install, and immutable GitHub assets.
 
