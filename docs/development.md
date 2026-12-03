@@ -182,13 +182,11 @@ them stops holding:
   subject.
 - **Server APIs, plugin APIs, persisted client state, database schemas:** N/A.
 - **File formats:** VERSION + FAIL FAST once released.
-  Scenarios, receipts, and delivery-set manifests are written by one version and read by
-  another; no released version has written one yet (0.1.0 is unpublished), so today they
-  change freely.
+  Scenarios, receipts, and delivery-set manifests can outlive the version that wrote
+  them. Bump the format version for an incompatible change and report unsupported
+  versions before reading or overwriting the file.
 - **The agent skill:** DO NOT MAINTAIN. It is pinned to the package version it ships
   with (`tests/skill.test.ts`).
-
-Revisit these after the first release to npm.
 
 ## Divergences From the Guidelines
 

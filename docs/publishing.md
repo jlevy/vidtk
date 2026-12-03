@@ -51,8 +51,11 @@ vt-tx6t, and vt-u6qx).
 
 ## First npm Release
 
-1. Prepare `0.1.0` using [Each Release](#each-release).
-   This version goes to `latest`. A prerelease such as `0.1.0-alpha.1` would use `next`.
+The protected `v0.1.0` tag records a canceled release.
+Its workflow stopped before publishing to npm.
+
+1. Prepare `0.1.1` using [Each Release](#each-release).
+   This version goes to `latest`. A prerelease such as `0.1.1-alpha.1` would use `next`.
    Wait for the final commit’s CI, including the native macOS recording.
    Rehearse that commit and retain the validated tarball and manifest.
 2. If the npm name still returns 404, reserve it from the maintainer’s npm session using
@@ -78,7 +81,7 @@ vt-tx6t, and vt-u6qx).
    The manifest’s run URL differs between runs.
    If the bytes differ, withhold approval and investigate the toolchain and the build
    inputs before publishing.
-5. After the run succeeds, verify that npm’s `latest` points to `0.1.0`, its provenance
+5. After the run succeeds, verify that npm’s `latest` points to `0.1.1`, its provenance
    identifies the release commit and workflow, and the registry serves the same
    integrity as the release manifest.
    Confirm GitHub marks the release immutable, check its downloaded assets against the

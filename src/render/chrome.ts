@@ -173,21 +173,10 @@ async function exitedWithin(exited: Promise<unknown>, ms: number): Promise<void>
   clearTimeout(bound);
 }
 
-/** Signal the private POSIX group while its browser leader still belongs to us. */
+/** Signal only the Chrome process we launched. */
 function signalChrome(chrome: ChildProcess, signal: NodeJS.Signals): void {
-  if (chrome.pid === undefined || chrome.exitCode !== null || chrome.signalCode !== null) {
-    return;
-  }
-  if (process.platform === 'win32') {
+  if (chrome.pid !== undefined && chrome.exitCode === null && chrome.signalCode === null) {
     chrome.kill(signal);
-    return;
-  }
-  try {
-    process.kill(-chrome.pid, signal);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
-      throw error;
-    }
   }
 }
 
@@ -236,7 +225,7 @@ async function stopChrome(
   if (chrome.pid !== undefined) {
     await exitedWithin(streamsClosed, GRACEFUL_CLOSE_MS);
   }
-  // A helper outside the group can hold the pipe open beyond the wait.
+  // An inherited pipe can stay open after the browser exits.
   chrome.stderr?.destroy();
   if (browserRunning()) {
     throw new CliError('Chrome did not exit after SIGKILL', 1);
@@ -263,7 +252,7 @@ export async function launchChrome(
       ...args,
       'about:blank',
     ],
-    { detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'] },
+    { stdio: ['ignore', 'ignore', 'pipe'] },
   );
   // Registered before anything can fail, so no path out of this process leaves it running.
   if (!killOnExit) {
