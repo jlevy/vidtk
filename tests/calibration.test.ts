@@ -18,6 +18,9 @@ const identity = {
   window: { width: 1000, height: 620, scale: 1, theme: 'light' },
   engine: 'Chrome test',
   platform: 'test arm64',
+  requested_fps: 60,
+  main_thread_animations: false,
+  configured_host: null,
 };
 const receipt: TakeReceiptSummary = {
   kind: 'vidtk.gui-take',
@@ -28,7 +31,10 @@ const receipt: TakeReceiptSummary = {
   camera: identity.camera,
   window: identity.window,
   duration_seconds: 2,
-  settings: {},
+  settings: {
+    'video.camera.fps': { value: 60, source: 'default' },
+    'video.camera.main_thread_animations': { value: false, source: 'default' },
+  },
   tools: { chrome: identity.engine },
   machine: { platform: identity.platform },
 };
@@ -45,7 +51,14 @@ const ready: Calibration = {
 
 it('withholds a calibration match when the window, controls, or app capture is incomplete', () => {
   const resized = { ...receipt, window: { ...identity.window, width: 1200 } };
+  const slower: TakeReceiptSummary = {
+    ...receipt,
+    settings: { ...receipt.settings, 'video.camera.fps': { value: 30, source: 'flag' } },
+  };
   assert.deepEqual(calibrationProblems(ready, receipt, true), []);
+  assert.deepEqual(calibrationProblems(ready, slower, true), [
+    'requested_fps differs from the calibration capture',
+  ]);
   assert.deepEqual(calibrationProblems(ready, resized, true), [
     'window differs from the calibration capture',
   ]);

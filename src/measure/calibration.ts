@@ -22,6 +22,7 @@ const captureFields = {
     real_time: z.literal(true),
     width: z.number().int().positive(),
     height: z.number().int().positive(),
+    backing_scale: z.number().positive().optional(),
   }),
   window: z.object({
     width: z.number().int().positive(),
@@ -34,6 +35,9 @@ const CaptureSchema = z.object({
   ...captureFields,
   engine: z.string().min(1),
   platform: z.string().min(1),
+  requested_fps: z.number().int().positive(),
+  main_thread_animations: z.boolean(),
+  configured_host: z.string().nullable(),
 });
 const CaptureReceipt = z.object({
   ...captureFields,
@@ -60,7 +64,17 @@ function capture(receipt: TakeReceiptSummary): Calibration['capture'] {
   }
   const { backend, camera, window, tools, machine } = parsed.data;
   const engine = tools[backend === 'chrome' ? 'chrome' : 'engine'];
-  return engine ? { backend, camera, window, engine, platform: machine.platform } : null;
+  const identity = CaptureSchema.safeParse({
+    backend,
+    camera,
+    window,
+    engine,
+    platform: machine.platform,
+    requested_fps: receipt.settings['video.camera.fps']?.value,
+    main_thread_animations: receipt.settings['video.camera.main_thread_animations']?.value,
+    configured_host: backend === 'macos' ? (receipt.settings['macos.host']?.value ?? null) : null,
+  });
+  return identity.success ? identity.data : null;
 }
 
 export function failedCalibration(reasons: string[]): Calibration {

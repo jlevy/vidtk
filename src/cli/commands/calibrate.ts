@@ -91,6 +91,7 @@ async function record(scenarioFile: string, dir: string, opts: Options): Promise
         title: CALIBRATION_TITLE,
         url: page.url,
         window: app.scenario.window,
+        macos: app.scenario.macos,
         video: {
           backend: app.backend,
           scale: app.scenario.video.scale,

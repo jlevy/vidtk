@@ -49,14 +49,15 @@ vidtk audit out/app.take --calibration out/ui-controls/calibration.json --json
   reached the frame analyzer.
   It leaves a take and a report.
   `vidtk calibrate --from out/ui-controls` rechecks that capture offline.
-- Check that `calibration.matched` is true before calling the capture setup verified.
-  If it is false, read the reasons.
-  Repeat the control with the app’s settings when they differ.
-  A failed or incomplete capture can still provide evidence to inspect.
+- `calibration.matched: true` means the two controls were visible with matching capture
+  settings. If it is false, read the reasons and repeat the controls when settings
+  differ. A failed or incomplete take can still provide evidence to inspect.
 - Read `metrics.steps` for first change, unconfirmed settle, gaps, blanks, and flashes.
-  Use `vidtk serve out/app.take` to scrub the relevant frames.
-  Report the step, time, observation, and whether the transition was intended.
-  Keep unexplained gaps and missing measurements visible in your report.
+  In `vidtk serve out/app.take`, seek to `(anchor_ms + at_ms) / 1000` seconds for a
+  reported blank or flash.
+  Report the step, time, observation, and whether it was intended.
+  Review the surrounding frames for short or localized artifacts, and keep unexplained
+  gaps visible in the report.
 - Use the same scenario and settings when comparing app builds.
   Captured frames give visual evidence for that run.
   Keep app readiness checks and performance telemetry in the loop when a decision

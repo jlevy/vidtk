@@ -157,7 +157,9 @@ export function registerAudit(program: Command): void {
         }
       }
       const problems =
-        profile === null ? [] : calibrationProblems(profile, receipt, measured.metrics !== null);
+        profile === null
+          ? []
+          : calibrationProblems(profile, receipt, (measured.metrics?.steps.length ?? 0) > 0);
       const calibration =
         profile === null
           ? null
