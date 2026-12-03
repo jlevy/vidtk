@@ -22,7 +22,7 @@ steps:
   - chapter: Browse
     caption: Rest on a link and its tooltip says where it goes.
     hover: nav(Notes)              # nav(Notes) fills $1 in the map's nav target
-    wait: tip(Notes)               # every action waits: for this, or for the page to settle
+    wait: tip(Notes)               # wait until the tooltip shows
   - click: nav(Notes)
     wait: page(Notes)
   - scroll: { over: notes, by: 520 }
@@ -47,6 +47,8 @@ busy: ['.spinner']                # never filmed: the checks fail if one shows
 
 `vidtk schema` prints every field a scenario takes, and `vidtk schema --targets` every
 field of a target map.
+A hover waits only when the step names a wait.
+Clicks, typing, key presses, and scrolling wait for the page to settle by default.
 A wait fails the take after `wait.timeout` seconds ({{wait.timeout}} by default).
 The pointer moves along a bowed path and typing uses the same keystroke model as a
 terminal take; both are settings (`pointer.*`, `typing.*`).

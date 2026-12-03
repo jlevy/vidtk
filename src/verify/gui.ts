@@ -500,6 +500,9 @@ export function hygieneRules(
     pattern,
     allowable: true,
   });
+  // A name as a word of its own, in any case: `jlevy` is not the user `levy`, and `Levy`
+  // is; a host `mac` is not in `macOS`. An empty name is no word, and would match all.
+  const word = (name: string): RegExp => new RegExp(`(?<![\\w-])${literal(name)}(?![\\w-])`, 'i');
   const fromHome = relative(machine.home, machine.cwd);
   // Only a path of two or more parts is specific enough to deny: `src` alone is a word.
   const specific =
@@ -510,10 +513,8 @@ export function hygieneRules(
   return [
     pathRule('the home directory', new RegExp(literal(machine.home))),
     pathRule('a path under /Users or /home', /\/(?:Users|home)\/[\w.-]+/),
-    // The name as a word of its own, in any case: `jlevy` is not the user `levy`, and
-    // `Levy` is.
-    wordRule('the user name', new RegExp(`(?<![\\w-])${literal(machine.user)}(?![\\w-])`, 'i')),
-    wordRule('the host name', new RegExp(literal(machine.host), 'i')),
+    ...(machine.user === '' ? [] : [wordRule('the user name', word(machine.user))]),
+    ...(machine.host === '' ? [] : [wordRule('the host name', word(machine.host))]),
     ...(specific ? [pathRule('the working directory', new RegExp(literal(fromHome)))] : []),
     pathRule("an agent's worktree", /\.claude\/worktrees/),
     ...deny.map((denied) => wordRule(`"${denied}"`, new RegExp(literal(denied), 'i'))),
