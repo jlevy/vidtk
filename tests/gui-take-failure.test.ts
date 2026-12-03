@@ -1,14 +1,13 @@
 /**
  * A GUI take whose camera fails while it films must end in an error, never a crash, and
  * stop what it started. A stand-in session plays Chrome's part (the page helper's answers
- * and one screencast frame), and a read-only frames directory stands in for a full disk,
- * so the frame's write fails mid-take. The scenario's server is a real process, so its
- * stop is seen from outside. `tests/gui-e2e.test.ts` does the same in a real Chrome, and
+ * and one screencast frame). A file in place of the frames directory makes that write
+ * fail. The scenario's real server also has to stop. `tests/gui-e2e.test.ts` does the same in a real Chrome, and
  * checks that Chrome's process and profile are gone too.
  */
 
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createConnection, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -123,10 +122,10 @@ describe('a GUI take whose camera fails while it films', () => {
         Promise.resolve((method === 'Page.captureScreenshot' ? { data: '' } : {}) as T),
       call: (method: string) => {
         if (method === 'Page.startScreencast') {
-          // The first frame arrives once filming starts, and its write fails: the frames
-          // directory is read-only, as a full disk would refuse it.
           setImmediate(() => {
-            chmodSync(filmed.frames!, 0o500);
+            const frames = filmed.frames!;
+            rmdirSync(frames);
+            writeFileSync(frames, '');
             screencast?.({ data: png().toString('base64'), sessionId: 1, metadata: {} });
           });
         }
@@ -175,17 +174,11 @@ describe('a GUI take whose camera fails while it films', () => {
       await new Promise((resolve) => setImmediate(resolve));
       assert.deepEqual(unhandled, [], 'a camera failure must not escape the take');
       assert.equal(receipt.ok, false);
-      assert.match(receipt.failures.join('\n'), /camera: .*(EACCES|permission denied)/i);
+      assert.match(receipt.failures.join('\n'), /camera: .*(EEXIST|ENOTDIR)/);
       assert.equal(closed, 1, 'the session was closed once');
       assert.equal(await listening(port), false, 'the server was stopped');
     } finally {
       process.off('unhandledRejection', note);
-      const keptFrames = join(root, 'failed.take', 'frames');
-      for (const frames of [filmed.frames, keptFrames]) {
-        if (frames !== null && existsSync(frames)) {
-          chmodSync(frames, 0o700);
-        }
-      }
     }
   });
 });

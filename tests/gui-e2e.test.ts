@@ -9,14 +9,15 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import {
-  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -212,7 +213,12 @@ describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
       cpSync(join(import.meta.dirname, '..', 'examples', 'chrome'), example, { recursive: true });
       const port = await freePort();
       const tour = join(example, 'tour.yaml');
-      writeFileSync(tour, readFileSync(tour, 'utf8').replaceAll('47321', String(port)));
+      const serverScript = `serve-${randomUUID()}.mjs`;
+      renameSync(join(example, 'serve.mjs'), join(example, serverScript));
+      const scenario = readFileSync(tour, 'utf8')
+        .replaceAll('47321', String(port))
+        .replace('node serve.mjs ', `node ${serverScript} `);
+      writeFileSync(tour, scenario);
       // Chrome's profile goes under this TMPDIR, so the test knows which Chrome is the take's.
       const temporary = join(dir, 'unwritable-tmp');
       mkdirSync(temporary);
@@ -232,7 +238,6 @@ describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
       });
       // Closed, not only exited, so every line it wrote has been read.
       const exited = new Promise<number | null>((resolve) => child.once('close', resolve));
-      const chromes = new Set<number>();
       const profiles = (): string[] =>
         readdirSync(temporary).filter((name) => name.startsWith('vidtk-chrome-'));
       const processes = (text: string): number[] =>
@@ -240,68 +245,58 @@ describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
           .split('\n')
           .filter((line) => line.includes(text))
           .map((line) => Number.parseInt(line.trim(), 10));
-      const alive = (pid: number): boolean => {
-        try {
-          process.kill(pid, 0);
-          return true;
-        } catch {
-          return false;
+      const stopFixtureProcesses = (marker: string): void => {
+        for (const pid of processes(marker)) {
+          if (!processes(marker).includes(pid)) {
+            continue;
+          }
+          try {
+            process.kill(pid, 'SIGKILL');
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+              throw error;
+            }
+          }
         }
       };
-      let frames: string | null = null;
+      const chromeProfilePrefix = join(temporary, 'vidtk-chrome-');
+      let sawChrome = false;
+      let blockedFrames = false;
       try {
-        // Once the camera has written a frame, its directory turns read-only, as a full
-        // disk would refuse the next.
         let code: number | null | undefined;
         void exited.then((status) => {
           code = status;
         });
         const deadline = Date.now() + 90_000;
         while (code === undefined && Date.now() < deadline) {
-          for (const profile of profiles()) {
-            for (const pid of processes(join(temporary, profile))) {
-              chromes.add(pid);
-            }
-          }
-          if (frames === null) {
-            const found = readdirSync(takes)
+          sawChrome ||= processes(chromeProfilePrefix).length > 0;
+          if (!blockedFrames) {
+            const frames = readdirSync(takes)
               .map((name) => join(takes, name, 'frames'))
               .find((path) => existsSync(path) && readdirSync(path).length > 0);
-            if (found !== undefined) {
-              frames = found;
-              chmodSync(frames, 0o500);
+            if (frames !== undefined) {
+              renameSync(frames, `${frames}.saved`);
+              writeFileSync(frames, '');
+              blockedFrames = true;
             }
           }
           await new Promise((resolve) => setTimeout(resolve, 100));
         }
         assert.notEqual(code, undefined, 'the take did not exit before the deadline');
-        assert.ok(frames !== null, 'the take wrote no frame before it ended');
-        assert.ok(chromes.size > 0, 'no Chrome was seen with the take’s profile');
+        assert.ok(blockedFrames, 'the take wrote no frame before it ended');
+        assert.ok(sawChrome, 'no Chrome was seen with the take’s profile');
         assert.equal(code, 1, `${stdout}\n${stderr}`);
         // The take ran to its end and reports the camera's failure, as any failed take.
         assert.match(stdout, /take failed/);
-        assert.match(stdout, /camera: .*(EACCES|permission denied)/i);
+        assert.match(stdout, /camera: .*(EEXIST|ENOTDIR|ENOENT)/);
         assert.doesNotMatch(stderr, /^\s+at /m, 'vidtk crashed instead of failing the take');
-        assert.deepEqual([...chromes].filter(alive), [], 'the take’s Chrome outlived it');
+        assert.deepEqual(processes(chromeProfilePrefix), [], 'the take’s Chrome outlived it');
         assert.deepEqual(profiles(), [], 'the take’s Chrome profile was left behind');
-        assert.deepEqual(
-          processes(`serve.mjs site ${String(port)}`).filter(alive),
-          [],
-          'the scenario’s server outlived the take',
-        );
+        assert.deepEqual(processes(serverScript), [], 'the scenario’s server outlived the take');
       } finally {
-        // Whatever this test started stops with it, whether or not vidtk stopped it.
         child.kill('SIGKILL');
-        for (const pid of [...chromes, ...processes(`serve.mjs site ${String(port)}`)]) {
-          if (alive(pid)) {
-            process.kill(pid, 'SIGKILL');
-          }
-        }
-        for (const path of [frames, join(takes, 'tour.take', 'frames')]) {
-          if (path !== null && existsSync(path)) {
-            chmodSync(path, 0o700);
-          }
-        }
+        stopFixtureProcesses(chromeProfilePrefix);
+        stopFixtureProcesses(serverScript);
       }
     },
   );
