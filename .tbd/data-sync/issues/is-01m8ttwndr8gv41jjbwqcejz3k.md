@@ -1,11 +1,11 @@
 ---
 type: is
 id: is-01m8ttwndr8gv41jjbwqcejz3k
-title: Publish signed vidtk-cli 0.1.1 through GitHub OIDC
+title: Publish signed vidtk-cli 0.1.2 through GitHub OIDC
 kind: task
 status: in_progress
 priority: 2
-version: 8
+version: 9
 delegate: codex-vidtk-stabilization
 labels: []
 dependencies: []
@@ -16,11 +16,11 @@ child_order_hints:
 hold: null
 hold_until: null
 created_at: 2026-12-02T07:35:47.383Z
-updated_at: 2026-12-03T07:27:34.231Z
+updated_at: 2026-12-03T08:22:36.356Z
 started_at: 2026-12-03T04:18:46.591Z
 ---
-Stabilize vidtk, FDU, and Metabrowser. Rehearse v0.1.1 on the final candidate, then push the protected tag, compare rehearsal and tag artifacts, approve the npm environment as release operator, and verify npm latest, the signed SHA-512, a clean install, and the immutable GitHub Release.
+Ship the first public npm version through the protected GitHub tag workflow and operator gate. The prior protected runs ended before publication. Rehearse npm using the frozen local archive, verify both platform gates, compare tag and rehearsal hashes, approve via GitHub, and verify signed provenance, a clean install, and immutable GitHub assets.
 
 ## Notes
 
-npm reserved vidtk-cli through an unapproved registration stage and confirmed trusted publishing for jlevy/vidtk release.yml in the npm environment. Tag v0.1.0 remains protected but its run 47043406543 was canceled before publication and its deployment allowance removed. PR #18 merged the preview and profile cleanup at 94d28cc. A macOS runner rejected a Chrome group signal; PR #21 corrects the runtime at a8793853 and prepares 0.1.1 at d3382984. The exact corrected local native example delivered a still and passed all ten checks, 295/295 frame changes, and zero macOS privacy requests; the real Chrome failure cleanup also passed. The final rehearsal run 47056158069 packed 251639 bytes with SHA-256 7c9531e5302abd5028b24ffb0a91e2943dd49d0792fd55bb2345b8ab758f9867. FDU #264 and Metabrowser #1040 verify the same a8793853 pin. Wait for final hosted validations, merge #21 and both downstream pins, compare the protected tag artifact, approve as operator, then verify npm provenance and immutable GitHub assets. The user requests a separate Astra technical review of outstanding UX-continuity and other PRs after the release is live.
+v0.1.0 was canceled before publication. v0.1.1 run 47060408438 passed both platform checks and received operator approval, but npm 11.17 parsed release/vidtk-cli-0.1.1.tgz as GitHub shorthand and stopped before upload. Registry still returned 404 for 0.1.1. PR #24 cf15001e resolves the archive path and tests literal npm --dry-run from the production layout in the nonprivileged package job. Local npm 11.17 dry run read the expected local name, version, size, and SHA-512. Fresh rehearsal 47065613902 and exact CI 47065633876 are running. The npm environment retains reviewer jlevy and allows exact v0.1.2 only. Both downstream mains already pin a8793853 and their postmerge CI is green. After publishing and verifying, the user wants Astra to review and stabilize the outstanding UX-continuity and other PRs.
