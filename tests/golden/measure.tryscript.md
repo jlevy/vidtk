@@ -38,6 +38,8 @@ Nor is the pause between two keys: `typing` judges each key’s response on its 
 `typing-stall` still finds the frame one of them missed; `typing-slow`’s keys are 150
 ms apart, each redrawing what the last drew, and its transition is the first key’s
 response, the other four later changes.
+`pause-key`’s page never reads quiet or still, so its gap holds, and the key sent in it
+ends the transition there.
 A fade moves most frames by no more than the change threshold, so `fade` finds its first
 change against the frame before the input and its settle against its final frame, and
 counts every frame between as a change.
@@ -77,6 +79,10 @@ pause: two slides 120 ms apart, the page helper’s log quiet between them
 pause-busy: two slides 200 ms apart, the page helper’s log changing throughout
   frames after the first input: first change 33 ms, settle 367 ms
   pacing: 10 changes over 133 ms, longest stall 0 ms, 0 frames missed, hitch 0 ms/s, dropped 0% worst, 0% p95
+pause-key: the pause, a key sent in it, the page changing throughout and never still
+  frames after the first input: first change 33 ms, settle 100 ms
+  pacing: 5 changes over 67 ms, longest stall 0 ms, 0 frames missed, hitch 0 ms/s, dropped 0% worst, 0% p95
+  5 later changes after the transition
 pause-late-log: the pause, the page helper’s log starting 5 ms into it
   frames after the first input: first change 33 ms, settle 287 ms
   pacing: 10 changes over 253 ms, longest stall 120 ms, 6 frames missed, hitch 395 ms/s, dropped 40% worst, 40% p95
@@ -177,6 +183,6 @@ $ measure-fixtures --json stall
 
 ```console
 $ measure-fixtures nonesuch 2>&1
-measure-fixtures: no fixture named nonesuch; the fixtures are clean, stall, late1, late2, late4, stall-fast, clean-page, stall4-long, stall6-long, pause, pause-busy, pause-late-log, block-pause, fill, fill-stall, flash, blank, latency, slow-settle, still-gap, typing, typing-stall, typing-slow, fade, fade-stall
+measure-fixtures: no fixture named nonesuch; the fixtures are clean, stall, late1, late2, late4, stall-fast, clean-page, stall4-long, stall6-long, pause, pause-busy, pause-key, pause-late-log, block-pause, fill, fill-stall, flash, blank, latency, slow-settle, still-gap, typing, typing-stall, typing-slow, fade, fade-stall
 ? 2
 ```

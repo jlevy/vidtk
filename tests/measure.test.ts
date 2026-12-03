@@ -369,6 +369,18 @@ describe('stalls and pauses on synthetic frames', () => {
     assert.equal(stalled.later_changes, 0);
   });
 
+  it('end the transition at a gap held as a stall when a key was sent in it', () => {
+    // The page never still and never quiet, the gap holds; the key ends the transition there.
+    const key = measureFixture('pause-key');
+    assert.equal(key.pacing?.runs, 1);
+    near(key.settle_ms, 6 * FRAME_MS);
+    assert.equal(key.later_changes, 5);
+    const { sequence, window } = FIXTURES['pause-key'];
+    const [unkeyed] = analyseFrames(sequence, [{ ...window, inputs_ms: [INPUT_MS] }]).steps;
+    assert.equal(unkeyed?.pacing?.missed_frames, 6, 'without the key, one motion');
+    assert.equal(unkeyed.later_changes, 0);
+  });
+
   it('do not count a gap longer than STALL_MAX_MS as a stall, whatever the page drew', () => {
     const { sequence, window } = FIXTURES['still-gap'];
     const [gap] = analyseFrames(sequence, [{ ...window, page_frames: changing }]).steps;

@@ -193,7 +193,8 @@ function stepWindow(
 /**
  * A still frame before the input, then the slides, at the expected interval; `repeats`
  * pruned repeats between slides, numbered as a camera that delivers every refresh would;
- * and, with `page`, the page helper's log beside them.
+ * with `page`, the page helper's log beside them; and `inputsMs`, the inputs sent, counted
+ * from the first, when there are more.
  */
 function fixture(
   about: string,
@@ -202,6 +203,7 @@ function fixture(
     repeats?: number;
     pageStillMs?: number;
     page?: boolean | PageLog;
+    inputsMs?: readonly number[];
   } = {},
 ): Fixture {
   const frames: LumaFrame[] = [
@@ -244,6 +246,9 @@ function fixture(
       ...(options.page === undefined || options.page === false
         ? {}
         : { pageFrames: pageLog(slides, options.page === true ? {} : options.page) }),
+      ...(options.inputsMs === undefined
+        ? {}
+        : { inputsMs: options.inputsMs.map((t) => INPUT_MS + t) }),
     }),
   };
 }
@@ -449,6 +454,11 @@ export const FIXTURES = {
       { start_ms: 2 * FRAME_MS + 4 * FRAME_MS + 200, frames: 5 },
     ],
     { pageStillMs: 500, page: { busy: true } },
+  ),
+  'pause-key': fixture(
+    'the pause, a key sent in it, the page changing throughout and never still',
+    PAUSE,
+    { page: { busy: true }, inputsMs: [0, 6 * FRAME_MS + 60] },
   ),
   'pause-late-log': fixture('the pause, the page helper’s log starting 5 ms into it', PAUSE, {
     pageStillMs: 500,

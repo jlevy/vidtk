@@ -836,7 +836,8 @@ export function analyseFrames(
         if (stillAt !== null) {
           final = i;
         } else if (display(i)) {
-          if (!oneMotion(final, i)) {
+          // A gap held as a stall with an input in it waited on the input, as runs do.
+          if (!oneMotion(final, i) || (at(i) - at(final) > still && inputBetween(final, i))) {
             break;
           }
           final = i;
