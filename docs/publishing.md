@@ -49,12 +49,10 @@ vt-tx6t, and vt-u6qx).
    it. Once published, GitHub protects the tag and the assets.
    [GitHub CLI release creation](https://cli.github.com/manual/gh_release_create)
 
-## First npm Alpha
+## First npm Release
 
-1. Prepare an explicit prerelease, for example `0.1.0-alpha.1`, using
-   [Each Release](#each-release).
-   Carry the existing first-release notes and pending changelog fragments into the alpha
-   section. A version of `0.1.0` goes to `latest`, while `0.1.0-alpha.1` goes to `next`.
+1. Prepare `0.1.0` using [Each Release](#each-release).
+   This version goes to `latest`. A prerelease such as `0.1.0-alpha.1` would use `next`.
    Wait for the final commit’s CI, including the native macOS recording.
    Rehearse that commit and retain the validated tarball and manifest.
 2. If the npm name still returns 404, reserve it from the maintainer’s npm session using
@@ -79,7 +77,7 @@ vt-tx6t, and vt-u6qx).
    The manifest’s run URL differs between runs.
    If the bytes differ, withhold approval and investigate the toolchain and the build
    inputs before publishing.
-5. After the run succeeds, verify that npm’s `next` points to the alpha, its provenance
+5. After the run succeeds, verify that npm’s `latest` points to `0.1.0`, its provenance
    identifies the release commit and workflow, and the registry serves the same
    integrity as the release manifest.
    Check the downloaded GitHub assets against the rehearsed tarball, then install the
@@ -87,19 +85,8 @@ vt-tx6t, and vt-u6qx).
    Reject the unused bootstrap stage with maintainer 2FA. FDU and Metabrowser can adopt
    the npm version in separate changes after their demo checks pass.
 
-The release workflow uses the npm bundled with Node 24, which can change between runs.
-Record the exact Node and npm versions from the package job.
-Pinning the packer and checking the approved digest in the workflow would let it enforce
-the artifact comparison itself.
-
-The release tool also has a manual `bootstrap` command for a maintainer who chooses to
-publish the first version from the rehearsal artifact with 2FA. Run
-`node release/tool/scripts/release.js bootstrap release` on the downloaded artifact.
-That publication has no provenance.
-When the protected tag runs, it recognizes the registry bytes, checks the install, and
-creates the GitHub Release.
-If using this path, time the trusted publisher setup for the next version that the
-workflow will actually publish.
+The release workflow pins Node and its bundled npm version.
+The package job records both versions in its log.
 
 Renaming `release.yml` or the `npm` environment breaks publishing until the trusted
 publisher is updated to match.
@@ -152,9 +139,10 @@ and skips the two publishing jobs.
 
 Keep the failed run, its `release` artifact, and its logs; they are the evidence.
 A rerun reads the registry and looks for the GitHub Release before creating them.
-The GitHub step compares the checksum file of an existing release.
-Download the other assets to check their presence and bytes, especially after an
-interrupted asset upload.
+An interrupted upload can leave a draft with a partial asset set.
+Check its asset names and hashes against the validated artifact.
+After an operator resolves a partial draft, rerun the release job and verify the final
+public assets.
 
 - **Nothing published** (plan, gate, package, or validate failed): rerun a transient
   failure against the same tag.
