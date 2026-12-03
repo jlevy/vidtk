@@ -1,7 +1,8 @@
 /**
  * src/core/helper.ts, the page helper, run as the driver injects it (`pageHelperScript`)
  * in a bare VM context with stand-ins for the few browser objects it touches as it loads.
- * Only what needs no layout is tested here; the GUI end-to-end test runs it in Chrome.
+ * Only what needs no layout is tested here; `gui-helper-dom.test.ts` and
+ * `gui-helper-waits.test.ts` run its targets, logs, and waits against a stand-in page.
  * Ported from gui-demo's `tests/helper.test.mjs`.
  */
 

@@ -178,9 +178,15 @@ const page = {
   addEventListener: (type: string, listener: (event: unknown) => void) => {
     listeners.set(type, listener);
   },
-  fetch: (url: string, init?: { method?: string; body?: unknown }) => {
+  // As a browser's fetch: any input with a string form, a request by its url.
+  fetch: (input: unknown, init?: { method?: string; body?: unknown }) => {
+    const url =
+      typeof input === 'object' && input !== null && 'url' in input
+        ? String(input.url)
+        : String(input);
     answered.push({ url, ...(init === undefined ? {} : { init }) });
-    return Promise.resolve({ status: url.endsWith('missing') ? 404 : 200 });
+    const status = url.endsWith('missing') ? 404 : url.endsWith('opaque') ? 0 : 200;
+    return Promise.resolve({ status });
   },
   /** Reports at once: the stand-in's layout is done when it is asked. */
   ResizeObserver: class {
@@ -358,6 +364,44 @@ describe('what the helper logs', () => {
     assert.equal(fetches[1]?.body, fetches[2]?.body);
     assert.notEqual(fetches[1]?.body, '');
     assert.equal(answered.length, 4, 'every request still reaches the page’s own fetch');
+  });
+
+  it('passes on and logs every input fetch takes: a Location, an anchor, a foreign Request', async () => {
+    const fetch = (
+      page as unknown as { fetch: (input: unknown, init?: object) => Promise<unknown> }
+    ).fetch;
+    const before = answered.length;
+    const stringy = (href: string): object => ({ href, toString: () => href });
+    // A Request from another frame is no `instanceof Request` in this one.
+    const foreign = { url: 'http://127.0.0.1:8123/api/save', method: 'put' };
+    await fetch(stringy('http://127.0.0.1:8123/page'));
+    await fetch(stringy('https://elsewhere.example/doc'));
+    await fetch(foreign);
+    assert.equal(answered.length - before, 3, 'each reached the page’s own fetch');
+    assert.deepEqual(
+      helper.drain().fetches.map(({ method, url }) => [method, url]),
+      [
+        ['GET', '/page'],
+        ['GET', 'https://elsewhere.example/doc'],
+        ['PUT', '/api/save'],
+      ],
+    );
+  });
+
+  it('logs an opaque response, whose status is 0, once it ends', async () => {
+    const fetch = (
+      page as unknown as { fetch: (input: unknown, init?: object) => Promise<unknown> }
+    ).fetch;
+    await fetch('https://cdn.example/opaque', { mode: 'no-cors' });
+    await fetch('/after');
+    assert.deepEqual(
+      helper.drain().fetches.map(({ url, status }) => [url, status]),
+      [
+        ['https://cdn.example/opaque', 0],
+        ['/after', 200],
+      ],
+    );
+    assert.deepEqual(helper.drain().fetches, [], 'and never again');
   });
 
   it('reports a busy state a person could see, and the page’s title and text', () => {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { describe, it } from 'vitest';
@@ -11,7 +12,7 @@ import {
   resolveSettings,
   settingKeys,
 } from '../src/core/settings.js';
-import { flagOverrides, knownKeys } from '../src/cli/lib/settings.js';
+import { flagOverrides, knownKeys, readSettingsFile } from '../src/cli/lib/settings.js';
 import { PACKAGE_ROOT } from '../src/core/paths.js';
 import { renderSettingFor } from '../src/render/capture.js';
 
@@ -114,6 +115,33 @@ describe('settings', () => {
       readFileSync(join(PACKAGE_ROOT, 'examples/terminal/hello.yaml'), 'utf8'),
     );
     assert.equal(knownKeys(scenario, 'hello.yaml'), scenario);
+  });
+
+  it('takes any backend’s scenario as a settings file, front matter and all', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vidtk-settings-'));
+    try {
+      const file = join(dir, 'tour.md');
+      writeFileSync(
+        file,
+        [
+          '---',
+          'url: http://127.0.0.1:8123/',
+          'video: { backend: chrome, fps: 30 }',
+          'server: { run: "npm start", ready: "http://127.0.0.1:8123/" }',
+          'targets: { targets: { save: "#save" } }',
+          'steps: [{ click: save }]',
+          '---',
+          '',
+          'The tour, in prose the loader never reads.',
+        ].join('\n'),
+      );
+      const raw = readSettingsFile(file) as { video: { fps: number } };
+      assert.equal(raw.video.fps, 30);
+      writeFileSync(file, '---\nurl: x\ntargts: {}\n---\n');
+      assert.throws(() => readSettingsFile(file), /tour\.md: unknown key "targts"/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('refuses a size budget of zero, and reads --max-bytes null as none', () => {
