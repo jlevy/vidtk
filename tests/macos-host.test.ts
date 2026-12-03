@@ -101,6 +101,14 @@ describe('connectHost', () => {
     }
   });
 
+  it('refuses a host that reports another content size at startup', QUICK, async () => {
+    const host = answering('wrong-size', '() => ({ ok: true, value: null })');
+    await assert.rejects(
+      connectHost(host, { window: { ...WINDOW, width: 140 } }),
+      /100x80 content viewport; requested 140x80/,
+    );
+  });
+
   it('fails at once when the host exits before it is ready, with what it said', QUICK, async () => {
     const host = standIn('exits', 'process.stderr.write("no window server\\n"); process.exit(3);');
     await assert.rejects(connectHost(host, { window: WINDOW }), /exited \(3\): no window server/);
