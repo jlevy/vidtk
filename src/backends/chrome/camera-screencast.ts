@@ -5,8 +5,8 @@
  *
  * Ported from gui-demo's `backends/chrome/camera-screencast.mjs`. Chrome sends nothing while
  * the page does not change, and stops sending after a few frames it has not had
- * acknowledged, so each frame is acknowledged the moment it arrives and written to disk
- * without the handler waiting on the write.
+ * acknowledged. A frame is acknowledged when admitted for writing, so a slow disk cannot
+ * silently skip pictures by stalling Chrome. A full write queue fails the take.
  */
 
 import { mkdirSync } from 'node:fs';
@@ -16,6 +16,11 @@ import { imageSize } from '../../core/frames.js';
 import { writeFileAtomicAsync } from '../../core/fsutil.js';
 import type { Camera, CapturedFrame } from '../camera.js';
 import type { ChromeSession } from './session.js';
+
+// At most eight files can be open for a write and fsync. Bound the image bytes as well:
+// a single high-resolution PNG can be much larger than an ordinary JPEG frame.
+const MAX_PENDING_WRITES = 8;
+const MAX_PENDING_BYTES = 64 * 1024 * 1024;
 
 /** A frame's file name: its index, zero-padded so a listing sorts in order. */
 export const frameFile = (index: number, format: 'jpeg' | 'png'): string =>
@@ -34,7 +39,8 @@ export function screencastCamera(options: {
 }): Camera<ChromeSession> {
   const { format, quality } = options;
   const frames: CapturedFrame[] = [];
-  const writes: Promise<void>[] = [];
+  const writes = new Set<Promise<void>>();
+  let pendingBytes = 0;
   let frameError: Error | undefined;
   let filming: ChromeSession | null = null;
   let stopListening: (() => void) | null = null;
@@ -52,9 +58,16 @@ export function screencastCamera(options: {
           return;
         }
         const { data, metadata, sessionId } = params as unknown as ScreencastFrame;
-        // Unacknowledged frames stop the stream, and a late answer is only this frame's.
-        session.call('Page.screencastFrameAck', { sessionId }).catch(() => undefined);
         if (frameError !== undefined) {
+          return;
+        }
+        const bytes = Buffer.byteLength(data, 'base64');
+        if (writes.size >= MAX_PENDING_WRITES || pendingBytes + bytes > MAX_PENDING_BYTES) {
+          frameError = new Error(
+            `screencast frame writes exceeded the backlog limit (${MAX_PENDING_WRITES} files or ` +
+              `${MAX_PENDING_BYTES / 1024 ** 2} MiB): ` +
+              'use faster storage, a smaller window, or a lower video.scale',
+          );
           return;
         }
         const image = Buffer.from(data, 'base64');
@@ -77,11 +90,17 @@ export function screencastCamera(options: {
           file,
           bytes: image.length,
         });
-        writes.push(
-          writeFileAtomicAsync(join(framesDir, file), image).catch((error: unknown) => {
+        pendingBytes += bytes;
+        const write = writeFileAtomicAsync(join(framesDir, file), image)
+          .catch((error: unknown) => {
             frameError ??= error instanceof Error ? error : new Error(String(error));
-          }),
-        );
+          })
+          .finally(() => {
+            pendingBytes -= bytes;
+            writes.delete(write);
+          });
+        writes.add(write);
+        session.call('Page.screencastFrameAck', { sessionId }).catch(() => undefined);
       });
       const { window } = session;
       await session.call('Page.startScreencast', {
