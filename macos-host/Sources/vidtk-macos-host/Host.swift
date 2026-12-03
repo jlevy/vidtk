@@ -140,6 +140,11 @@ final class Host: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDel
     func perform(_ message: [String: Any]) async throws -> Any? {
         guard let webView, let window else { throw Failure(description: "no window") }
         let op = message["op"] as? String ?? ""
+        // Fail the next command when capture falls behind while allowing a stop to drain
+        // the accepted frames and return its diagnostic to the client.
+        if op != "stopFilm", op != "stopCapture", let error = capture?.writer.failure ?? film?.writer.failure {
+            throw Failure(description: error)
+        }
         switch op {
         case "addScript":
             guard let source = message["source"] as? String else { throw Failure(description: "addScript needs a source") }

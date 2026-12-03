@@ -267,6 +267,28 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
     BUILD_BOUND_MS * 2 + 30_000,
   );
 
+  it('bounds queued native frames and reports the first failed write', { timeout: 120_000 }, () => {
+    const writer = join(HOST_SOURCES, 'Sources', 'vidtk-macos-host');
+    const probe = join(root, 'frame-writer-test');
+    const built = spawnSync(
+      'swiftc',
+      [
+        '-swift-version',
+        '6',
+        '-parse-as-library',
+        join(writer, 'Output.swift'),
+        join(writer, 'FrameWriter.swift'),
+        join(import.meta.dirname, 'fixtures', 'native-frame-writer.swift'),
+        '-o',
+        probe,
+      ],
+      { encoding: 'utf8', timeout: 100_000 },
+    );
+    assert.equal(built.status, 0, built.error?.message ?? built.stderr);
+    const checked = spawnSync(probe, [root], { encoding: 'utf8', timeout: 10_000 });
+    assert.equal(checked.status, 0, checked.error?.message ?? checked.stderr);
+  });
+
   it(
     'builds the packaged host from read-only sources into an empty cache',
     { timeout: BUILD_BOUND_MS * 2 + 30_000 },

@@ -81,36 +81,91 @@ func encode(_ image: CGImage, to url: URL, format: FrameFormat) -> Bool {
     return CGImageDestinationFinalize(destination)
 }
 
-/// Writes captured frames on a background queue, so resampling and encoding never hold up
-/// the next frame or the page.
+/// The producer must reserve space before copying a changed frame. Once admission or a
+/// write fails, no more frames are accepted and the take reports the first failure.
 final class FrameWriter: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "vidtk.frames", qos: .userInitiated, attributes: .concurrent)
+    private let byteLimit: Int
+    private let frameLimit = 8
+    private let queue: DispatchQueue
     private let group = DispatchGroup()
     private let lock = NSLock()
-    private var errors: [String] = []
+    private var pendingFrames = 0
+    private var pendingBytes = 0
+    private var firstError: String?
 
-    /// Writes `frame` into `url` at `width` by `height` pixels.
-    func write(_ frame: FrameImage, to url: URL, format: FrameFormat, width: Int, height: Int) {
-        queue.async(group: group) {
+    init(queue: DispatchQueue = DispatchQueue(label: "vidtk.frames", qos: .userInitiated, attributes: .concurrent),
+         byteLimit: Int = 256 * 1024 * 1024) {
+        self.queue = queue
+        self.byteLimit = byteLimit
+    }
+
+    var failure: String? { lock.withLock { firstError } }
+
+    func note(_ error: String) {
+        lock.withLock {
+            if firstError == nil { firstError = error }
+        }
+    }
+
+    /// Budget the source raster and any separate BGRA resampling buffer. Bail out before
+    /// multiplying dimensions that can exceed the entire budget.
+    private func cost(input: (width: Int, height: Int, rowBytes: Int), width: Int, height: Int) -> Int? {
+        let limit = byteLimit
+        guard input.rowBytes > 0, input.height > 0, input.rowBytes <= limit / input.height else { return nil }
+        let source = input.rowBytes * input.height
+        if input.width == width, input.height == height { return source }
+        guard width > 0, height > 0, width <= limit / 4 else { return nil }
+        let row = (width * 4 + 63) / 64 * 64
+        guard row <= (limit - source) / height else { return nil }
+        return source + row * height
+    }
+
+    /// Returns false on the first frame the take cannot keep. The closure runs immediately
+    /// on the capture thread after reservation, while its source buffer is still locked.
+    func write(input: (width: Int, height: Int, rowBytes: Int), to url: URL, format: FrameFormat,
+               width: Int, height: Int, image: () -> CGImage?) -> Bool {
+        let bytes = cost(input: input, width: width, height: height)
+        let admitted = lock.withLock {
+            guard firstError == nil else { return false }
+            guard let bytes, pendingFrames < frameLimit, bytes <= byteLimit - pendingBytes else {
+                firstError = "frame writer exceeded its limit of \(frameLimit) pending frames or \(byteLimit) raster bytes at \(url.lastPathComponent)"
+                return false
+            }
+            group.enter()
+            pendingFrames += 1
+            pendingBytes += bytes
+            return true
+        }
+        guard admitted, let bytes else { return false }
+        guard let source = image() else {
+            note("cannot copy \(url.lastPathComponent)")
+            release(bytes)
+            return false
+        }
+        let frame = FrameImage(image: source)
+        queue.async {
+            defer { self.release(bytes) }
             guard let image = resampled(frame.image, width: width, height: height) else {
                 self.note("cannot resample a frame to \(width)x\(height)")
                 return
             }
-            if !encode(image, to: url, format: format) {
-                self.note("cannot write \(url.path)")
-            }
+            if !encode(image, to: url, format: format) { self.note("cannot write \(url.path)") }
         }
+        return true
     }
 
-    private func note(_ error: String) {
-        lock.withLock { errors.append(error) }
+    private func release(_ bytes: Int) {
+        lock.withLock {
+            pendingFrames -= 1
+            pendingBytes -= bytes
+        }
+        group.leave()
     }
 
-    /// Waits for every write to finish and returns the errors.
     func finish() async -> [String] {
         await withCheckedContinuation { continuation in
             group.notify(queue: .global()) { continuation.resume() }
         }
-        return lock.withLock { errors }
+        return failure.map { [$0] } ?? []
     }
 }

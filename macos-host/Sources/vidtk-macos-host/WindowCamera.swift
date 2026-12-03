@@ -55,43 +55,49 @@ final class WindowCapture: NSObject, SCStreamOutput, SCStreamDelegate, @unchecke
                 as? [[SCStreamFrameInfo: Any]],
               let raw = attachments.first?[.status] as? Int, let status = SCFrameStatus(rawValue: raw)
         else { return }
-        guard status == .complete, let pixels = sample.imageBuffer, let copied = copyPixels(pixels) else {
+        guard writer.failure == nil else { return }
+        guard status == .complete else {
             lock.withLock { idle += 1 }
             return
         }
+        guard let pixels = sample.imageBuffer, CVPixelBufferLockBaseAddress(pixels, .readOnly) == kCVReturnSuccess else {
+            writer.note("cannot lock the window frame's pixels")
+            return
+        }
+        defer { CVPixelBufferUnlockBaseAddress(pixels, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pixels) else {
+            writer.note("the window frame has no pixels")
+            return
+        }
+        let input = (width: CVPixelBufferGetWidth(pixels), height: CVPixelBufferGetHeight(pixels),
+                     rowBytes: CVPixelBufferGetBytesPerRow(pixels))
+        let size = input.rowBytes * input.height
         let presented = (CMSampleBufferGetPresentationTimeStamp(sample).seconds + wallAhead) * 1000
-        let index: Int? = lock.withLock {
+        lock.withLock {
             delivered += 1
             if let previousMs { largestGapMs = max(largestGapMs, presented - previousMs) }
             previousMs = presented
-            if copied.data == previous {
-                repeats += 1
-                return nil
-            }
-            previous = copied.data
-            return frames.count
         }
-        guard let index, let image = copied.image() else { return }
+        // Sample callbacks use one serial queue. Compare against the previous changed frame
+        // in place: a repeat needs neither a reservation nor a copy of the system buffer.
+        if let previous, previous.count == size,
+           previous.withUnsafeBytes({ memcmp($0.baseAddress!, base, size) == 0 }) {
+            lock.withLock { repeats += 1 }
+            return
+        }
+        let index = lock.withLock { frames.count }
         let name = format.name(index)
-        writer.write(
-            FrameImage(image: image), to: directory.appendingPathComponent(name), format: format, width: width,
-            height: height)
-        lock.withLock {
-            frames.append(["index": index, "wall_ms": presented, "file": name, "width": width, "height": height])
+        let kept = writer.write(input: input, to: directory.appendingPathComponent(name), format: format,
+                                width: width, height: height) {
+            let data = Data(bytes: base, count: size)
+            previous = data
+            return CopiedPixels(data: data, width: input.width, height: input.height, bytesPerRow: input.rowBytes).image()
         }
-    }
-
-    /// A copy of a frame's pixels, so ScreenCaptureKit gets its buffer back at once and never
-    /// waits on an encoder for one.
-    private func copyPixels(_ pixels: CVPixelBuffer) -> CopiedPixels? {
-        CVPixelBufferLockBaseAddress(pixels, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(pixels, .readOnly) }
-        guard let base = CVPixelBufferGetBaseAddress(pixels) else { return nil }
-        let height = CVPixelBufferGetHeight(pixels)
-        let bytesPerRow = CVPixelBufferGetBytesPerRow(pixels)
-        return CopiedPixels(
-            data: Data(bytes: base, count: bytesPerRow * height), width: CVPixelBufferGetWidth(pixels),
-            height: height, bytesPerRow: bytesPerRow)
+        if kept {
+            lock.withLock {
+                frames.append(["index": index, "wall_ms": presented, "file": name, "width": width, "height": height])
+            }
+        }
     }
 
     func stream(_ stream: SCStream, didStopWithError error: any Error) {
@@ -187,7 +193,11 @@ extension Host {
     func stopCapture() async throws -> Any? {
         guard let capture else { throw Failure(description: "not capturing") }
         self.capture = nil
-        try await capture.stream?.stopCapture()
+        do {
+            try await capture.stream?.stopCapture()
+        } catch {
+            capture.writer.note("could not stop the window stream: \(error.localizedDescription)")
+        }
         // Let the sample queue hand over anything already delivered before reading.
         await withCheckedContinuation { continuation in capture.queue.async { continuation.resume() } }
         let errors = await capture.writer.finish()

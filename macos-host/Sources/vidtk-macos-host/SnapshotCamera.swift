@@ -63,7 +63,7 @@ extension Host {
         configuration.afterScreenUpdates = film.afterScreenUpdates
         let width = film.output.pixels(webView.bounds.width)
         let height = film.output.pixels(webView.bounds.height)
-        filming: while film.running {
+        filming: while film.running && film.writer.failure == nil {
             let requested = wallMs()
             let image: NSImage
             do {
@@ -84,9 +84,10 @@ extension Host {
                 previous = pixels
                 let index = film.frames.count
                 let name = film.format.name(index)
-                film.writer.write(
-                    FrameImage(image: cg), to: film.directory.appendingPathComponent(name), format: film.format,
-                    width: width, height: height)
+                let kept = film.writer.write(
+                    input: (cg.width, cg.height, cg.bytesPerRow), to: film.directory.appendingPathComponent(name),
+                    format: film.format, width: width, height: height) { cg }
+                guard kept else { break filming }
                 film.frames.append([
                     "index": index, "wall_ms": returned, "requested_ms": requested, "file": name,
                     "width": width, "height": height,
