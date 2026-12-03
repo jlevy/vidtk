@@ -83,6 +83,8 @@ const KINDS = {
     ...base,
     kind: z.literal('sent'),
     type: z.string(),
+    x: z.number().optional(),
+    y: z.number().optional(),
     key: z.string().optional(),
   }),
   caption: z.looseObject({

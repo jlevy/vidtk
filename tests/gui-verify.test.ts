@@ -108,6 +108,29 @@ describe('checkInput', () => {
     );
     assert.equal(extra.ok, false);
   });
+
+  it('accepts stationary WebKit replays but still rejects motion off the sent path', () => {
+    const take = { t: 0, kind: 'take', backend: 'macos' };
+    const path = [
+      { t: 1, kind: 'sent', type: 'mouseMoved', x: 10.3, y: 11.9 },
+      { t: 1.2, kind: 'sent', type: 'mouseMoved', x: 15, y: 12 },
+    ];
+    const move = { kind: 'input', type: 'mousemove', trusted: true, y: 12 };
+    const inputs = [
+      { ...move, t: 1.02, x: 10 },
+      { ...move, t: 1.08, x: 10 },
+      { ...move, t: 1.21, x: 15 },
+    ];
+    assert.equal(checkInput(records([take, ...path, ...inputs])).ok, true);
+    assert.equal(
+      checkInput(records([take, ...path, ...inputs, { ...move, t: 1.22, x: 42 }])).ok,
+      false,
+    );
+    assert.equal(
+      checkInput(records([{ ...take, backend: 'chrome' }, ...path, ...inputs])).ok,
+      false,
+    );
+  });
 });
 
 describe('checkHolds', () => {

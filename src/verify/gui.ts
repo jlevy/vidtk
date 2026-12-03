@@ -5,7 +5,7 @@
  * | Check | Holds when |
  * | --- | --- |
  * | `waits` | every wait resolved before its bound, and the take ended well |
- * | `input` | every event the driver sent reached the page, trusted, and nothing untrusted did |
+ * | `input` | discrete events reach the page trusted, and pointer bursts contain no unexpected motion |
  * | `holds` | no hold shows a busy state (the target map's `busy`) longer than `verify.busy_seconds` |
  * | `loading` | nothing filmed (a wait, a hold, or the tail) shows one longer than that |
  * | `frames` | the master changes on exactly the frames where the stage's state does |
@@ -29,7 +29,7 @@ import { cursorAt, eventTimes, type Rect, type StageData, zoomAt } from '../core
 import { PROFILES } from '../core/profiles.js';
 import type { Allowance, VideoSettings } from '../core/settings.js';
 import { findProgram } from '../core/tools.js';
-import { ofKind, readTrack, type TrackRecord } from '../core/track.js';
+import { ofKind, readTrack, type RecordOf, type TrackRecord } from '../core/track.js';
 import { probe, type StreamInfo, videoReceiptPath } from '../render/capture.js';
 import { compositePath, type CompositeEntry } from '../render/gui.js';
 
@@ -102,10 +102,48 @@ export function checkWaits(records: readonly TrackRecord[]): Check {
   };
 }
 
+/**
+ * WebKit can re-dispatch a trusted move when scrolling or layout changes what is under
+ * a stationary pointer. Accept repeated coordinates only if the distinct observed
+ * moves still form an ordered subset of the sent points. WebKit rounds CSS coordinates.
+ */
+function webKitReplayedMoves(
+  sent: readonly RecordOf<'sent'>[],
+  seen: readonly RecordOf<'input'>[],
+): boolean {
+  let next = 0;
+  let previous: { x: number; y: number } | undefined;
+  for (const { x, y } of seen) {
+    if (x === undefined || y === undefined) {
+      return false;
+    }
+    if (previous?.x === x && previous.y === y) {
+      continue;
+    }
+    let point = sent[next];
+    while (
+      point !== undefined &&
+      (point.x === undefined ||
+        point.y === undefined ||
+        Math.abs(point.x - x) >= 1 ||
+        Math.abs(point.y - y) >= 1)
+    ) {
+      point = sent[++next];
+    }
+    if (point === undefined) {
+      return false;
+    }
+    next += 1;
+    previous = { x, y };
+  }
+  return true;
+}
+
 export function checkInput(records: readonly TrackRecord[]): Check {
   const inputs = ofKind(records, 'input');
   const untrusted = inputs.filter((input) => input.trusted !== true);
   const details = untrusted.map((input) => `untrusted ${input.type} at ${input.t} s`);
+  const native = ofKind(records, 'take')[0]?.backend === 'macos';
   const delays: number[] = [];
   let matched = 0;
   let sentCount = 0;
@@ -115,7 +153,10 @@ export function checkInput(records: readonly TrackRecord[]): Check {
     sentCount += sent.length;
     if (seenType === 'mousemove' || seenType === 'wheel') {
       // A browser may hand a page several moves or wheel turns as one event.
-      if (seen.length > sent.length || (sent.length > 0 && seen.length === 0)) {
+      const extra = seen.length > sent.length;
+      const replayed =
+        extra && native && seenType === 'mousemove' && webKitReplayedMoves(sent, seen);
+      if ((extra && !replayed) || (sent.length > 0 && seen.length === 0)) {
         details.push(`${sent.length} ${sentType} sent, ${seen.length} ${seenType} seen`);
       } else {
         matched += sent.length;

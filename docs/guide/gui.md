@@ -68,7 +68,7 @@ checks, and exits 1 if any fails, with each failure’s detail:
 | Check | Holds when |
 | --- | --- |
 | `waits` | every wait resolved before its bound, and the take ended well |
-| `input` | every event the driver sent reached the page, trusted, and nothing untrusted did |
+| `input` | the page receives the expected trusted input events |
 | `holds` | no hold shows a busy state longer than `verify.busy_seconds` ({{verify.busy_seconds}} s) |
 | `loading` | nothing filmed shows one longer than that |
 | `frames` | the master changes on exactly the frames where the stage’s state does |
@@ -81,7 +81,8 @@ A delivered still adds a tenth check for PNG size and alpha.
 `holds` and `loading` require `busy` selectors in the target map, such as
 `busy: ['.loading-spinner']`. They report a skipped result when the map has no busy
 selectors. For an older take, these checks can still use busy states recorded in the
-track.
+track. The native macOS backend accepts WebKit’s repeated hover events at a stationary
+pointer when the observed moves follow the path vidtk sent.
 
 ## When a Check Fails
 
