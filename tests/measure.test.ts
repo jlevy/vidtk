@@ -31,7 +31,7 @@ import {
 } from '../scripts/measure-fixtures.js';
 import { CLI_MAIN, PACKAGE_ROOT } from '../src/core/paths.js';
 import { whichProgram } from '../src/core/tools.js';
-import { ofKind, readTrack } from '../src/core/track.js';
+import { readTrack } from '../src/core/track.js';
 import {
   analyseFrames,
   CHANGE_DELTA,
@@ -501,15 +501,16 @@ describe.skipIf(ffmpeg === undefined)('the fixture take, decoded (ffmpeg)', () =
   it('decodes PNG frames, whose concat warnings once overran the output bound', () => {
     // A PNG in a concat list has no duration, and ffmpeg's warnings about it counted
     // against the decoded bytes' bound and stopped it with ENOBUFS (DECODE_STDERR_BYTES).
-    const take = join(PACKAGE_ROOT, 'tests/fixtures/calibration/run-1.take');
-    const frames = ofKind(readTrack(join(take, 'track.jsonl')), 'frame').map((frame) => ({
-      file: frame.file,
-      t_ms: frame.t * 1000,
-      index: null,
-    }));
-    assert.ok(frames.length > 2);
-    assert.ok(frames.every((frame) => frame.file.endsWith('.png')));
-    const sequence = decodeFrames(take, frames, { width: 300, height: 205, cell_css: 4 });
+    const take = join(scratch, 'png.take');
+    const directory = join(take, 'frames');
+    const source = join(PACKAGE_ROOT, 'tests/fixtures/embed/demo.png');
+    mkdirSync(directory, { recursive: true });
+    const frames = Array.from({ length: 5 }, (_, index) => {
+      const file = `${String(index)}.png`;
+      cpSync(source, join(directory, file));
+      return { file, t_ms: index * FRAME_MS, index };
+    });
+    const sequence = decodeFrames(take, frames, { width: 20, height: 20, cell_css: 4 });
     assert.equal(sequence.frames.length, frames.length);
   });
 
@@ -619,10 +620,9 @@ describe.skipIf(ffmpeg === undefined)('the fixture take, decoded (ffmpeg)', () =
       env: { ...process.env, NO_COLOR: '1' },
     });
     assert.equal(audit.status, 0, audit.stderr);
-    // ffmpeg stops at a concat input it cannot open and exits 0; what it said is the reason.
     assert.match(
       audit.stdout,
-      /^frames: not measured: ffmpeg decoded \d+ of 18 frames to measure: .*Impossible to open .*000005\.jpg/m,
+      /^frames: not measured: the take frame 000005\.jpg must be a regular file$/m,
     );
     assert.match(audit.stdout, /^ 6 key Escape/m);
     assert.ok(!existsSync(join(take, 'metrics.json')));

@@ -10,7 +10,7 @@
  * frame before it showing until the next kept frame, which is what the display showed.
  */
 
-import { mkdtempSync, rmSync } from 'node:fs';
+import { lstatSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from '../core/commands.js';
@@ -77,6 +77,28 @@ export function analysisGrid(
   }
 }
 
+/** A take’s real frame directory, safe to write on one line of an ffconcat list. */
+export function frameDirectory(takeDir: string): string {
+  const directory = resolve(takeDir, 'frames');
+  if (/[\r\n]/u.test(directory) || !lstatSync(directory).isDirectory()) {
+    throw new Error('the take must contain a frame directory with a single-line path');
+  }
+  return directory;
+}
+
+/** Resolve a recorded image name without following links or reading outside the take. */
+export function frameImagePath(directory: string, file: string): string {
+  const match = /^[a-z0-9][a-z0-9._-]*\.(?:jpe?g|png)$/iu.exec(file);
+  if (match?.[0] !== file) {
+    throw new Error('the take contains an invalid frame name');
+  }
+  const path = join(directory, file);
+  if (lstatSync(path, { throwIfNoEntry: false })?.isFile() !== true) {
+    throw new Error(`the take frame ${file} must be a regular file`);
+  }
+  return path;
+}
+
 /** Decode `frames` (in time order) from `takeDir/frames/` to luma cells on `grid`. */
 export function decodeFrames(
   takeDir: string,
@@ -86,6 +108,7 @@ export function decodeFrames(
   if (frames.length === 0) {
     return { ...grid, frames: [] };
   }
+  const directory = frameDirectory(takeDir);
   const cells = grid.width * grid.height;
   const bytes = frames.length * cells;
   const scratch = mkdtempSync(join(tmpdir(), 'vidtk-measure-'));
@@ -94,7 +117,7 @@ export function decodeFrames(
     writeFileAtomic(
       list,
       frames
-        .map((frame) => resolve(takeDir, 'frames', frame.file))
+        .map((frame) => frameImagePath(directory, frame.file))
         // A duration for each file, which a PNG has none of in a concat (DECODE_STDERR_BYTES);
         // passthrough keeps every frame whatever its timestamp.
         .map((path) => `file '${path.replaceAll("'", "'\\''")}'\nduration 1\n`)
@@ -103,7 +126,8 @@ export function decodeFrames(
     const result = spawnSync(
       findProgram('ffmpeg'),
       [
-        ...['-v', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-map', '0:v'],
+        ...['-v', 'error', '-f', 'concat', '-safe', '0', '-protocol_whitelist', 'file'],
+        ...['-i', list, '-map', '0:v'],
         // Every file is one frame: by default a concat of stills can drop frames it gives
         // equal timestamps (pictureHashes, src/core/frames.ts).
         ...['-fps_mode', 'passthrough'],

@@ -22,7 +22,6 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { imageSize } from '../core/frames.js';
 import { ofKind, type TrackRecord } from '../core/track.js';
 import {
@@ -34,7 +33,14 @@ import {
   type PageTimes,
   type StepWindow,
 } from './analyse.js';
-import { analysisGrid, CELL_CSS_PX, decodeFrames, type FrameFile } from './decode.js';
+import {
+  analysisGrid,
+  CELL_CSS_PX,
+  decodeFrames,
+  frameDirectory,
+  frameImagePath,
+  type FrameFile,
+} from './decode.js';
 
 /** The version of the `metrics.json` document; a reader refuses any other. */
 export const METRICS_VERSION = 1;
@@ -202,7 +208,7 @@ export function measureTake(
   const device =
     cameraWidth !== null && cameraWidth > 0 && cameraHeight !== null && cameraHeight > 0
       ? { width: cameraWidth, height: cameraHeight }
-      : imageSize(readFileSync(join(takeDir, 'frames', first.file)));
+      : imageSize(readFileSync(frameImagePath(frameDirectory(takeDir), first.file)));
   const devicePerCss =
     cssWidth !== null && cssWidth > 0
       ? device.width / cssWidth
