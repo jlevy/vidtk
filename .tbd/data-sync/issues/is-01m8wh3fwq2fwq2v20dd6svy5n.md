@@ -3,18 +3,23 @@ type: is
 id: is-01m8wh3fwq2fwq2v20dd6svy5n
 title: "macOS layer: follow-up PR on top of stack 7, after #8 (repo-setup) restacks onto #6"
 kind: task
-status: in_progress
+status: closed
 priority: 2
-version: 2
+version: 3
 delegate: codex@spud10
 labels: []
 dependencies: []
 parent_id: is-01m8vzq6g4kw2gtkwswjh0sf3x
 hold: null
 hold_until: null
+review: null
 created_at: 2026-12-02T23:23:14.198Z
-updated_at: 2026-12-03T05:35:40.686Z
+updated_at: 2026-12-03T05:35:44.613Z
 started_at: 2026-12-03T05:35:40.685Z
+closed_at: 2026-12-03T05:35:44.612Z
+close_reason: "Replacement macOS backend landed via vidtk #9 and fixed-geometry #10. Hosted macOS host and TCC checks passed. Metabrowser made a real 10/10 native take through the same pin."
+resolution: null
+duplicate_of: null
 ---
 Branch phase-2-macos at ce7bd25, pushed (no PR, not linked into stack 7). It merges phase-2-chrome (be0551b) and adapts the macOS layer (vt-467w) to it.
 
