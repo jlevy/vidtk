@@ -72,8 +72,8 @@ export type Grade = (typeof GRADES)[number];
  * - poor: more than that.
  *
  * Measured against them (docs/project/research/research-2026-12-02-capture-calibration.md),
- * Chrome's screencast on a loaded Mac scored 97 and 93 overall in two profiles, and the
- * terminal's cast 100.
+ * Chrome's screencast on a loaded Mac scored 97.1, 99.6, and 97.2 overall in three
+ * profiles, and the terminal's cast 100.
  */
 export const GRADE_MIN: Readonly<Record<Grade, number>> = {
   excellent: 99,
@@ -517,19 +517,13 @@ export function guiCauses(
       if (
         control.kind === 'hitch' &&
         control.measured !== null &&
-        control.measured > control.expected &&
+        control.measured !== control.expected &&
         control.camera_measured === control.expected
       ) {
         add(
           'controls',
-          `${at}: the analysers counted a ${String(control.expected)}-frame hitch as ${String(control.measured)}, though the camera's frames show it at its size (a known limit, vt-hhor)`,
-          'read a stall’s size as up to a frame long',
-        );
-      } else if (control.kind === 'hitch' && control.note.includes('still window')) {
-        add(
-          'controls',
-          `${at}: the display held so long the analysers took the page as still and measured no stall (a known limit, vt-i5hr)`,
-          'read a long stall in a page that is otherwise still with care',
+          `${at}: the analysers counted a ${String(control.expected)}-frame hitch as ${String(control.measured)}, though the camera's frames show it at its size`,
+          'read a stall’s size as up to a frame off',
         );
       } else if (control.frame === null) {
         add('controls', `${at}: ${control.note}`, 'run the calibration again');

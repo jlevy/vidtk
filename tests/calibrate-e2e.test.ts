@@ -5,11 +5,10 @@
  * ffmpeg: `npm run e2e:gui` sets VIDTK_E2E=1.
  *
  * It holds what every measured run showed: the command exits 0 with a profile, the frames
- * all read, and the one- and two-frame hitches, the layout shift, and the flash were
- * measured, the hitches to within a frame of their size (the analysers count one a frame
- * long at times, vt-hhor). The four-frame hitch is not held: through the screencast its
- * display gap is about 100 ms, at the frame analysers' still window, so they miss it in
- * some runs (vt-i5hr; docs/project/research/research-2026-12-02-capture-calibration.md).
+ * all read, and the hitches of 1, 2, and 4 frames, the layout shift, and the flash were
+ * measured. Every hitch in the eight runs of
+ * docs/project/research/research-2026-12-02-capture-calibration.md measured at its size;
+ * a hitch is held to within a frame of it, since one late frame can move a gap's rounding.
  */
 
 import assert from 'node:assert/strict';
@@ -51,7 +50,7 @@ describe.skipIf(!enabled)('calibrate Chrome’s screencast (VIDTK_E2E=1)', () =>
     assert.ok(Math.abs(profile.expected_interval_ms - 1000 / 60) < 1);
     assert.ok(profile.quality.score !== null);
     const controls = Object.fromEntries(run.controls.map((control) => [control.cue, control]));
-    for (const cue of ['hitch1', 'hitch2']) {
+    for (const cue of ['hitch1', 'hitch2', 'hitch4']) {
       const control = controls[cue];
       assert.ok(
         control?.measured != null && Math.abs(control.measured - control.expected) <= 1,

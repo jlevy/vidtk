@@ -47,6 +47,7 @@ import {
   DROP_WINDOW_MS,
   type FrameSequence,
   type MeasureParameters,
+  presentationEvents,
   type StepWindow,
 } from './analyse.js';
 import { CalibrationConstantsSchema, type FrameRead, type MarkerState } from './barcode.js';
@@ -669,30 +670,52 @@ export function profileRun(
   };
 
   // Pacing: each captured interval against the page's, and the frames the camera alone
-  // made look missed: a gap of g frames reads as g - 1 missed, as the analysers round it;
-  // less the vsyncs the page itself skipped between the two frames it drew.
+  // made look missed: the analysers' count over each presentation event of the captured
+  // gaps (`presentationEvents`: a gap of g frames reads as g - 1 missed, and a frame
+  // bunched with the one before counts with it), less the vsyncs the page itself skipped
+  // between the frames it drew, in stretches between the hitches' frames.
   let pairs = 0;
   let matched = 0;
   let errorFrames = 0;
-  const slotRuns: boolean[][] = [[]];
+  const stretches: DecodedFrame[][] = [[]];
+  for (const frame of shown) {
+    if (blocked.has(frame.id!)) {
+      stretches.push([]);
+    } else {
+      stretches.at(-1)!.push(frame);
+    }
+  }
+  const slotRuns: boolean[][] = [];
   let longestStall = 0;
   let apparent = 0;
-  for (let i = 1; i < shown.length; i++) {
-    const a = shown[i - 1]!;
-    const b = shown[i]!;
-    if (blocked.has(a.id!) || blocked.has(b.id!)) {
-      slotRuns.push([]);
-      continue;
+  for (const stretch of stretches) {
+    const slots: boolean[] = [];
+    slotRuns.push(slots);
+    for (let i = 1; i < stretch.length; i++) {
+      const captured = (stretch[i]!.t_ms - stretch[i - 1]!.t_ms) / interval;
+      const drawn = (rafAt(stretch[i]!.id!)! - rafAt(stretch[i - 1]!.id!)!) / interval;
+      pairs += 1;
+      matched += Math.round(captured) === Math.round(drawn) ? 1 : 0;
+      errorFrames += Math.abs(captured - drawn);
     }
-    const captured = (b.t_ms - a.t_ms) / interval;
-    const drawn = (rafAt(b.id!)! - rafAt(a.id!)!) / interval;
-    pairs += 1;
-    matched += Math.round(captured) === Math.round(drawn) ? 1 : 0;
-    errorFrames += Math.abs(captured - drawn);
-    const missed = Math.max(0, Math.round(captured) - Math.round(drawn) + (b.id! - a.id!) - 1);
-    longestStall = Math.max(longestStall, missed);
-    apparent += missed;
-    slotRuns.at(-1)!.push(...new Array<boolean>(missed).fill(false), true);
+    const gaps = stretch.slice(1).map((frame, i) => frame.t_ms - stretch[i]!.t_ms);
+    for (const [start, end] of presentationEvents(gaps, interval)) {
+      const a = stretch[start]!;
+      const b = stretch[end]!;
+      const captured = (b.t_ms - a.t_ms) / interval;
+      const drawn = (rafAt(b.id!)! - rafAt(a.id!)!) / interval;
+      const frames = end - start;
+      const missed = Math.max(
+        0,
+        Math.round(captured) - Math.round(drawn) + (b.id! - a.id!) - frames,
+      );
+      longestStall = Math.max(longestStall, missed);
+      apparent += missed;
+      slots.push(
+        ...new Array<boolean>(missed).fill(false),
+        ...new Array<boolean>(frames).fill(true),
+      );
+    }
   }
   const pacing: PacingMatch = {
     pairs,
@@ -933,7 +956,7 @@ export function profileRun(
             : !filmed
               ? 'no stall: the camera did not film the frames either side of it'
               : longest !== null && longest > measured.still_window_ms
-                ? `no stall: the display did not change for ${String(round1(longest))} ms, longer than the analysers' still window of ${String(measured.still_window_ms)} ms, which ends their run of motion`
+                ? `no stall: the display did not change for ${String(round1(longest))} ms, longer than the analysers' still window of ${String(measured.still_window_ms)} ms, and they took it as a pause`
                 : 'no stall in the lanes where the page blocked',
       };
     };

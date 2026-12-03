@@ -133,6 +133,13 @@ const KINDS = {
     first_change_ms: z.number().nullable().optional(),
     ready_ms: z.number().nullable().optional(),
   }),
+  page: z.looseObject({
+    ...base,
+    kind: z.literal('page'),
+    mutations: z.number(),
+    moved: z.boolean(),
+    animating: z.number(),
+  }),
   busy: z.looseObject({
     ...base,
     kind: z.literal('busy'),

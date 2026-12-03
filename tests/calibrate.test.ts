@@ -138,15 +138,17 @@ describe('calibration profile on the fixture', () => {
     assert.equal(baseline.floor.longest_stall_frames, 0);
   });
 
-  it('sizes the two-frame hitch, a frame long as the analysers count it (vt-hhor)', () => {
+  it('sizes the two-frame hitch with its late frame and the one after it', () => {
     const [hitch] = baseline.controls;
     assert.equal(hitch?.cue, 'hitch2');
     assert.equal(hitch.filmed, true);
     assert.equal(hitch.expected, 2);
     assert.equal(hitch.camera_measured, 2);
-    assert.equal(hitch.measured, 3);
-    // Gaps of 3 and 4 frames: 3/4.
-    assert.equal(hitch.score, 0.75);
+    // The page drew its frame 50 ms after the one before; the camera delivered it 58.8 ms
+    // after, and the next 10.1 ms after that. Gap by gap the 58.8 ms read as 3 frames
+    // missed; with the next gap, 68.9 ms for two frames, as 2.
+    assert.equal(hitch.measured, 2);
+    assert.equal(hitch.score, 1);
   });
 
   it('counts frames the camera missed in a hold as dropped, and their longest run', () => {
@@ -247,10 +249,11 @@ describe('calibration profile on the fixture', () => {
       },
     });
     // 12 ms late is past half a frame (8.3 ms): the frame is timed in the wrong frame, and
-    // the intervals either side of it round to 2 frames and 0.
+    // the intervals either side of it round to 2 frames and 0. Read together, as one
+    // presentation, they missed nothing: the floor counts no stall.
     assert.equal(profile.timing.within_half_frame, profile.timing.frames - 1);
     assert.equal(profile.pacing.matched, profile.pacing.pairs - 2);
-    assert.equal(profile.floor.longest_stall_frames, 1);
+    assert.equal(profile.floor.longest_stall_frames, 0);
   });
 });
 
@@ -320,7 +323,7 @@ describe('the positive controls', () => {
     assert.deepEqual(
       controls.map(({ cue, score, frame }) => ({ cue, score, frame })),
       [
-        { cue: 'hitch2', score: 0.75, frame: 800 },
+        { cue: 'hitch2', score: 1, frame: 800 },
         { cue: 'flash', score: 0, frame: null },
       ],
     );
@@ -471,7 +474,7 @@ describe('quality: scores, grades, causes', () => {
     const scores = guiRunScores(run);
     assert.equal(scores.delivery, (run.delivery.page_frames - 3) / run.delivery.page_frames);
     assert.equal(scores.timing, (run.timing.frames - 4) / run.timing.frames);
-    assert.equal(scores.controls, 0.75);
+    assert.equal(scores.controls, 1);
     assert.equal(scores.fidelity, 1);
     assert.equal(scores.overhead, null);
   });
@@ -490,8 +493,16 @@ describe('quality: scores, grades, causes', () => {
     assert.equal(failed.dimensions.stability?.score, 50);
   });
 
-  it('names causes from the evidence: load, where frames were missed, order, known limits', () => {
+  it('names causes from the evidence: load, where frames were missed, order, a miscount', () => {
     const run = structuredClone(baseline);
+    const hitch = run.controls.findIndex((control) => control.kind === 'hitch');
+    run.controls[hitch] = {
+      ...run.controls[hitch]!,
+      expected: 2,
+      measured: 3,
+      camera_measured: 2,
+      score: 0.75,
+    };
     run.load = { platform: 'darwin arm64', cpus: 10, loadavg: [12, 10, 9] };
     run.holds.delivered_pct = 99;
     run.boundaries.delivered_pct = 80;
@@ -517,7 +528,14 @@ describe('quality: scores, grades, causes', () => {
       ),
     );
     assert.ok(text.some((line) => line.startsWith('pacing: 2 frames arrived out of order')));
-    assert.ok(text.some((line) => line.includes('vt-hhor')));
+    assert.ok(
+      text.some((line) =>
+        line.endsWith(
+          "the analysers counted a 2-frame hitch as 3, though the camera's frames show it at its size => read a stall’s size as up to a frame off",
+        ),
+      ),
+      text.join('\n'),
+    );
     assert.ok(text.some((line) => line.startsWith('stability: one run has no noise floor')));
     // An idle machine that missed frames while the page was left alone points elsewhere.
     const idle = structuredClone(run);
@@ -533,13 +551,13 @@ describe('quality: scores, grades, causes', () => {
     );
   });
 
-  it('names a hitch the analysers missed at the still window (vt-i5hr) and a failed run', () => {
+  it('names a hitch the analysers took as a pause, and a failed run', () => {
     const run = structuredClone(baseline);
     run.controls[0] = {
       ...run.controls[0]!,
       measured: null,
       score: 0,
-      note: "no stall: the display did not change for 105 ms, longer than the analysers' still window of 100 ms, which ends their run of motion",
+      note: "no stall: the display did not change for 105 ms, longer than the analysers' still window of 100 ms, and they took it as a pause",
     };
     const profile = guiProfile([run], {
       ...about,
@@ -547,7 +565,9 @@ describe('quality: scores, grades, causes', () => {
     });
     const text = profile.causes.map((cause) => cause.cause);
     assert.ok(
-      text.some((line) => line.includes('vt-i5hr')),
+      text.includes(
+        `${run.controls[0].cue} (run 1): measured nothing of 2: no stall: the display did not change for 105 ms, longer than the analysers' still window of 100 ms, and they took it as a pause`,
+      ),
       text.join('\n'),
     );
     assert.ok(text.includes('run 2 could not be measured: camera: stopped'));
@@ -559,7 +579,7 @@ describe('quality: scores, grades, causes', () => {
     const profile = guiProfile([baseline, baseline], about);
     assert.match(
       profile.summary,
-      /^Fair \(9\d\): trust stalls of 1\+ frames; latency to ±\d+ ms\.$/,
+      /^Excellent \(100\): trust stalls of 1\+ frames; latency to ±\d+ ms\.$/,
     );
   });
 
@@ -616,7 +636,6 @@ describe('quality: scores, grades, causes', () => {
 
 describe('reading a step against a camera’s resolution', () => {
   const stall = measureFixture('stall');
-  const interval = 1000 / 60;
   const resolution = (stallFrames: number, missed: number) => ({
     latency_ms: 40,
     stall_frames: stallFrames,
@@ -628,14 +647,14 @@ describe('reading a step against a camera’s resolution', () => {
   it('reads a step’s pacing as below resolution only when the camera alone could make it', () => {
     const pacing = stall.pacing!;
     assert.ok(pacing.missed_frames === 2 && pacing.motion_ms < 1000);
-    const below = stepMetricLines(stall, '', resolution(2, 2), interval).join('\n');
+    const below = stepMetricLines(stall, '', resolution(2, 2)).join('\n');
     assert.match(below, /first change below resolution, settle 183 ms/);
     assert.match(
       below,
       /^pacing: \d+ changes over \d+ ms, 2 frames missed: below resolution, the camera alone made 2 look missed in \d+$/m,
     );
     // A camera that never stalled for two frames in a row cannot make this stall.
-    const above = stepMetricLines(stall, '', resolution(1, 4), interval).join('\n');
+    const above = stepMetricLines(stall, '', resolution(1, 4)).join('\n');
     assert.doesNotMatch(above, /below resolution, the camera/);
     // Rates over less than a second of motion are not compared with the camera's.
     assert.match(above, /hitch \d+ ms\/s, dropped [\d.]+% worst, [\d.]+% p95$/m);
@@ -756,7 +775,10 @@ describe('a calibration directory', () => {
       join(take, 'receipt.json'),
       JSON.stringify({ ...receipt, kind: 'vidtk.gui-take', settings: {} }),
     );
-    const profile = guiProfile([baseline], {
+    // A hitch counted a frame long, so the profile has a weak dimension to name.
+    const run = structuredClone(baseline);
+    run.controls[0] = { ...run.controls[0]!, measured: 3, score: 0.75 };
+    const profile = guiProfile([run], {
       backend: 'chrome',
       camera: 'screencast-jpeg-q90',
       window: null,

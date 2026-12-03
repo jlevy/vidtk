@@ -14,7 +14,10 @@
  * The page's own times for a step (the wait record's `first_change_ms`, `ready_ms`, and
  * `still_ms`) count from the input the page saw, which the wait record places: it was
  * written when the wait resolved, `still_ms` after that input. They are moved onto the
- * step's anchor so the frames' times and the page's read side by side.
+ * step's anchor so the frames' times and the page's read side by side. The frames the page
+ * helper logged over each step (`page` records) go with it too: whether the page drew, and
+ * whether it changed anything, tells a stall in the display from a pause
+ * (`STILL_WINDOW_MS`, src/measure/analyse.ts).
  *
  * The track names no region for a step yet, so every step is measured over the whole
  * frame; the analysis takes a region when a scenario can name one. The metrics judge
@@ -31,6 +34,7 @@ import {
   type AnchorKind,
   DEFAULT_PARAMETERS,
   type MeasureParameters,
+  type PageFrame,
   type PageTimes,
   type StepWindow,
 } from './analyse.js';
@@ -72,9 +76,25 @@ const numberAt = (record: unknown, ...path: string[]): number | null => {
 /** The pointer's own input, which a step's anchor passes over. */
 const POINTER_MOVE = 'mouseMoved';
 
-/** Each step's window, anchor, and the page's own times for it, from the track. */
+/**
+ * Each step's window, anchor, the page's own times for it, and the frames the page drew
+ * over it, from the track.
+ */
 export function stepWindows(records: readonly TrackRecord[]): StepWindow[] {
   const end = Math.max(...records.map((record) => record.t)) * 1000;
+  const pageFrames: PageFrame[] = ofKind(records, 'page').map((frame) => ({
+    t_ms: frame.t * 1000,
+    quiet: frame.mutations === 0 && !frame.moved && frame.animating === 0,
+  }));
+  /** The page's frames from the last at or before `from` to the first at or after `to`. */
+  const pageOver = (from: number, to: number): PageFrame[] => {
+    const first = Math.max(
+      0,
+      pageFrames.findLastIndex((frame) => frame.t_ms <= from),
+    );
+    const last = pageFrames.findIndex((frame) => frame.t_ms >= to);
+    return pageFrames.slice(first, last === -1 ? pageFrames.length : last + 1);
+  };
   const begins = ofKind(records, 'step').filter((record) => record.phase === 'begin');
   const ends = new Map(
     ofKind(records, 'step')
@@ -122,6 +142,7 @@ export function stepWindows(records: readonly TrackRecord[]): StepWindow[] {
       page,
       region: null,
       inputs_ms: inStep.map((event) => event.t * 1000),
+      page_frames: pageOver(from, to),
     };
   });
 }
