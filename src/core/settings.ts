@@ -20,7 +20,7 @@ import { DEFAULT_POINTER } from './pointer.js';
 import { CHANNEL_NAMES, CHANNELS, type ChannelName, isChannelName } from './channels.js';
 import { CliError } from './errors.js';
 import { DELIVERY_NAMES, type DeliveryName } from './profiles.js';
-import { parseYaml } from './yaml.js';
+import { parseYaml, yamlHasComment } from './yaml.js';
 import { DEFAULT_PROFILE } from './typing.js';
 
 /** The stage's dark theme: ANSI colours 0–15, chosen for contrast on its background. */
@@ -78,6 +78,10 @@ export const DEFAULTS = {
     max_seconds: null as number | null,
     /** Width over height, as [narrowest, widest]. */
     aspect: null as [number, number] | null,
+    /** Pixels a delivery may be wide. */
+    max_width: null as number | null,
+    /** Pixels a delivery may be high. */
+    max_height: null as number | null,
   },
   terminal: {
     cols: 100,
@@ -387,13 +391,27 @@ const maxBytes = z
       return null;
     }
     try {
-      return parseBytes(value);
+      const bytes = parseBytes(value);
+      if (bytes <= 0) {
+        throw new Error(`expected a size above 0, got "${String(value)}"`);
+      }
+      return bytes;
     } catch (error) {
       ctx.addIssue({ code: 'custom', message: (error as Error).message });
       return z.NEVER;
     }
   });
 const width = z.number().int().min(16).max(7680).nullable();
+
+/**
+ * An H.264 level, named as a string such as `4.1`. YAML reads an unquoted `4.1` as a
+ * number and `4.0` as 4, in a file and in `--set` alike, so a number is read as the level
+ * name with one decimal.
+ */
+const level = z.preprocess(
+  (value) => (typeof value === 'number' ? value.toFixed(1) : value),
+  z.enum(['auto', ...H264_LEVEL_NAMES]),
+);
 
 /** True when a GIF at `fps` plays as encoded: 100/fps is a whole delay of 2 cs or more. */
 export function gifRateOk(fps: number): boolean {
@@ -515,12 +533,14 @@ const Typing = z
 
 const Web = z
   .strictObject({
-    fps: z.number().positive().max(120).nullable().default(D.video.web.fps),
-    scale: z.number().positive().max(4).nullable().default(D.video.web.scale),
+    // At least 1 fps, so the keyframe interval (5 s of frames) is at least one frame.
+    fps: z.number().min(1).max(120).nullable().default(D.video.web.fps),
+    // At least a quarter, so the smallest stage still scales to whole, even pixels.
+    scale: z.number().min(0.25).max(4).nullable().default(D.video.web.scale),
     crf: z.number().min(0).max(51).default(D.video.web.crf),
     preset: z.enum(PRESETS).default(D.video.web.preset),
     tune: z.enum(TUNES).default(D.video.web.tune),
-    level: z.enum(['auto', ...H264_LEVEL_NAMES]).default(D.video.web.level),
+    level: level.default(D.video.web.level),
     bframes: z.number().int().min(0).max(16).default(D.video.web.bframes),
     range: z.enum(RANGES).default(D.video.web.range),
     max_bytes: maxBytes.default(D.video.web.max_bytes),
@@ -531,7 +551,7 @@ const Gif = z
   .strictObject({
     fps: z
       .number()
-      .positive()
+      .min(1) // a frame delay of at most 100 cs; a GIF holds at most 65535
       .refine(gifRateOk, 'a GIF rate must be 100/n: 50, 33.333, 25, 20, ...')
       .default(D.video.gif.fps),
     width: width.default(D.video.gif.width),
@@ -557,8 +577,9 @@ const Webp = z
 
 const Webm = z
   .strictObject({
-    fps: z.number().positive().max(120).nullable().default(D.video.webm.fps),
-    scale: z.number().positive().max(4).nullable().default(D.video.webm.scale),
+    // The same floors as web's: a keyframe interval of at least one frame, and whole pixels.
+    fps: z.number().min(1).max(120).nullable().default(D.video.webm.fps),
+    scale: z.number().min(0.25).max(4).nullable().default(D.video.webm.scale),
     crf: z.number().int().min(0).max(63).default(D.video.webm.crf),
     preset: z.number().int().min(0).max(13).default(D.video.webm.preset),
     max_bytes: maxBytes.default(D.video.webm.max_bytes),
@@ -577,7 +598,7 @@ const VIDEO_FIELDS = {
   camera: Camera,
   overlays: z.boolean().default(D.video.overlays),
   fps: z.number().int().min(1).max(120).default(D.video.fps),
-  scale: z.number().positive().max(4).default(D.video.scale),
+  scale: z.number().int().min(1).max(4).default(D.video.scale),
   margin: z.number().int().min(0).max(400).default(D.video.margin),
   hold_end: z.number().nonnegative().default(D.video.hold_end),
   web: Web,
@@ -646,6 +667,8 @@ export const SETTINGS_SHAPE = {
         .refine(([narrowest, widest]) => narrowest <= widest, '[narrowest, widest]')
         .nullable()
         .default(D.limits.aspect),
+      max_width: z.number().int().positive().nullable().default(D.limits.max_width),
+      max_height: z.number().int().positive().nullable().default(D.limits.max_height),
     })
     .prefault({}),
   terminal: Terminal,
@@ -736,7 +759,17 @@ export function parseOverride(text: string): Override {
         '(`vidtk settings` lists them)',
     );
   }
-  return { key, value: parseYaml(text.slice(at + 1), `--set ${key}`) };
+  return { key, value: overrideValue(text.slice(at + 1), key) };
+}
+
+/**
+ * A `--set` value, read as YAML so that `18`, `true`, `null`, and `[a, b]` are typed. A
+ * `#` at its start or after a space starts a YAML comment, which would drop the rest
+ * (`#ffffff` would be null, `Fira Code #2` would be `Fira Code`), so a value YAML would
+ * read a comment in is the text as given. Quote it to have YAML read it: `"#ffffff"`.
+ */
+export function overrideValue(text: string, key = 'value'): unknown {
+  return yamlHasComment(text) ? text.trim() : parseYaml(text, `--set ${key}`);
 }
 
 /** `over` laid on `under`: records merge key by key; any other value replaces. */

@@ -13,7 +13,7 @@ import { context, integer } from '../lib/context.js';
 import { checkLines } from '../lib/gui.js';
 
 interface VerifyOptions {
-  fps: number;
+  fps?: number;
   web?: string;
   still?: string;
   set: string[];
@@ -31,9 +31,10 @@ export function registerVerify(program: Command): void {
       'the lossless master (`render --profile master`, or `make`’s *.master.mp4)',
     )
     .addOption(
-      new Option('--fps <n>', 'a terminal render’s frames per second')
-        .argParser(integer)
-        .default(60),
+      new Option(
+        '--fps <n>',
+        'terminal frames per second (default: the master’s own rate)',
+      ).argParser(integer),
     )
     .option('--web <video>', 'GUI: the web MP4 to check (default: beside the master)')
     .option('--still <png>', 'GUI: also check this still')

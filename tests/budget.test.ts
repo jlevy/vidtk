@@ -26,5 +26,14 @@ describe('size budgets', () => {
     const over = budget(file, 'gif', 1_000);
     assert.equal(over.bytes, 2_000);
     assert.match(over.advice ?? '', /lower video\.gif\.fps first, then video\.gif\.width/);
+    assert.match(over.advice ?? '', /and lower video\.gif\.colors last/);
+  });
+
+  it('turns each quality knob the way that makes the file smaller', () => {
+    // A higher CRF is lower quality and a smaller file; fewer colours or a lower WebP
+    // quality is the same.
+    assert.match(budget(file, 'web', 1_000).advice ?? '', /and raise video\.web\.crf last/);
+    assert.match(budget(file, 'webm', 1_000).advice ?? '', /and raise video\.webm\.crf last/);
+    assert.match(budget(file, 'webp', 1_000).advice ?? '', /and lower video\.webp\.quality last/);
   });
 });

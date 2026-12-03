@@ -76,13 +76,17 @@ deliveries           ["web"]
 video.web.fps        30
                      X’s help center allows 40 fps at most and its API 60, recommending 30 or 60
 video.web.scale      1
-                     X’s API takes at most 1280x1024, and plays a free account’s video at 720p
+                     X plays a free account’s video at 720p, so 2x pixels are not seen
 video.web.max_bytes  512000000
                      X’s help center allows 512 MB on a free account (its newer API page says 8 GB)
 limits.max_seconds   140
                      X’s help center allows 140 s on a free account (its newer API page says 20 min)
-limits.aspect        [0.419,2.39]
+limits.aspect        [0.418,2.39]
                      X’s help center allows 1:2.39 to 2.39:1 (its API page, 1:3 to 3:1)
+limits.max_width     1280
+                     X’s API takes at most 1280x1024 (its help center, 1920x1200)
+limits.max_height    1024
+                     X’s API takes at most 1280x1024 (its help center, 1920x1200)
 ? 0
 ```
 
@@ -104,7 +108,9 @@ $ vidtk settings demo.yaml --set video.web.scale=2 | grep -E '\((flag|file|chann
 channel                              x  (file)
 deliveries                           ["web"]  (channel:x)
 limits.max_seconds                   140  (channel:x)
-limits.aspect                        [0.419,2.39]  (channel:x)
+limits.aspect                        [0.418,2.39]  (channel:x)
+limits.max_width                     1280  (channel:x)
+limits.max_height                    1024  (channel:x)
 video.web.fps                        25  (file)
 video.web.scale                      2  (flag)
 video.web.crf                        16
@@ -183,9 +189,11 @@ $ vidtk guide x | sed -n '/^| Setting | Value | Why |/,/^$/p'
 | --- | --- | --- |
 | `deliveries` | `["web"]` | X’s API asks for H.264 High profile, in an MP4 |
 | `video.web.fps` | `30` | X’s help center allows 40 fps at most and its API 60, recommending 30 or 60 |
-| `video.web.scale` | `1` | X’s API takes at most 1280x1024, and plays a free account’s video at 720p |
+| `video.web.scale` | `1` | X plays a free account’s video at 720p, so 2x pixels are not seen |
 | `video.web.max_bytes` | `512000000` (512.0 MB) | X’s help center allows 512 MB on a free account (its newer API page says 8 GB) |
 | `limits.max_seconds` | `140` | X’s help center allows 140 s on a free account (its newer API page says 20 min) |
-| `limits.aspect` | `[0.419,2.39]` | X’s help center allows 1:2.39 to 2.39:1 (its API page, 1:3 to 3:1) |
+| `limits.aspect` | `[0.418,2.39]` | X’s help center allows 1:2.39 to 2.39:1 (its API page, 1:3 to 3:1) |
+| `limits.max_width` | `1280` | X’s API takes at most 1280x1024 (its help center, 1920x1200) |
+| `limits.max_height` | `1024` | X’s API takes at most 1280x1024 (its help center, 1920x1200) |
 ? 0
 ```

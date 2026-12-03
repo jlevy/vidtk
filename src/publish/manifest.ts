@@ -50,8 +50,12 @@ export const ROLE_NAMES: Record<Role, string> = {
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const SET_ID = /^[0-9a-f]{8,64}$/;
-/** An absolute http(s) URL ending in `/`, which a member's name is appended to. */
-const BASE_URL = /^https?:\/\/[^\s?#]+\/$/;
+/**
+ * An absolute http(s) URL ending in `/`, which a member's name is appended to. The result
+ * goes where a member's own URL goes, so it holds what `MEMBER_URL` allows, and no query
+ * or fragment, which a name appended to it would land in.
+ */
+const BASE_URL = /^https?:\/\/[^\s"'<>()\\?#]+\/$/;
 /**
  * A member's own absolute http(s) URL. It goes in an HTML attribute and a Markdown link,
  * so it holds no whitespace, quotes, angle brackets, parentheses, or backslashes.
@@ -214,7 +218,11 @@ export const isServed = (file: SetFile): boolean =>
 
 export const isBaseUrl = (text: string): boolean => BASE_URL.test(text);
 
-/** JSON with keys in sorted order at every level, and a final newline. */
+/**
+ * JSON with keys in sorted order at every level, and a final newline. Keys sort by UTF-16
+ * code unit, never by the locale's collation: a manifest's bytes are what its digest and
+ * every host's copy are checked against, so they must not depend on where it was written.
+ */
 function stableJson(value: unknown): string {
   const sorted = (v: unknown): unknown =>
     Array.isArray(v)
@@ -223,7 +231,7 @@ function stableJson(value: unknown): string {
         ? Object.fromEntries(
             Object.entries(v)
               .filter(([, inner]) => inner !== undefined)
-              .sort(([a], [b]) => a.localeCompare(b))
+              .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
               .map(([k, inner]) => [k, sorted(inner)]),
           )
         : v;
