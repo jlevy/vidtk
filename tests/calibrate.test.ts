@@ -45,6 +45,7 @@ import {
   ANALYSIS_SCALE,
   controlScore,
   decodeFrame,
+  pageHitchFrames,
   profileRun,
   type RunInput,
   type RunProfile,
@@ -141,7 +142,8 @@ describe('calibration profile on the fixture', () => {
   it('sizes the two-frame hitch, a frame long as the analysers count it (vt-hhor)', () => {
     const [hitch] = baseline.controls;
     assert.equal(hitch?.cue, 'hitch2');
-    assert.equal(hitch.filmed, true);
+    assert.equal(hitch.camera_missed, 0);
+    assert.equal(hitch.injected, 2);
     assert.equal(hitch.expected, 2);
     assert.equal(hitch.camera_measured, 2);
     assert.equal(hitch.measured, 3);
@@ -304,7 +306,7 @@ describe('the positive controls', () => {
     const place = flash.decoded.findIndex((frame) => frame.id === measured.frame);
     assert.ok(place > 0);
     const [missed] = profileRun(without(flash, new Set([place]))).controls;
-    assert.equal(missed?.filmed, false);
+    assert.equal(missed?.camera_missed, 1);
     assert.equal(missed.score, 0);
     assert.equal(missed.note, 'the camera did not film the flash frame');
   });
@@ -553,6 +555,70 @@ describe('quality: scores, grades, causes', () => {
     assert.ok(text.includes('run 2 could not be measured: camera: stopped'));
     assert.equal(profile.repeats, 2);
     assert.equal(profile.quality.dimensions.stability?.score, 50);
+  });
+
+  it('scores a hitch against the frames the page drew, when a busy machine stretched it', () => {
+    // CI's Ubuntu runner on 2026-12-03 drew a 1-frame hitch as 50.1 ms between its frames,
+    // 2 missed by its own clock. The fixture's page saw 50 ms across its hitch, so the same
+    // record injecting 1 frame is that case.
+    const snapshot = structuredClone(base.snapshot);
+    const defect = snapshot.defects.find((each) => each.kind === 'hitch')!;
+    assert.equal(pageHitchFrames(defect), 2);
+    defect.frames = 1;
+    const run = profileRun({ ...base, snapshot });
+    const { injected, expected, measured, camera_measured, score, note } = run.controls[0]!;
+    assert.deepEqual(
+      { injected, expected, measured, camera_measured, score },
+      { injected: 1, expected: 2, measured: 3, camera_measured: 2, score: 0.75 },
+    );
+    // Against the injected size the machine's stretch would have cost the camera: 2/4.
+    assert.equal(controlScore('hitch', 1, 3), 0.5);
+    assert.match(note, /; the page's own block ran 2 frames, not the 1 injected$/);
+    run.load = { platform: 'linux x64', cpus: 4, loadavg: [6, 5, 4] };
+    const causes = guiProfile([run], about).causes.map((cause) => cause.cause);
+    assert.ok(
+      causes.includes(
+        "hitch2 (run 1): the page's own block ran 2 frames, not the 1 injected: the machine was busy (load 6.0 on 4 cores); scored against what the page drew, not against the camera",
+      ),
+      causes.join('\n'),
+    );
+    // A page that kept to the injected size is not named.
+    assert.ok(
+      !guiProfile([baseline], about).causes.some((cause) => cause.cause.includes('own block')),
+    );
+  });
+
+  it('reads a hitch around which the camera missed a frame, and says the size includes it', () => {
+    // CI's macOS runner on 2026-12-03 missed a frame at a 2-frame hitch: the analysers still
+    // read a stall of 3 from the frames around it, and the camera's own count could not be
+    // made. Missing the blocked frame is that case; missing the one after reads a frame long.
+    const place = base.decoded.findIndex((frame) => frame.id === baseline.controls[0]!.frame);
+    const pick = (run: RunProfile) => {
+      const { camera_missed, expected, measured, camera_measured, score } = run.controls[0]!;
+      return { camera_missed, expected, measured, camera_measured, score };
+    };
+    assert.deepEqual(pick(profileRun(without(base, new Set([place])))), {
+      camera_missed: 1,
+      expected: 2,
+      measured: 3,
+      camera_measured: null,
+      score: 0.75,
+    });
+    const after = profileRun(without(base, new Set([place + 1])));
+    assert.deepEqual(pick(after), {
+      camera_missed: 1,
+      expected: 2,
+      measured: 4,
+      camera_measured: null,
+      score: 0.6,
+    });
+    const causes = guiProfile([after], about).causes.map((cause) => cause.cause);
+    assert.ok(
+      causes.includes(
+        'hitch2 (run 1): measured 4 frames of 2, with 1 of the page frames around it not filmed, which the size read includes',
+      ),
+      causes.join('\n'),
+    );
   });
 
   it('says what a profile can be trusted for in one line', () => {

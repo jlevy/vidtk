@@ -88,7 +88,7 @@ Quality: 93 of 100 (fair), 7 short of a capture identical to what was drawn
   controls    75.0         poor       0 of 1 measured near their size
   fidelity   100.0         excellent  100.0% of frames read
 
-Controls, the injected size against what each run measured:
+Controls: the size injected, the size the page drew where it differed, and what each run measured:
   hitch2   2 frames injected; measured 3; score 75
 
 Causes and remedies:
