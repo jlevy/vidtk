@@ -10,7 +10,7 @@ import { isTakeDir, takeSettings } from '../../gui/receipt.js';
 import { verifyGuiTake } from '../../verify/gui.js';
 import { verify } from '../../verify/verify.js';
 import { context, integer } from '../lib/context.js';
-import { checkLines } from '../lib/gui.js';
+import { checkLines, checkSummary } from '../lib/gui.js';
 
 interface VerifyOptions {
   fps?: number;
@@ -54,12 +54,11 @@ export function registerVerify(program: Command): void {
           ...(opts.web === undefined ? {} : { web: opts.web }),
           ...(opts.still === undefined ? {} : { still: opts.still }),
         });
-        const passed = result.checks.filter((check) => check.ok).length;
         out.result(
           result,
           [
             `${result.ok ? out.colors.success('verified') : out.colors.error('failed')} ` +
-              `${passed} of ${result.checks.length} checks passed`,
+              checkSummary(result),
             ...checkLines(out, result),
           ].join('\n'),
         );

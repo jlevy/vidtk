@@ -9,6 +9,7 @@ import type { Command } from 'commander';
 import { composeStage } from '../../core/composition.js';
 import { CliError } from '../../core/errors.js';
 import { resolveSettings } from '../../core/settings.js';
+import { onStop } from '../../gui/lifecycle.js';
 import { isTakeDir, takeSettings } from '../../gui/receipt.js';
 import { guiCompose, startGuiStageServer } from '../../render/gui.js';
 import { stageAddress, startStageServer } from '../../render/server.js';
@@ -33,12 +34,6 @@ export function registerServe(program: Command): void {
   addSettingsOptions(command, { file: true, dryRun: false }).action(
     async (input: string, opts: ServeOptions, cmd: Command) => {
       const { out } = context(cmd);
-      const stopped = (): Promise<void> =>
-        new Promise<void>((resolve) =>
-          process.once('SIGINT', () => {
-            resolve();
-          }),
-        );
       if (isTakeDir(input)) {
         if (opts.settings !== undefined) {
           throw new CliError(
@@ -53,8 +48,6 @@ export function registerServe(program: Command): void {
         );
         const url = `${server.url}/gui.html`;
         out.result({ url }, `serving ${out.colors.path(url)} (Ctrl-C to stop)`);
-        await stopped();
-        await server.close();
         return;
       }
       if (!existsSync(input)) {
@@ -67,10 +60,9 @@ export function registerServe(program: Command): void {
       );
       await ensureFonts(out, settings.terminal.font_family);
       const server = await startStageServer(input, opts.port);
+      onStop(() => server.close());
       const url = stageAddress(server.url, 'play', settings);
       out.result({ url }, `serving ${out.colors.path(url)} (Ctrl-C to stop)`);
-      await stopped();
-      await server.close();
     },
   );
 }

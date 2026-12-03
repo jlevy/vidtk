@@ -11,6 +11,7 @@ import {
   changelogProblems,
   assemble,
   fragmentProblems,
+  readFragments,
   type Fragment,
 } from '../scripts/changelog.js';
 import { githubNotes, releaseNotes } from '../scripts/release-notes.js';
@@ -331,11 +332,17 @@ describe('changelog fragments', () => {
     ].join('\n');
     const section = '### Features\n\n- Existing.';
     const changelog = `# Changelog\n\n## 0.1.0\n\n${section}\n\n${footer}\n`;
-    const result = assemble(
-      changelog,
-      [fragment('a.feature.md', '- Another.'), fragment('b.fix.md', '- Fixed.')],
-      '0.1.0',
-    );
+    const dir = mkdtempSync(join(tmpdir(), 'vidtk-changelog-'));
+    let result: string;
+    try {
+      writeFileSync(join(dir, 'a.feature.md'), `- Another.\n\n${footer}\n`);
+      writeFileSync(join(dir, 'b.fix.md'), '- Fixed.\n');
+      const fragments = readFragments(dir);
+      assert.deepEqual(fragments.flatMap(fragmentProblems), []);
+      result = assemble(changelog, fragments, '0.1.0');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
     const expected = `${section}\n- Another.\n\n### Fixes\n\n- Fixed.`;
     assert.equal(result, `# Changelog\n\n## 0.1.0\n\n${expected}\n\n${footer}\n`);
     assert.equal(releaseNotes(result, '0.1.0'), expected);

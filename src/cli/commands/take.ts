@@ -8,7 +8,6 @@ import type { Command } from 'commander';
 import { take, TAKE_SETTINGS } from '../../backends/terminal/take.js';
 import { loadAnyScenario } from '../../scenario/load.js';
 import { EXIT_CHECK_FAILED } from '../../core/errors.js';
-import { stopOnSignals } from '../../gui/lifecycle.js';
 import { guiTake } from '../../gui/take.js';
 import { GUI_TAKE_SETTINGS } from '../../scenario/gui.js';
 import { filmingBackend, guiPlan } from '../lib/gui.js';
@@ -51,10 +50,6 @@ export function registerTake(program: Command): void {
         }
         const backend = filmingBackend(loaded.backend, loaded.scenario);
         const takeDir = opts.output ?? join('out', `${stem(scenarioFile)}.take`);
-        // An interrupted take stops its browser and server before it exits.
-        stopOnSignals((message) => {
-          out.warn(message);
-        });
         out.note(`taking ${scenarioFile} on ${backend.name} into ${takeDir}`);
         const receipt = await guiTake(loaded.scenario, {
           out: takeDir,

@@ -123,6 +123,7 @@ export interface GuiTakeReceipt {
   backend: string;
   window: GuiScenario['window'] & { scale: number };
   overlays: boolean;
+  busy_selectors: string[];
   seeds: { pointer: number; typing: number };
   captions: { min_seconds: number };
   camera: Record<string, unknown>;
@@ -223,6 +224,11 @@ export async function guiTake(
   mkdirSync(dirname(out), { recursive: true });
   const staged = mkdtempSync(join(dirname(out), `.${basename(out)}.vidtk-`));
   let keepStaged = false;
+  const removeStaging = onStop(() => {
+    if (!keepStaged) {
+      rmSync(staged, { recursive: true, force: true });
+    }
+  });
   try {
     const receipt = await recordGuiTake(scenario, { ...options, out: staged });
     // Competing runs may film concurrently. Only one exchanges directories at a time.
@@ -279,9 +285,7 @@ export async function guiTake(
     }
     return receipt;
   } finally {
-    if (!keepStaged) {
-      rmSync(staged, { recursive: true, force: true });
-    }
+    await removeStaging();
   }
 }
 
@@ -590,6 +594,7 @@ async function recordGuiTake(
     backend: backend.name,
     window,
     overlays: scenario.video.overlays,
+    busy_selectors: scenario.map.busy,
     seeds: { pointer: scenario.pointer.seed, typing: scenario.typing.seed },
     captions: { min_seconds: scenario.captions.min_seconds },
     camera:

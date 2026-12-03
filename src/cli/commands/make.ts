@@ -17,12 +17,11 @@ import { verify } from '../../verify/verify.js';
 import { findProgram, requireEncoderFor } from '../../core/tools.js';
 import { context, ensureFonts, stem } from '../lib/context.js';
 import type { GuiBackendName } from '../../backends/camera.js';
-import { stopOnSignals } from '../../gui/lifecycle.js';
 import { guiTake } from '../../gui/take.js';
 import { deliverGui, renderGuiMasterFile, stillGui } from '../../render/gui.js';
 import type { GuiScenario } from '../../scenario/gui.js';
 import { verifyGuiTake } from '../../verify/gui.js';
-import { checkLines, filmingBackend, guiPlan } from '../lib/gui.js';
+import { checkLines, checkSummary, filmingBackend, guiPlan } from '../lib/gui.js';
 import type { Output } from '../lib/output.js';
 import { guiRequest } from './render.js';
 import {
@@ -172,9 +171,6 @@ async function makeGui(
   opts: MakeOptions,
 ): Promise<void> {
   const backend = filmingBackend(backendName, scenario);
-  stopOnSignals((message) => {
-    out.warn(message);
-  });
   const takeDir = join(opts.out, `${name}.take`);
   const master = join(opts.out, `${name}.master.mp4`);
   out.note(`taking ${scenario.file} on ${backend.name} into ${takeDir}`);
@@ -230,13 +226,12 @@ async function makeGui(
     settings: scenario,
     ...(still === undefined ? {} : { still }),
   });
-  const passed = verified.checks.filter((check) => check.ok).length;
   out.result(
     { take: taken, capture: captured, verify: verified, limits, deliveries: delivered },
     [
       `${verified.ok ? out.colors.success('made') : out.colors.error('made, but checks failed:')} ` +
         delivered.map((d) => out.colors.path(d.video)).join(', '),
-      `${passed} of ${verified.checks.length} checks passed`,
+      checkSummary(verified),
       ...checkLines(out, verified),
     ].join('\n'),
   );

@@ -16,6 +16,9 @@ The body is one or more bullets, written for a user, as
 - `vidtk make --channel x` delivers the timeline’s MP4 and a still poster.
 ```
 
+The fragment may end with the Common Doc footer.
+Assembly includes its bullets in the changelog.
+
 `npm run check:changelog` checks the fragments, and release preparation
 (`npm run changelog -- assemble <version>`, in [publishing](../docs/publishing.md))
 moves them into the version’s section and deletes them.

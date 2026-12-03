@@ -8,8 +8,9 @@
  * loads this module after enabling Node's compile cache.
  */
 
-import { EXIT_INTERRUPTED } from '../core/errors.js';
-import { runCli } from './program.js';
+import { stopOnSignals } from '../gui/lifecycle.js';
+import { createOutput } from './lib/output.js';
+import { globalsFromArgv, runCli } from './program.js';
 
 /**
  * A reader closing a stream early (`| head`) is not a failure: the exit code stays what
@@ -28,10 +29,9 @@ export function ignoreClosedReader(stream: NodeJS.WriteStream): void {
 async function main(argv: string[]): Promise<void> {
   ignoreClosedReader(process.stdout);
   ignoreClosedReader(process.stderr);
-  // Ctrl-C ends the run with the conventional 130; the programs vidtk started share the
-  // terminal's process group and get the same signal.
-  process.once('SIGINT', () => {
-    process.exit(EXIT_INTERRUPTED);
+  const out = createOutput(globalsFromArgv(argv));
+  const stopping = stopOnSignals((message) => {
+    out.warn(message);
   });
   await runCli(argv);
   // A failed command has said why. If something it started still holds the event loop
@@ -39,7 +39,11 @@ async function main(argv: string[]): Promise<void> {
   // unreferenced, so it never delays an exit that would happen without it. It is armed
   // here rather than in runCli, which tests call in-process.
   if (process.exitCode !== undefined && process.exitCode !== 0) {
-    setTimeout(() => process.exit(), FAILED_EXIT_GRACE_MS).unref();
+    setTimeout(() => {
+      if (!stopping()) {
+        process.exit();
+      }
+    }, FAILED_EXIT_GRACE_MS).unref();
   }
 }
 

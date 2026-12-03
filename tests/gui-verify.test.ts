@@ -12,6 +12,7 @@ import { LOOK, type StageData } from '../src/core/overlays.js';
 import type { TrackRecord } from '../src/core/track.js';
 import type { CompositeEntry } from '../src/render/gui.js';
 import {
+  checkBusyStates,
   checkCaptions,
   checkCursor,
   checkHolds,
@@ -163,6 +164,37 @@ describe('checkLoading', () => {
       { t: 6.5, kind: 'busy', busy: ['.x'] },
     ]);
     assert.equal(checkLoading(list, 0).ok, true);
+  });
+});
+
+describe('busy state check coverage', () => {
+  const take = { t: 0, kind: 'take', title: 'Demo', window: { width: 10, height: 10, scale: 1 } };
+  const end = { t: 2, kind: 'end', ok: true };
+
+  it('distinguishes configured, unconfigured, and older takes', () => {
+    const configured = checkBusyStates(
+      records([{ ...take, busy_selectors: ['.spinner'] }, end]),
+      0,
+    );
+    assert.ok(configured.every((check) => check.ok && check.applicable !== false));
+    const unconfigured = checkBusyStates(records([{ ...take, busy_selectors: [] }, end]), 0);
+    assert.ok(
+      unconfigured.every(
+        (check) => check.applicable === false && check.summary.includes('no busy selectors'),
+      ),
+    );
+    const older = checkBusyStates(records([take, end]), 0);
+    assert.ok(
+      older.every(
+        (check) => check.applicable === false && check.summary.includes('does not record'),
+      ),
+    );
+  });
+
+  it('reports loading on an older take when its track contains matching states', () => {
+    const busy = { t: 1, kind: 'busy', busy: ['.spinner'] };
+    const checks = checkBusyStates(records([take, busy, end]), 0);
+    assert.equal(checks.find((check) => check.name === 'loading')?.ok, false);
   });
 });
 

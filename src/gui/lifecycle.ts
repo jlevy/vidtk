@@ -9,10 +9,10 @@
  * camera step has its own.
  */
 
-type Stop = () => Promise<void> | void;
+import { EXIT_INTERRUPTED } from '../core/errors.js';
 
+type Stop = () => Promise<void> | void;
 const stops: Stop[] = [];
-let handlersInstalled = false;
 
 /**
  * Register a stop, run newest first by `stopAll`. Returns the same stop, run at most once
@@ -48,17 +48,19 @@ export async function stopAll(report: (message: string) => void = () => undefine
 
 /**
  * On SIGINT, SIGTERM, or SIGHUP, run the registered stops and exit 130, the status of an
- * interrupted command. Installed once, by the command that starts things.
+ * interrupted command. The CLI installs this once and can query whether shutdown began.
  */
-export function stopOnSignals(report: (message: string) => void): void {
-  if (handlersInstalled) {
-    return;
-  }
-  handlersInstalled = true;
+export function stopOnSignals(report: (message: string) => void): () => boolean {
+  let stopping = false;
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
-    process.once(signal, () => {
+    process.on(signal, () => {
+      if (stopping) {
+        return;
+      }
+      stopping = true;
       report(`stopping on ${signal}`);
-      void stopAll(report).finally(() => process.exit(130));
+      void stopAll(report).finally(() => process.exit(EXIT_INTERRUPTED));
     });
   }
+  return () => stopping;
 }

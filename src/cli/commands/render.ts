@@ -10,7 +10,6 @@ import { temporarySibling } from '../../core/fsutil.js';
 import { PROFILE_NAMES, PROFILES, type ProfileName } from '../../core/profiles.js';
 import { type ResolvedSetting, resolveSettings, type Settings } from '../../core/settings.js';
 import { findProgram, requireEncoderFor } from '../../core/tools.js';
-import { stopOnSignals } from '../../gui/lifecycle.js';
 import { isTakeDir, takeBase, takeSettings } from '../../gui/receipt.js';
 import { render } from '../../render/capture.js';
 import {
@@ -142,9 +141,6 @@ async function renderTake(out: Output, takeDir: string, opts: RenderOptions): Pr
     printSettings(out, sources);
     return;
   }
-  stopOnSignals((message) => {
-    out.warn(message);
-  });
   const request = guiRequest(out, settings, sources, opts.chrome);
   const chosen = PROFILES[opts.profile];
   // A master is named for what it is, so `verify` finds the web MP4 beside it.
