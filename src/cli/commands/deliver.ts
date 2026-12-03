@@ -6,7 +6,7 @@ import { DELIVERY_NAMES, type DeliveryName } from '../../core/profiles.js';
 import { sourceState } from '../../core/provenance.js';
 import { resolveSettings } from '../../core/settings.js';
 import { deliver, masterInfo, writeRenderReceipt } from '../../render/capture.js';
-import { limitWarnings } from '../../verify/limits.js';
+import { limitWarnings, sizeWarnings } from '../../verify/limits.js';
 import { context, integer } from '../lib/context.js';
 import {
   addSettingsOptions,
@@ -68,7 +68,10 @@ export function registerDeliver(program: Command): void {
       if (receipt.size.advice) {
         out.warn(`${opts.output}: ${receipt.size.advice}`);
       }
-      const limits = limitWarnings(info, settings.limits);
+      const limits = [
+        ...limitWarnings(info, settings.limits),
+        ...sizeWarnings(receipt.stream, settings.limits, opts.profile),
+      ];
       for (const warning of limits) {
         out.warn(`${opts.output}: ${warning}`);
       }

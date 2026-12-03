@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, it } from 'vitest';
@@ -120,6 +120,41 @@ describe.skipIf(!enabled)('take, render, verify (VIDTK_E2E=1)', () => {
       assert.equal(receipt2.settings['video.fps']?.source, 'file');
       assert.equal(receipt2.size.max_bytes, 1e6);
       assert.equal(receipt2.size.advice, null, 'a tiny take is under 1 MB');
+      assert.ok((receipt2.stream.width ?? 0) > 16 && (receipt2.stream.height ?? 0) > 16);
+
+      // Each command that writes a delivery checks it against the channel's limits, the
+      // frame's size included, and still writes it.
+      const limited = (command: string, input: string, output: string): string[] => {
+        const run = spawnSync(
+          process.execPath,
+          [
+            CLI_MAIN,
+            '--json',
+            command,
+            input,
+            '-o',
+            output,
+            ...(command === 'deliver' ? [] : ['--fps', '30']),
+            '--set',
+            'limits.max_width=16',
+            '--set',
+            'limits.max_seconds=0.01',
+          ],
+          { encoding: 'utf8' },
+        );
+        assert.equal(run.status, 0, run.stdout + run.stderr);
+        assert.ok(existsSync(output), output);
+        return (JSON.parse(run.stdout) as { limits: string[] }).limits;
+      };
+      for (const [command, input] of [
+        ['deliver', master],
+        ['render', cast],
+      ] as const) {
+        const warnings = limited(command, input, join(dir, `limited-${command}.mp4`));
+        assert.equal(warnings.length, 2, `${command}: ${warnings.join('; ')}`);
+        assert.match(warnings[0]!, /over limits\.max_seconds/);
+        assert.match(warnings[1]!, /over limits\.max_width \(16 px\): lower video\.web\.scale/);
+      }
 
       // Every other delivery derives from the kept master; a budget it cannot meet warns.
       const info = masterInfo(master, settings.video.scale);

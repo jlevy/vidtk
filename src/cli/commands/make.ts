@@ -8,7 +8,7 @@ import { sourceState } from '../../core/provenance.js';
 import { take } from '../../backends/terminal/take.js';
 import { loadScenario } from '../../scenario/terminal.js';
 import { capture, deliver, writeRenderReceipt } from '../../render/capture.js';
-import { limitWarnings } from '../../verify/limits.js';
+import { limitWarnings, sizeWarnings } from '../../verify/limits.js';
 import { verify } from '../../verify/verify.js';
 import { findProgram, requireEncoderFor } from '../../core/tools.js';
 import { context, ensureFonts, stem } from '../lib/context.js';
@@ -120,7 +120,11 @@ export function registerMake(program: Command): void {
         if (receipt.size.advice) {
           out.warn(`${video}: ${receipt.size.advice}`);
         }
-        deliveries.push({ video, size: receipt.size });
+        const sized = sizeWarnings(receipt.stream, scenario.limits, profileName);
+        for (const warning of sized) {
+          out.warn(`${video}: ${warning}`);
+        }
+        deliveries.push({ video, size: receipt.size, limits: sized });
       }
       out.result(
         { take: recorded, capture: captured, verify: verified, limits, deliveries },

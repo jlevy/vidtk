@@ -60,6 +60,10 @@ export const DEFAULTS = {
     max_seconds: null as number | null,
     /** Width over height, as [narrowest, widest]. */
     aspect: null as [number, number] | null,
+    /** Pixels a delivery may be wide. */
+    max_width: null as number | null,
+    /** Pixels a delivery may be high. */
+    max_height: null as number | null,
   },
   terminal: {
     cols: 100,
@@ -464,6 +468,8 @@ export const SETTINGS_SHAPE = {
         .refine(([narrowest, widest]) => narrowest <= widest, '[narrowest, widest]')
         .nullable()
         .default(D.limits.aspect),
+      max_width: z.number().int().positive().nullable().default(D.limits.max_width),
+      max_height: z.number().int().positive().nullable().default(D.limits.max_height),
     })
     .prefault({}),
   terminal: Terminal,

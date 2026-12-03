@@ -47,8 +47,10 @@ default shown matches `DEFAULTS`, so the tables cannot drift from the code.
 | --- | --- | --- | --- |
 | `channel` | `null` | | The channel profile (`--channel`): the values for one place a video is shown, applied under the file’s and the flags’. `null` applies none. See [Channels](#channels). |
 | `deliveries` | `["web"]` | | What `make` writes, in this order; `--gif`, `--webp`, `--webm`, and `--still` add to it. Each channel names its own. |
-| `limits.max_seconds` | `null` | | The longest the video may run. `make` and `deliver` warn past it, as they do over a size budget; a channel sets its platform’s limit. |
-| `limits.aspect` | `null` | | Width over height, as `[narrowest, widest]`. `make` and `deliver` warn outside it and name `terminal.cols` and `terminal.rows`, which set a terminal take’s shape. |
+| `limits.max_seconds` | `null` | | The longest the video may run. `make`, `deliver`, and `render` warn past it, as they do over a size budget; a channel sets its platform’s limit. |
+| `limits.aspect` | `null` | | Width over height, as `[narrowest, widest]`. `make`, `deliver`, and `render` warn outside it and name `terminal.cols` and `terminal.rows`, which set a terminal take’s shape. |
+| `limits.max_width` | `null` | | The widest a delivery may be, in pixels. `make`, `deliver`, and `render` warn over it and name the delivery’s scale or width and `terminal.cols`. |
+| `limits.max_height` | `null` | | The highest a delivery may be, in pixels, warned about as `limits.max_width` is, naming `terminal.rows`. |
 
 ### Terminal
 
@@ -188,11 +190,12 @@ The order is cheapest first:
 2. **Width.** Pixels are the next largest cost.
    Match the width the delivery will be shown at.
 3. **Length.** Shorten the take: drop a step or a hold.
-4. **Quality.** CRF for `web` and `webm`, colours for `gif`, quality for `webp`.
+4. **Quality.** A higher CRF for `web` and `webm`, fewer colours for `gif`, a lower
+   quality for `webp`.
 
-A channel’s limits on length and shape (`limits.max_seconds`, `limits.aspect`) work the
-same way: outside them, `make` and `deliver` still write the file and warn with what to
-change.
+A channel’s limits on length, shape, and frame size (`limits.max_seconds`,
+`limits.aspect`, `limits.max_width`, `limits.max_height`) work the same way: outside
+them, `make`, `deliver`, and `render` still write the file and warn with what to change.
 
 ## Channels
 
@@ -220,8 +223,8 @@ sources and the date each was checked.
 | [`npm`](npm.md) | `gif still web` | `video.gif.fps=25`, `video.gif.max_bytes=5242880`, `limits.max_seconds=30` |
 | [`pypi`](pypi.md) | `gif still web` | `video.gif.fps=25`, `video.gif.max_bytes=5242880`, `limits.max_seconds=30` |
 | [`landing-page`](landing-page.md) | `webm web still` | `video.still.at=0` |
-| [`x`](x.md) | `web` | `video.web.fps=30`, `video.web.scale=1`, `video.web.max_bytes=512000000`, `limits.max_seconds=140`, `limits.aspect=[0.419,2.39]` |
-| [`linkedin`](linkedin.md) | `web` | `video.web.max_bytes=5000000000`, `limits.max_seconds=600`, `limits.aspect=[0.417,2.4]` |
+| [`x`](x.md) | `web` | `video.web.fps=30`, `video.web.scale=1`, `video.web.max_bytes=512000000`, `limits.max_seconds=140`, `limits.aspect=[0.418,2.39]`, `limits.max_width=1280`, `limits.max_height=1024` |
+| [`linkedin`](linkedin.md) | `web` | `video.web.max_bytes=5000000000`, `limits.max_seconds=600`, `limits.aspect=[0.416,2.4]` |
 | [`youtube`](youtube.md) | `web` | `video.web.max_bytes=256000000000`, `limits.max_seconds=900` |
 | [`bluesky`](bluesky.md) | `web` | `video.web.scale=1`, `video.web.max_bytes=25000000`, `limits.max_seconds=600` |
 | [`slack`](slack.md) | `web gif` | `video.web.max_bytes=1000000000` |
@@ -230,7 +233,7 @@ sources and the date each was checked.
 | [`slides`](slides.md) | `web gif still` | (none) |
 
 Where a platform’s pages disagree, as X’s help center and API do, a profile takes the
-stricter limit, so what it makes fits both.
+stricter limit, and `make` warns when a video is outside it.
 Where a limit could not be confirmed from the platform’s own pages, the guide marks it
 unverified.
 

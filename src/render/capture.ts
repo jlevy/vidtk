@@ -65,6 +65,9 @@ export interface Capture {
 }
 
 export interface StreamInfo {
+  /** Pixels, as the file stores them. */
+  width?: number;
+  height?: number;
   codec?: string;
   profile?: string;
   level?: string;
@@ -327,7 +330,7 @@ export function probe(videoPath: string): StreamInfo {
       '-select_streams',
       'v:0',
       '-show_entries',
-      'stream=codec_name,profile,level,pix_fmt,color_space,color_transfer,color_primaries',
+      'stream=width,height,codec_name,profile,level,pix_fmt,color_space,color_transfer,color_primaries',
       '-of',
       'json',
       videoPath,
@@ -346,6 +349,12 @@ export function probe(videoPath: string): StreamInfo {
     pick('pix_fmt'),
   );
   const info: StreamInfo = {};
+  for (const key of ['width', 'height'] as const) {
+    const pixels = stream[key];
+    if (typeof pixels === 'number') {
+      info[key] = pixels;
+    }
+  }
   for (const [key, value] of [
     ['codec', pick('codec_name')],
     ['profile', pick('profile')],
