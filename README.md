@@ -31,7 +31,8 @@ node dist/src/cli/bin.cjs make examples/terminal/hello.yaml --out out/
 Projects that pin vidtk as a Git submodule use the same build.
 See the [submodule workflow](docs/development.md#use-vidtk-as-a-submodule).
 
-The npm package `vidtk-cli` installs the `vidtk` command. Run it without a checkout:
+The npm package `vidtk-cli` installs the `vidtk` command.
+Run it without a checkout:
 
 ```sh
 npx vidtk-cli@0.1.0 doctor

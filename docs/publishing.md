@@ -153,9 +153,9 @@ public assets.
 - **The registry holds other bytes for the version** (the workflow says conflicting):
   stop. Never replace a published version; find out how those bytes got there, then
   release a new patch version.
-- **A defective release:** deprecate it (`npm deprecate vidtk-cli@<version> "<reason>"`),
-  add a notice to its GitHub Release, keep its bytes and evidence, and publish a fixed
-  patch version.
+- **A defective release:** deprecate it
+  (`npm deprecate vidtk-cli@<version> "<reason>"`), add a notice to its GitHub Release,
+  keep its bytes and evidence, and publish a fixed patch version.
 - **A compromised credential or workflow:** remove the trusted publisher on npmjs.com
   and the `npm` environment’s access, find the affected runs and versions from their
   manifests and npm’s provenance, deprecate those versions, and tell users in a security

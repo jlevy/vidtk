@@ -177,8 +177,9 @@ them stops holding:
 - **Internal code:** DO NOT MAINTAIN. One package; every caller updates in the change.
 - **Library APIs:** N/A. vidtk exposes no library: `exports` names only `package.json`.
 - **Command line:** DO NOT MAINTAIN during 0.x. Users pin a version
-  (`npx vidtk-cli@<version>`), so a changed command, flag, or exit code ships as a breaking
-  change in a new version, with a changelog fragment and `!` in the commit subject.
+  (`npx vidtk-cli@<version>`), so a changed command, flag, or exit code ships as a
+  breaking change in a new version, with a changelog fragment and `!` in the commit
+  subject.
 - **Server APIs, plugin APIs, persisted client state, database schemas:** N/A.
 - **File formats:** VERSION + FAIL FAST once released.
   Scenarios, receipts, and delivery-set manifests are written by one version and read by
