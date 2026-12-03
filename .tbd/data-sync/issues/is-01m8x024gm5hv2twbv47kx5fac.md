@@ -3,9 +3,9 @@ type: is
 id: is-01m8x024gm5hv2twbv47kx5fac
 title: "Plan: measure UX smoothness from calibrated video capture"
 kind: task
-status: in_progress
+status: closed
 priority: 2
-version: 8
+version: 9
 delegate: claude-code@spud10
 labels: []
 dependencies: []
@@ -18,8 +18,13 @@ child_order_hints:
   - is-01m8x6z67ybh2xvjjp32m51r7x
 hold: null
 hold_until: null
+review: null
 created_at: 2026-12-03T03:44:38.419Z
-updated_at: 2026-12-03T05:45:21.917Z
+updated_at: 2026-12-03T10:03:13.704Z
 started_at: 2026-12-03T03:44:42.912Z
+closed_at: 2026-12-03T10:03:13.703Z
+close_reason: "Docs proposal merged as #11 at 3d14430 after independent Astra review and 13/13 hosted checks. The implementation phases retain their separate work and validation."
+resolution: null
+duplicate_of: null
 ---
 Plan spec for calibrating vidtk's cameras and measuring transition latency, pacing, motion, layout shift, and A/B differences from captured frames. Docs only.
