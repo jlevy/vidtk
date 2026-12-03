@@ -13,7 +13,7 @@ import { DELIVERY_NAMES } from '../src/core/profiles.js';
 import { getPath, resolveSettings, settingKeys } from '../src/core/settings.js';
 import { flagOverrides } from '../src/cli/lib/settings.js';
 import { parseScenario } from '../src/scenario/terminal.js';
-import { formatAspect, limitWarnings } from '../src/verify/limits.js';
+import { formatAspect, limitWarnings, sizeWarnings } from '../src/verify/limits.js';
 
 const sourceOf = (sources: { key: string; source: string }[], key: string): string | undefined =>
   sources.find((s) => s.key === key)?.source;
@@ -104,7 +104,7 @@ describe('channel guides', () => {
     }
   });
 
-  it('each guide takes its profile’s values from the code, never restating one', () => {
+  it('each guide takes its profile’s values from the code, setting none of them in prose', () => {
     for (const name of CHANNEL_NAMES) {
       const source = readFileSync(join(GUIDE_DIR, `${name}.md`), 'utf8');
       assert.equal(source.split('{{values}}').length, 2, `${name}.md holds {{values}} once`);
@@ -165,6 +165,51 @@ describe('channel limits', () => {
       limitWarnings({ ...extent, width: 200 }, { max_seconds: null, aspect: [0.5, 2] })[0]!,
       /1:4.*more terminal\.cols/,
     );
+  });
+
+  it('warns when a delivery is larger than the channel takes, naming what to change', () => {
+    const limits = { ...resolveSettings({}).settings.limits, max_width: 1280, max_height: 1024 };
+    const wide = sizeWarnings({ width: 1400, height: 800 }, limits, 'web');
+    assert.equal(wide.length, 1);
+    assert.match(
+      wide[0]!,
+      /1400x800 px, over limits\.max_width \(1280 px\).*video\.web\.scale.*terminal\.cols/,
+    );
+    const tall = sizeWarnings({ width: 1000, height: 1100 }, limits, 'gif');
+    assert.match(
+      tall[0]!,
+      /over limits\.max_height \(1024 px\).*video\.gif\.width.*terminal\.rows/,
+    );
+    assert.deepEqual(sizeWarnings({ width: 1280, height: 1024 }, limits, 'web'), []);
+    assert.deepEqual(sizeWarnings({}, limits, 'web'), [], 'no size known, no warning');
+  });
+
+  it('holds X to the size its API takes, as its guide says it does', () => {
+    // The guide claims a video the profile makes fits both of X's pages; the size is the
+    // one limit a take's columns can break, so the profile must check it.
+    const { limits } = resolveSettings({ channel: 'x' }).settings;
+    assert.deepEqual([limits.max_width, limits.max_height], [1280, 1024]);
+    // A default take, 100 columns, renders wider than that at 1x.
+    assert.equal(sizeWarnings({ width: 1400, height: 800 }, limits, 'web').length, 1);
+  });
+
+  it('allows the exact shapes a channel names, at either end', () => {
+    for (const [channel, widest] of [
+      ['x', 2.39],
+      ['linkedin', 2.4],
+    ] as const) {
+      const { limits } = resolveSettings({ channel }).settings;
+      for (const [width, height] of [
+        [100 * widest, 100],
+        [100, 100 * widest],
+      ]) {
+        assert.deepEqual(
+          limitWarnings({ width: width!, height: height!, frames: 1, fps: 1 }, limits),
+          [],
+          `${channel} at ${String(width)}x${String(height)}`,
+        );
+      }
+    }
   });
 
   it('says nothing within the limits or with none set', () => {

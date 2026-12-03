@@ -4,14 +4,15 @@
  * deliveries are made first and the verdict decides the exit status.
  */
 
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Command } from 'commander';
 import { EXIT_CHECK_FAILED } from '../../core/errors.js';
 import { type DeliveryName, PROFILES } from '../../core/profiles.js';
+import { sourceState } from '../../core/provenance.js';
 import { take } from '../../backends/terminal/take.js';
 import { loadAnyScenario } from '../../scenario/load.js';
 import { capture, deliver, writeRenderReceipt } from '../../render/capture.js';
-import { limitWarnings } from '../../verify/limits.js';
+import { limitWarnings, sizeWarnings } from '../../verify/limits.js';
 import { verify } from '../../verify/verify.js';
 import { findProgram, requireEncoderFor } from '../../core/tools.js';
 import { context, ensureFonts, stem } from '../lib/context.js';
@@ -92,11 +93,14 @@ export function registerMake(program: Command): void {
       }
       const cast = join(opts.out, `${name}.cast`);
       const master = join(opts.out, `${name}.master.mp4`);
+      // The tree as it was before anything ran: every receipt this make writes records it.
+      const source = sourceState(dirname(scenario.file));
       await ensureFonts(out, scenario.terminal.font_family);
       out.note(`taking ${scenarioFile} (commands run for real)`);
       const recorded = take(scenarioFile, cast, {
         quiet: options.quiet || options.json,
         overrides,
+        source,
       });
       out.note(`capturing ${master}`);
       const captured = await capture(cast, master, {
@@ -131,12 +135,17 @@ export function registerMake(program: Command): void {
           captured,
           await deliver(captured, video, profileName, scenario.video),
           true,
+          source,
           scenario.sources,
         );
         if (receipt.size.advice) {
           out.warn(`${video}: ${receipt.size.advice}`);
         }
-        delivered.push({ video, size: receipt.size });
+        const sized = sizeWarnings(receipt.stream, scenario.limits, profileName);
+        for (const warning of sized) {
+          out.warn(`${video}: ${warning}`);
+        }
+        delivered.push({ video, size: receipt.size, limits: sized });
       }
       out.result(
         { take: recorded, capture: captured, verify: verified, limits, deliveries: delivered },
@@ -208,7 +217,11 @@ async function makeGui(
     if (receipt.size.advice) {
       out.warn(`${video}: ${receipt.size.advice}`);
     }
-    delivered.push({ video, size: receipt.size });
+    const sized = sizeWarnings(receipt.stream, scenario.limits, profileName);
+    for (const warning of sized) {
+      out.warn(`${video}: ${warning}`);
+    }
+    delivered.push({ video, size: receipt.size, limits: sized });
   }
   out.note('verifying');
   const verified = verifyGuiTake(takeDir, {

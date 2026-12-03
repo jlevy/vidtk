@@ -34,6 +34,10 @@ import type { ChromeSession } from './session.js';
  * is a hang, and fails the take.
  */
 const STEP_BOUND_MS = 10_000;
+/** Extra frames for the helper's layout read and the DevTools response. */
+const WAIT_RESPONSE_FRAMES = 4;
+/** Longest timeout accepted by Node's scheduler. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /**
  * Run every compositor stage before a frame is drawn, so a screenshot after a grant finds a
@@ -159,14 +163,22 @@ export function steppedCamera(options: {
             await step();
           }
         },
-        async until(pending) {
+        async until(start, pageBoundMs) {
+          const frames = Math.ceil(pageBoundMs / stepMs) + WAIT_RESPONSE_FRAMES;
+          const deadline = steps + frames;
+          // A virtual frame can spend up to STEP_BOUND_MS on each of its two calls.
+          const transportBoundMs = Math.min(2 * STEP_BOUND_MS * frames, MAX_TIMER_MS);
+          const pending = start(transportBoundMs);
           const state = { settled: false };
           const mark = (): void => {
             state.settled = true;
           };
           pending.then(mark, mark);
-          while (!state.settled) {
+          while (!state.settled && steps < deadline) {
             await step();
+          }
+          if (!state.settled) {
+            throw new CliError(`page wait did not answer after ${frames} virtual frames`, 1);
           }
           return pending;
         },

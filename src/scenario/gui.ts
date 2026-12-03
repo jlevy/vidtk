@@ -225,6 +225,15 @@ function checkReferences(
   file: string,
   mapFile: string,
 ): void {
+  /** A reference's name, or an error naming where the reference is. */
+  const nameOf = (reference: string, where: string): string => {
+    try {
+      return parseReference(reference).name;
+    } catch (error) {
+      throw new CliError(`${where}: ${(error as Error).message}`, undefined, { cause: error });
+    }
+  };
+  // A map's own names only: `constructor` is no target, though every object inherits one.
   steps.forEach((step, index) => {
     const where = `${file}: steps.${index}`;
     const named: [string, string | undefined][] = [
@@ -234,19 +243,22 @@ function checkReferences(
       ['zoom.to', typeof step.zoom === 'object' ? step.zoom.to : undefined],
     ];
     for (const [field, reference] of named) {
-      if (reference !== undefined && map.targets[parseReference(reference).name] === undefined) {
+      if (
+        reference !== undefined &&
+        !Object.hasOwn(map.targets, nameOf(reference, `${where}.${field}`))
+      ) {
         throw new CliError(`${where}.${field}: no target "${reference}" in ${mapFile}`);
       }
     }
     if (step.wait !== undefined) {
-      const { name } = parseReference(step.wait);
-      if (!BUILT_IN_WAITS.includes(name) && map.waits[name] === undefined) {
+      const name = nameOf(step.wait, `${where}.wait`);
+      if (!BUILT_IN_WAITS.includes(name) && !Object.hasOwn(map.waits, name)) {
         throw new CliError(`${where}.wait: no wait "${step.wait}" in ${mapFile}`);
       }
     }
   });
   for (const reference of map.opened) {
-    if (map.waits[parseReference(reference).name] === undefined) {
+    if (!Object.hasOwn(map.waits, nameOf(reference, `${mapFile}: opened`))) {
       throw new CliError(`${mapFile}: opened: no wait "${reference}"`);
     }
   }

@@ -3,6 +3,7 @@
 import type { Command } from 'commander';
 import { swiftToolchain } from '../../backends/macos/build.js';
 import { EXIT_CHECK_FAILED } from '../../core/errors.js';
+import { ASCIINEMA_3 } from '../../backends/terminal/take.js';
 import { meetsFloor, NODE_FLOOR } from '../../core/package.js';
 import { findChrome } from '../../render/chrome.js';
 import { fontsDir, missingFaces } from '../../render/fonts.js';
@@ -83,7 +84,7 @@ function checks(): Record<string, Check> {
       ? { ok: true, detail: process.version }
       : { ok: false, detail: `${process.version}; needs Node ${NODE_FLOOR.join('.')} or newer` },
     asciinema: {
-      ok: /\b3\.\d+/.test(asciinemaVersion),
+      ok: ASCIINEMA_3.test(asciinemaVersion),
       detail: asciinema ? asciinemaVersion : 'not on PATH (needs 3.x)',
     },
     ffmpeg: {

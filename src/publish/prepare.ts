@@ -9,7 +9,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { CliError } from '../core/errors.js';
 import { writeFileAtomic } from '../core/fsutil.js';
@@ -17,6 +17,7 @@ import { NAME_PATTERN, type PublishSettings } from '../core/settings.js';
 import { deliverySet, describeFile, type FallbackChoice, type LocalFile } from './files.js';
 import {
   declarationPath,
+  isBaseUrl,
   type Manifest,
   manifestName,
   manifestText,
@@ -43,14 +44,18 @@ export const githubReleaseBase = (repo: string, tag: string): string =>
 const RELEASE_URL =
   /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/releases\/(?:tag|download)\/([^/\s?#]+)\/?$/;
 
-/** The location a GitHub release URL (its page or its download URL) names, or null. */
+/**
+ * The location a GitHub release URL (its page or its download URL) names, or null. A tag
+ * whose download URL a README could not carry, one with a quote or a bracket, names none.
+ */
 export function githubLocation(url: string): SetLocation | null {
   const match = RELEASE_URL.exec(url);
   if (match === null) {
     return null;
   }
   const [, repo, tag] = match as unknown as [string, string, string];
-  return { baseUrl: githubReleaseBase(repo, tag), release: tag, github: { repo, tag } };
+  const baseUrl = githubReleaseBase(repo, tag);
+  return isBaseUrl(baseUrl) ? { baseUrl, release: tag, github: { repo, tag } } : null;
 }
 
 export interface PrepareRequest {
@@ -77,7 +82,11 @@ export interface PreparedMember {
   action: 'written' | 'unchanged';
 }
 
-/** One step of publishing the set, as a command for the caller to run, never run here. */
+/**
+ * One step of publishing the set, as a command for the caller to run, never run here. Each
+ * vidtk command names the scenario with `--settings`, so it reads the `publish.*` settings
+ * the set was prepared with.
+ */
 export interface NextStep {
   step: 'upload' | 'check-and-embed' | 'commit' | 'list-unreferenced' | 'prune';
   /** A shell command, or null when the step depends on the host. */
@@ -99,11 +108,18 @@ export interface PrepareResult {
   warnings: string[];
 }
 
-/** Copy `from` to `to` unless `to` already holds those bytes; refuse other bytes. */
+/**
+ * Write `from`'s bytes to `to` unless `to` already holds them; refuse other bytes. The
+ * bytes written are the ones the set id hashed, checked again here, and they land whole
+ * or not at all, so a set's file never holds anything but its manifest's bytes.
+ */
 function place(from: LocalFile, to: string, shown: string): 'written' | 'unchanged' {
+  const bytes = readFileSync(from.path);
+  if (createHash('sha256').update(bytes).digest('hex') !== from.sha256) {
+    throw new CliError(`${from.shown} changed while it was prepared: run vidtk prepare again`);
+  }
   if (existsSync(to)) {
-    const held = readFileSync(to);
-    if (held.equals(readFileSync(from.path))) {
+    if (readFileSync(to).equals(bytes)) {
       return 'unchanged';
     }
     throw new CliError(
@@ -111,7 +127,7 @@ function place(from: LocalFile, to: string, shown: string): 'written' | 'unchang
         'only if nothing has published it',
     );
   }
-  copyFileSync(from.path, to);
+  writeFileAtomic(to, bytes);
   return 'written';
 }
 
@@ -128,6 +144,7 @@ function nextSteps(
   declaration: string,
 ): NextStep[] {
   const { location, settings } = request;
+  const withSettings = ` --settings ${quote(request.scenario)}`;
   const base = location?.baseUrl ?? '<base-url>';
   const github = location?.github ?? null;
   const repoFlag = github === null ? '' : ` --repo ${github.repo}`;
@@ -145,15 +162,15 @@ function nextSteps(
         };
   const listing =
     github === null
-      ? `vidtk referenced ${quote(settings.readme)} --unreferenced ${quote(request.shown(join(request.outDir, 'sets')))}`
-      : `gh release view ${quote(github.tag)}${repoFlag} --json assets --jq '.assets[].name' | vidtk referenced ${quote(settings.readme)} --unreferenced -`;
+      ? `vidtk referenced ${quote(settings.readme)} --unreferenced ${quote(request.shown(join(request.outDir, 'sets')))}${withSettings}`
+      : `gh release view ${quote(github.tag)}${repoFlag} --json assets --jq '.assets[].name' | vidtk referenced ${quote(settings.readme)} --unreferenced -${withSettings}`;
   return [
     upload,
     {
       step: 'check-and-embed',
       command:
-        `vidtk check ${quote(base)} --manifest ${quote(manifest)} && ` +
-        `vidtk embed ${quote(base)} --manifest ${quote(manifest)} --write --settings ${quote(request.scenario)}` +
+        `vidtk check ${quote(base)} --manifest ${quote(manifest)}${withSettings} && ` +
+        `vidtk embed ${quote(base)} --manifest ${quote(manifest)} --write${withSettings}` +
         (location?.release ? ` --release ${quote(location.release)}` : ''),
       what:
         'read every file back from the host, all or none, by size and SHA-256; only if that ' +
@@ -167,7 +184,9 @@ function nextSteps(
     {
       step: 'list-unreferenced',
       command: listing,
-      what: 'later, once that commit is pushed: list the files no README names',
+      what:
+        'later, once that commit is pushed: list the files no README names; name every README ' +
+        'that keeps a set, an open branch’s too, in this one command',
     },
     github === null
       ? {

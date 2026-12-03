@@ -208,13 +208,15 @@ function framePipe(args: string[]): {
   };
 }
 
-/** Wait for a stage page to say it is ready, or throw why it is not. */
-async function stageLoaded(session: ChromeSession): Promise<void> {
+/** Open the stage and wait for its page script within one startup bound. */
+async function openStagePage(session: ChromeSession, url: string): Promise<void> {
   const deadline = Date.now() + STAGE_LOAD_MS;
+  await session.call('Page.navigate', { url }, STAGE_LOAD_MS);
   for (;;) {
     const state = await session
       .evaluate<{ ready: boolean; error?: string }>(
         "({ ready: 'stageReady' in window, error: window.stageError })",
+        Math.max(1, deadline - Date.now()),
       )
       .catch(() => ({ ready: false, error: undefined }));
     if (state.error !== undefined) {
@@ -265,8 +267,7 @@ export async function captureStage(
         ...(options.executable === undefined ? {} : { executable: options.executable }),
       });
       sessions.push(session);
-      await session.call('Page.navigate', { url: pageUrl });
-      await stageLoaded(session);
+      await openStagePage(session, pageUrl);
       return session;
     };
     // Let every opening session register before a failure can close the set.
@@ -545,8 +546,7 @@ export async function renderGuiStill(
     await session.call('Emulation.setDefaultBackgroundColorOverride', {
       color: { r: 0, g: 0, b: 0, a: 0 },
     });
-    await session.call('Page.navigate', { url: `${server.url}/gui.html?mode=capture&still=1` });
-    await stageLoaded(session);
+    await openStagePage(session, `${server.url}/gui.html?mode=capture&still=1`);
     const drawn = await session.evaluate<{ width: number; height: number }>('window.stage.size');
     if (drawn.width !== size.width || drawn.height !== size.height) {
       throw new CliError(

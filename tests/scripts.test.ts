@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { describe, it } from 'vitest';
 import { parse } from 'yaml';
+import { compare } from '../scripts/compare-frames.js';
 import { lockedPackages, staleExemptions, tooNew } from '../scripts/check-package-age.js';
 import { validationGroup, verifyProblems, workflowProblems } from '../scripts/check-workflows.js';
 import {
@@ -456,5 +458,22 @@ describe('release artifacts', () => {
       'conflicting',
     );
     assert.throws(() => registryState(503, undefined, tarball), /state is unknown/);
+  });
+});
+
+describe('frame comparison', () => {
+  it('fails, rather than passing with no frames, when the videos cannot be decoded', async () => {
+    // Stand-ins: ffprobe reads a size, and ffmpeg fails before writing a frame.
+    const bin = mkdtempSync(join(tmpdir(), 'vidtk-compare-'));
+    writeFileSync(join(bin, 'ffprobe'), '#!/bin/sh\necho 4,2\n', { mode: 0o755 });
+    writeFileSync(join(bin, 'ffmpeg'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    const path = process.env.PATH;
+    process.env.PATH = `${bin}${delimiter}${path ?? ''}`;
+    try {
+      await assert.rejects(compare('a.mp4', 'b.mp4'), /could not decode [ab]\.mp4/);
+    } finally {
+      process.env.PATH = path;
+      rmSync(bin, { recursive: true, force: true });
+    }
   });
 });

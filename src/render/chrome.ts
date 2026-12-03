@@ -10,9 +10,10 @@
  *
  * The launch flags are the ones the terminal pipeline captured its frames with when it
  * used playwright-core 1.63, kept so the same cast renders to the same pixels
- * (tests/same-frames.test.ts). Flags that only quieten a browser (no first-run page, no
- * sync, no keychain prompt) are kept for the same reason they were there: none of them
- * may change a frame.
+ * (scripts/ci/same-frames.sh) and Chrome starts where it started then, as root and in a
+ * container. Flags that only quieten a browser (no first-run page, no sync, no keychain
+ * prompt) are kept for the same reason they were there: none of them may change a frame.
+ * tests/chrome-args.test.ts holds them to Playwright's own list.
  */
 
 import type { ChildProcess } from 'node:child_process';
@@ -61,9 +62,18 @@ const DISABLED_FEATURES = [
   'OptimizationHints',
 ];
 
-/** Flags for repeatable pixels, and for a page that keeps its timers with no window shown. */
+/**
+ * Flags for repeatable pixels, for a page that keeps its timers with no window shown, and
+ * for a start wherever Playwright started Chrome. Playwright passed `--no-sandbox` unless
+ * asked not to: Chrome refuses to start as root with its sandbox, as in a default Docker
+ * container, and its sandbox needs user namespaces a container may not grant.
+ * `--disable-dev-shm-usage` keeps shared memory out of /dev/shm, which Docker sizes at
+ * 64 MB.
+ */
 export const CAPTURE_ARGS: readonly string[] = [
   '--headless=new',
+  '--no-sandbox',
+  '--disable-dev-shm-usage',
   '--force-color-profile=srgb',
   '--font-render-hinting=none',
   '--hide-scrollbars',
@@ -161,6 +171,31 @@ async function exitedWithin(exited: Promise<unknown>, ms: number): Promise<void>
   clearTimeout(bound);
 }
 
+/** Every Chrome this process started and has not stopped, with its profile directory. */
+const running = new Map<ChildProcess, string>();
+let killOnExit = false;
+
+/**
+ * Kill every Chrome still running, and remove its profile, as this process exits: after a
+ * command failed, at `process.exit`, or from a signal handler that exits. An exit listener
+ * runs no asynchronous work, so the kill and the removal are synchronous; a Chrome that
+ * outlived vidtk would keep its profile, and a port, until someone found it.
+ */
+function killRunning(): void {
+  for (const [chrome, profile] of running) {
+    if (chrome.exitCode === null && chrome.signalCode === null) {
+      chrome.kill('SIGKILL');
+    }
+    rmSync(profile, { recursive: true, force: true });
+  }
+  running.clear();
+}
+
+/** How many Chromes this process has started and not stopped; for tests. */
+export function runningChromes(): number {
+  return running.size;
+}
+
 async function stopChrome(chrome: ChildProcess, exited: Promise<unknown>): Promise<void> {
   if (chrome.exitCode === null && chrome.signalCode === null) {
     chrome.kill('SIGTERM');
@@ -197,6 +232,12 @@ export async function launchChrome(
     ],
     { stdio: ['ignore', 'ignore', 'pipe'] },
   );
+  // Registered before anything can fail, so no path out of this process leaves it running.
+  if (!killOnExit) {
+    killOnExit = true;
+    process.once('exit', killRunning);
+  }
+  running.set(chrome, profile);
   let spawnError: Error | undefined;
   chrome.once('error', (error) => {
     spawnError = error;
@@ -210,6 +251,7 @@ export async function launchChrome(
   const stopProcess = onStop(async () => {
     await stopChrome(chrome, exited);
     rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    running.delete(chrome);
   });
   const fail = async (why: string): Promise<never> => {
     await stopProcess();

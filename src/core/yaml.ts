@@ -4,7 +4,7 @@
  * mid-merge is named as such rather than as a puzzling syntax error.
  */
 
-import { parse } from 'yaml';
+import { Lexer, parse } from 'yaml';
 import { CliError } from './errors.js';
 
 /**
@@ -37,4 +37,9 @@ export function parseYaml(text: string, where: string): unknown {
       { cause: error },
     );
   }
+}
+
+/** Whether YAML would read any of the value as a comment. */
+export function yamlHasComment(text: string): boolean {
+  return [...new Lexer().lex(text)].some((token) => token.startsWith('#'));
 }

@@ -69,7 +69,7 @@ function instantClock(): Clock {
       now = Math.max(now, ms);
       return Promise.resolve();
     },
-    until: (pending) => pending,
+    until: (start, pageBoundMs) => start(pageBoundMs),
     pageNow: () => 1_000_000 + now,
   };
 }

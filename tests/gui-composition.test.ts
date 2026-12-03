@@ -1,17 +1,25 @@
 /**
  * src/core/composition.ts: a take's track becomes the stage's data. The fixture is a take
- * directory written here: a hand-made track and a few small frame files. No zoom, so
- * nothing decodes a frame, and ffmpeg is not needed. Ported from gui-demo's
- * `tests/composition.test.mjs`, with the restyling options vidtk added.
+ * directory written here: a hand-made track and a few small frame files. Without a zoom
+ * nothing decodes a frame; the zoom tests make real frames with ffmpeg, and skip without
+ * it. Ported from gui-demo's `tests/composition.test.mjs`, with the restyling options
+ * vidtk added.
  */
 
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, it } from 'vitest';
-import { type ComposeOptions, composeStage, damageBetween } from '../src/core/composition.js';
+import {
+  type ComposeOptions,
+  composeStage,
+  damageBetween,
+  parsePpm,
+} from '../src/core/composition.js';
 import type { StageData } from '../src/core/overlays.js';
+import { whichProgram } from '../src/core/tools.js';
 
 const root = mkdtempSync(join(tmpdir(), 'vidtk-composition-'));
 afterAll(() => {
@@ -229,6 +237,66 @@ describe('composeStage windowFrame', () => {
       [0, 3],
     );
     assert.equal(stage.windowFrame.bars[0]?.file, join('frames', 'bar-1.png'));
+  });
+});
+
+describe('parsePpm', () => {
+  it('reads an 8-bit binary PPM, and nothing else', () => {
+    const pixels = Buffer.from([1, 2, 3, 4, 5, 6]);
+    const ppm = Buffer.concat([Buffer.from('P6\n2 1\n255\n'), pixels]);
+    assert.deepEqual(parsePpm(ppm), { width: 2, height: 1, pixels });
+    assert.equal(parsePpm(ppm.subarray(0, ppm.length - 1)), null, 'a short one');
+    assert.equal(parsePpm(Buffer.from('P5\n2 1\n255\n\x01\x02')), null, 'a gray one');
+    assert.equal(parsePpm(Buffer.from('')), null);
+  });
+});
+
+const ffmpeg = whichProgram('ffmpeg');
+
+describe.skipIf(ffmpeg === undefined)('composeStage under a zoom (ffmpeg)', () => {
+  /** A one-colour PNG of `width` x `height` device pixels. */
+  const png = (color: string, width: number, height: number): Buffer => {
+    const file = join(mkdtempSync(join(root, 'png-')), 'frame.png');
+    execFileSync(ffmpeg!, [
+      ...[
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        `color=${color}:s=${String(width)}x${String(height)}`,
+      ],
+      ...['-frames:v', '1', file],
+    ]);
+    return readFileSync(file);
+  };
+  const zoomed = [
+    { t: 0, kind: 'frame', file: 'a.png' },
+    { t: 0.5, kind: 'zoom', rect: { x: 10, y: 10, w: 50, h: 50 }, scale: 2 },
+    { t: 1, kind: 'frame', file: 'b.png' },
+    END,
+  ];
+
+  it('decodes frames at the size their camera wrote, a window and scale that round', () => {
+    // 201 x 1.5 is 301.5: the engine wrote 302 device pixels.
+    const take = { ...TAKE, window: { width: 201, height: 101, scale: 1.5 } };
+    const stage = compose(
+      zoomed,
+      { 'a.png': png('white', 302, 152), 'b.png': png('black', 302, 152) },
+      { take },
+    );
+    assert.deepEqual(stage.frames[1]?.damage, { x: 0, y: 0, w: 302 / 1.5, h: 152 / 1.5 });
+  });
+
+  it('says why a frame does not decode, and when two frames differ in size', () => {
+    assert.throws(
+      () => compose(zoomed, { 'a.png': png('white', 20, 20), 'b.png': Buffer.from('not a png') }),
+      /ffmpeg could not decode .*b\.png: \S/,
+    );
+    assert.throws(
+      () => compose(zoomed, { 'a.png': png('white', 20, 20), 'b.png': png('black', 22, 20) }),
+      /frames\/a\.png and frames\/b\.png differ in size \(20x20 and 22x20\)/,
+    );
   });
 });
 

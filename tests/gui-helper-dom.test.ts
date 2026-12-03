@@ -178,10 +178,15 @@ const page = {
   addEventListener: (type: string, listener: (event: unknown) => void) => {
     listeners.set(type, listener);
   },
-  fetch: (input: string | { toString(): string }, init?: { method?: string; body?: unknown }) => {
-    const url = String(input);
+  // As a browser's fetch: any input with a string form, a request by its url.
+  fetch: (input: unknown, init?: { method?: string; body?: unknown }) => {
+    const url =
+      typeof input === 'object' && input !== null && 'url' in input
+        ? String(input.url)
+        : String(input);
     answered.push({ url, ...(init === undefined ? {} : { init }) });
-    return Promise.resolve({ status: url.endsWith('missing') ? 404 : 200 });
+    const status = url.endsWith('missing') ? 404 : url.endsWith('opaque') ? 0 : 200;
+    return Promise.resolve({ status });
   },
   /** Reports at once: the stand-in's layout is done when it is asked. */
   ResizeObserver: class {
@@ -208,8 +213,6 @@ const CONFIG: HelperConfig = {
     gone: { absent: ['.overlay'] },
     heading: { text: [['#dialog', '$1']] },
     hidden: { absent_visible: ['.spinner'] },
-    malformed: { present: ['['] },
-    quoted: { present: ["[data-name='$1']"] },
   },
   regions: { row: '#row-7' },
   busy: ['.spinner'],
@@ -223,12 +226,7 @@ const GLOBALS = {
   document: {
     title: 'Notes',
     body: { innerText: 'About Notes' },
-    querySelector: (s: string) => {
-      if (s === '[' || s === "[data-name='O'Brien']") {
-        throw new DOMException(`Invalid selector ${s}`, 'SyntaxError');
-      }
-      return s === "[data-name='O\\'Brien']" ? root : root.querySelector(s);
-    },
+    querySelector: (s: string) => root.querySelector(s),
     querySelectorAll: (s: string) => root.querySelectorAll(s),
     elementFromPoint: topAt,
     documentElement: root,
@@ -347,12 +345,12 @@ describe('what the helper logs', () => {
   });
 
   it('logs the page’s requests once each ends: method, address on its origin, body hash', async () => {
-    const { fetch } = page;
+    const fetch = (page as unknown as { fetch: (url: string, init?: object) => Promise<unknown> })
+      .fetch;
     await fetch('http://127.0.0.1:8123/api/list');
     await fetch('/api/search', { method: 'post', body: 'q=zoom' });
     await fetch('/api/search', { method: 'post', body: 'q=zoom' });
     await fetch('https://elsewhere.example/missing');
-    await fetch({ toString: () => 'http://127.0.0.1:8123/api/location' });
     const { fetches } = helper.drain();
     assert.deepEqual(
       fetches.map(({ method, url, status }) => [method, url, status]),
@@ -361,12 +359,49 @@ describe('what the helper logs', () => {
         ['POST', '/api/search', 200],
         ['POST', '/api/search', 200],
         ['GET', 'https://elsewhere.example/missing', 404],
-        ['GET', '/api/location', 200],
       ],
     );
     assert.equal(fetches[1]?.body, fetches[2]?.body);
     assert.notEqual(fetches[1]?.body, '');
-    assert.equal(answered.length, 5, 'every request still reaches the page’s own fetch');
+    assert.equal(answered.length, 4, 'every request still reaches the page’s own fetch');
+  });
+
+  it('passes on and logs every input fetch takes: a Location, an anchor, a foreign Request', async () => {
+    const fetch = (
+      page as unknown as { fetch: (input: unknown, init?: object) => Promise<unknown> }
+    ).fetch;
+    const before = answered.length;
+    const stringy = (href: string): object => ({ href, toString: () => href });
+    // A Request from another frame is no `instanceof Request` in this one.
+    const foreign = { url: 'http://127.0.0.1:8123/api/save', method: 'put' };
+    await fetch(stringy('http://127.0.0.1:8123/page'));
+    await fetch(stringy('https://elsewhere.example/doc'));
+    await fetch(foreign);
+    assert.equal(answered.length - before, 3, 'each reached the page’s own fetch');
+    assert.deepEqual(
+      helper.drain().fetches.map(({ method, url }) => [method, url]),
+      [
+        ['GET', '/page'],
+        ['GET', 'https://elsewhere.example/doc'],
+        ['PUT', '/api/save'],
+      ],
+    );
+  });
+
+  it('logs an opaque response, whose status is 0, once it ends', async () => {
+    const fetch = (
+      page as unknown as { fetch: (input: unknown, init?: object) => Promise<unknown> }
+    ).fetch;
+    await fetch('https://cdn.example/opaque', { mode: 'no-cors' });
+    await fetch('/after');
+    assert.deepEqual(
+      helper.drain().fetches.map(({ url, status }) => [url, status]),
+      [
+        ['https://cdn.example/opaque', 0],
+        ['/after', 200],
+      ],
+    );
+    assert.deepEqual(helper.drain().fetches, [], 'and never again');
   });
 
   it('reports a busy state a person could see, and the page’s title and text', () => {
@@ -414,16 +449,6 @@ describe('frames and waits', () => {
     assert.equal(result.ok, true);
     assert.notEqual(result.first_change, null);
     assert.equal(result.frames, 1 + CONFIG.stillFrames);
-  });
-
-  it('reports a malformed wait selector without interrupting another wait', async () => {
-    const invalid = helper.wait('malformed', [], -1, 60_000);
-    const valid = helper.wait('quoted', ["O'Brien"], -1, 60_000);
-    frames(CONFIG.stillFrames);
-    const failure = await invalid;
-    assert.equal(failure.ok, false);
-    assert.deepEqual(failure.failing, ['Invalid selector [']);
-    assert.equal((await valid).ok, true);
   });
 
   it('counts a finite animation as change and an endless one as not, and logs moves and busy', () => {

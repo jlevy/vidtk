@@ -59,7 +59,8 @@ export interface CameraSpec {
 export interface Clock {
   now(): number;
   sleepUntil(ms: number): Promise<void>;
-  until<T>(pending: Promise<T>): Promise<T>;
+  /** Start a page wait with a transport bound in wall-clock milliseconds. */
+  until<T>(start: (transportBoundMs: number) => Promise<T>, pageBoundMs: number): Promise<T>;
   pageNow(): number;
 }
 

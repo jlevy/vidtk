@@ -88,4 +88,32 @@ describe('camera failure handling', () => {
     await failed;
     await camera.stop();
   });
+
+  it('budgets a stepped wait on the page clock while keeping transport calls bounded', async () => {
+    const png = Buffer.alloc(24);
+    png.writeUInt32BE(0x89504e47);
+    png.writeUInt32BE(1, 16);
+    png.writeUInt32BE(1, 20);
+    const { session, listeners, driver } = cameraSession((method, params) => {
+      if (params?.policy === 'advance') {
+        queueMicrotask(() => listeners.get('Emulation.virtualTimeBudgetExpired')?.({}));
+      }
+      return Promise.resolve(
+        method === 'Page.captureScreenshot' ? { data: png.toString('base64') } : {},
+      );
+    });
+    const camera = steppedCamera({ fps: 30, mainThreadAnimations: false });
+    await camera.start(session, frames, driver);
+    try {
+      await assert.rejects(
+        driver.clock.until((transportBoundMs) => {
+          assert.ok(transportBoundMs > 10_030);
+          return new Promise<never>(() => undefined);
+        }, 30),
+        /page wait did not answer after 5 virtual frames/,
+      );
+    } finally {
+      assert.equal((await camera.stop()).frames.length, 6);
+    }
+  });
 });
