@@ -3,9 +3,9 @@ type: is
 id: is-01m8wn3n1avgj8k8rqzg0xgjc2
 title: Stabilize and verify vidtk main stack and downstream submodules
 kind: task
-status: in_progress
+status: closed
 priority: 1
-version: 11
+version: 12
 delegate: codex-vidtk-stabilization
 labels: []
 dependencies: []
@@ -15,9 +15,14 @@ child_order_hints:
   - is-01m8x15a1b5k1vktmf0h969jh9
 hold: null
 hold_until: null
+review: null
 created_at: 2026-12-03T00:33:13.769Z
-updated_at: 2026-12-03T04:09:30.216Z
+updated_at: 2026-12-03T05:05:16.025Z
 started_at: 2026-12-03T00:33:25.887Z
+closed_at: 2026-12-03T05:05:16.024Z
+close_reason: "Vidtk runtime stack and fixed-geometry #10 landed. FDU main a9ee1cc passed all 21 checks and recorded 35/35 expected changes. Metabrowser stack #988 landed at 114eccd, exact native filmed merge tree 028c611, with 10/10 recording checks, 443/443 changed frames, zero loading, and 48 post-merge CI checks plus macOS app green. Both downstream mains pin c217ecae. README, research, public guides and release safeguards merged via vidtk #12. The distinct npm first release is tracked in vt-u6qx."
+resolution: null
+duplicate_of: null
 ---
 
 ## Notes
