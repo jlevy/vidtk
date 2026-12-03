@@ -59,8 +59,12 @@ export function requestPath(
   request: Pick<IncomingMessage, 'url' | 'headers'>,
   port: number,
 ): { path: string } | { status: 400 | 403 } {
-  const hosts = [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`];
-  if (!hosts.includes(request.headers.host ?? '')) {
+  const localHosts = ['127.0.0.1', 'localhost', '[::1]'];
+  const host = request.headers.host?.toLowerCase();
+  const addressedHere = localHosts.some(
+    (name) => host === `${name}:${port}` || (port === 80 && host === name),
+  );
+  if (!addressedHere) {
     return { status: 403 };
   }
   try {

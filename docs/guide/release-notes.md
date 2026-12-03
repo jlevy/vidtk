@@ -1,9 +1,7 @@
 # Release Notes
 
-A short clip of one change, in a release’s notes: a GitHub release body, a changelog
-page, or a release post.
-The limits below are GitHub’s, the commonest host for release notes; another host sets
-its own.
+Show one change with a short clip in a changelog or release post.
+The profile uses GitHub’s limits for release notes.
 
 ## What to Make
 
@@ -11,12 +9,12 @@ its own.
 vidtk make demo.yaml --channel release-notes
 ```
 
-The profile’s values, each of which a flag or the scenario overrides:
+Override these settings in the scenario or on the command line.
 
 {{values}}
 
-- **The GIF shows inline**: every Markdown renderer animates one, so it reads the same
-  on GitHub, in an RSS reader, and in an email of the notes.
+- Use the GIF for an inline preview on GitHub or in readers that support animated
+  images.
 - **The MP4** is attached or linked for full resolution.
 - **The still** stands in when the GIF is over budget.
 - **Keep each clip to one change.** A long walkthrough belongs in the docs, linked from

@@ -1,13 +1,10 @@
 # The macOS Host
 
-The macOS backend films a web page in a native macOS window: a `WKWebView` in a small
-Swift program, the host, which vidtk drives over a line protocol on its standard input
-and output.
-This document describes that protocol, so an app whose demo needs its own web
-view class or configuration can supply a host of its own that speaks it.
-
-The generic host’s sources are in [`macos-host/`](../macos-host/), and its client is
-[`src/backends/macos/host.ts`](../src/backends/macos/host.ts).
+vidtk’s macOS host is a Swift program that records a `WKWebView` in a native window.
+Apps with their own web view class, URL scheme, or JavaScript bridge can supply a host
+that implements the same line-based protocol.
+See the [Swift host](../macos-host/) and the
+[TypeScript client](../src/backends/macos/host.ts).
 
 ## What It Needs
 
@@ -15,11 +12,11 @@ The generic host’s sources are in [`macos-host/`](../macos-host/), and its cli
 - Swift 6 or later from Xcode or the Xcode Command Line Tools
   (`xcode-select --install`). `vidtk doctor` checks for them.
 
-No permission is asked for.
-Input is the host’s own: it hands its web view and window `NSEvent`s in-process, so it
-needs no Accessibility grant, the real pointer never moves, and the host never takes
-focus. The window camera films only the host’s own window, which ScreenCaptureKit allows
-a process with no Screen Recording grant (`SCShareableContent.currentProcess`).
+The host sends `NSEvent`s directly to its web view and window.
+The user keeps keyboard focus and control of the physical pointer.
+This input path requires no Accessibility permission.
+The window camera films only the host’s own window, which ScreenCaptureKit allows a
+process with no Screen Recording grant (`SCShareableContent.currentProcess`).
 
 ## Building
 
@@ -41,6 +38,8 @@ vidtk-macos-host WIDTHxHEIGHT light|dark [-Key value ...]
 
 The window’s content is `WIDTH` by `HEIGHT` points in the given theme, at the top left
 of the main screen, above other windows.
+The client checks the reported content size against the request.
+The stock host keeps the size fixed and fails the take if the viewport changes.
 The pairs after the theme are AppKit argument-domain defaults, which hold for the host’s
 process alone. vidtk passes `PINNED_DEFAULTS` (`host.ts`), the blue accent and coloured
 traffic lights, so a video looks the same on a Mac set to Graphite.
@@ -135,7 +134,7 @@ Each writes a frame only when its pixels differ from the frame before.
 - **The window camera** (`capture`) films the window’s content below its title bar
   through ScreenCaptureKit at the window’s backing scale, compares each frame with the
   one before at that scale, and writes the frames that differ at `scale`. The window
-  server composites the frame, so the camera costs the page nothing it draws.
+  server composites the frame for capture.
   ScreenCaptureKit delivers about the display’s rate whether or not anything changed;
   `stopCapture` reports `delivered`, `repeats` (frames equal to the one before, not
   written), `idle`, `largest_gap_ms` across every delivered frame, `title_bars`, and

@@ -29,6 +29,15 @@ describe('stage server', () => {
     assert.deepEqual(at('/%E0%A4%A', '127.0.0.1:8040'), { status: 400 });
   });
 
+  it('allows clients to omit the default HTTP port from a local host', () => {
+    const request = { url: '/terminal.html', headers: { host: 'LOCALHOST' } };
+    assert.deepEqual(requestPath(request, 80), { path: '/terminal.html' });
+    assert.deepEqual(requestPath(request, 8040), { status: 403 });
+    assert.deepEqual(requestPath({ ...request, headers: { host: 'example.invalid' } }, 80), {
+      status: 403,
+    });
+  });
+
   it('refuses a malformed path and keeps serving', async () => {
     const server = await startStageServer('missing.cast');
     const port = Number(new URL(server.url).port);

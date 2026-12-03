@@ -17,6 +17,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, it } from 'vitest';
@@ -202,6 +203,28 @@ describe('a take read back', () => {
 });
 
 describe('the stage server', () => {
+  it('rejects malformed paths and foreign hosts and continues serving locally', async () => {
+    const server = await startGuiStageServer(TAKE, composeStage(TAKE));
+    const status = (path: string, host?: string): Promise<number | undefined> =>
+      new Promise((resolve, reject) => {
+        const url = new URL(path, server.url);
+        const headers = host === undefined ? {} : { host };
+        request(url, { headers }, (response) => {
+          response.resume();
+          resolve(response.statusCode);
+        })
+          .on('error', reject)
+          .end();
+      });
+    try {
+      assert.equal(await status('/take/frames/%'), 400);
+      assert.equal(await status('/take/stage.json', 'example.invalid'), 403);
+      assert.equal(await status('/take/stage.json'), 200);
+    } finally {
+      await server.close();
+    }
+  });
+
   it('closes when the GUI lifecycle is stopped', async () => {
     const server = await startGuiStageServer(TAKE, composeStage(TAKE));
     try {

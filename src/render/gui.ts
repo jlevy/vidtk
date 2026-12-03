@@ -33,6 +33,7 @@ import { findProgram, programVersion } from '../core/tools.js';
 import { onStop } from '../gui/lifecycle.js';
 import { type Budget, budget } from '../verify/budget.js';
 import { deliver, probe, type StreamInfo, videoReceiptPath } from './capture.js';
+import { requestPath } from './server.js';
 import type { Drawn } from '../stage/gui.js';
 
 /**
@@ -88,8 +89,14 @@ export async function startGuiStageServer(
   port = 0,
 ): Promise<GuiStageServer> {
   const stageJson = JSON.stringify(data);
+  let actualPort = port;
   const server: Server = createServer((request, response) => {
-    const pathname = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);
+    const asked = requestPath(request, actualPort);
+    if ('status' in asked) {
+      response.writeHead(asked.status).end();
+      return;
+    }
+    const pathname = asked.path;
     if (pathname === '/take/stage.json') {
       response.writeHead(200, { 'content-type': TYPES['.json']!, 'cache-control': 'no-store' });
       response.end(stageJson);
@@ -115,7 +122,7 @@ export async function startGuiStageServer(
   });
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
   const address = server.address();
-  const actualPort = typeof address === 'object' && address ? address.port : port;
+  actualPort = typeof address === 'object' && address ? address.port : port;
   return {
     url: `http://127.0.0.1:${actualPort}`,
     close: onStop(

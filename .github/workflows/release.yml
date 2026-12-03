@@ -2,8 +2,7 @@ name: Release
 
 # The release state machine (`tbd guidelines release-engineering-rules`): plan, gate,
 # package, validate, then publish to npm and create the GitHub Release. A `v*` tag on a
-# commit of main publishes that version through npm trusted publishing (OIDC): no npm
-# token exists anywhere. The package is built once, validated as packed on Linux and
+# commit of main publishes through npm trusted publishing (OIDC) without a stored npm token. The package is built once, validated as packed on Linux and
 # macOS, and the publish job uploads exactly the bytes the manifest froze.
 #
 # Run it by hand (workflow_dispatch) with an explicit commit and version to rehearse every
@@ -37,8 +36,10 @@ concurrency:
 env:
   NPM_CONFIG_IGNORE_SCRIPTS: 'true'
   NPM_CONFIG_FUND: 'false'
+  RELEASE_NODE_VERSION: '24.19.0'
+  RELEASE_NPM_VERSION: '11.17.0'
 
-# Timeouts are provisional, from the matching CI jobs (ci.yml): the release has not run.
+# Timeouts use the matching CI jobs and the release rehearsal.
 jobs:
   plan:
     name: Plan (commit, version, tag)
@@ -61,7 +62,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: 24
+          node-version: ${{ env.RELEASE_NODE_VERSION }}
           package-manager-cache: false
       - run: npm ci
       - run: npm run build
@@ -84,7 +85,7 @@ jobs:
           ref: ${{ needs.plan.outputs.commit }}
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: 24
+          node-version: ${{ env.RELEASE_NODE_VERSION }}
           package-manager-cache: false
       - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
         with:
@@ -106,15 +107,23 @@ jobs:
           ref: ${{ needs.plan.outputs.commit }}
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: 24
+          node-version: ${{ env.RELEASE_NODE_VERSION }}
           package-manager-cache: false
       - run: npm ci
       - run: npm run build
+      - name: Verify and record the packaging toolchain
+        run: |
+          node --version
+          npm --version
+          test "$(npm --version)" = "$RELEASE_NPM_VERSION"
       - env:
           VERSION: ${{ needs.plan.outputs.version }}
           TAG: ${{ needs.plan.outputs.tag }}
           COMMIT: ${{ needs.plan.outputs.commit }}
         run: node dist/scripts/release.js package "$RUNNER_TEMP/release"
+      - name: Dry-run publication from the frozen archive
+        working-directory: ${{ runner.temp }}
+        run: node release/tool/scripts/release.js dry-run-publish release
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release
@@ -138,7 +147,7 @@ jobs:
           ref: ${{ needs.plan.outputs.commit }}
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: 24
+          node-version: ${{ env.RELEASE_NODE_VERSION }}
           package-manager-cache: false
       - run: npm ci
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -152,9 +161,9 @@ jobs:
       - run: node dist/scripts/release.js verify-artifact "$RUNNER_TEMP/release"
       - run: npm run e2e
       - run: npm run e2e:gui
-      - run: npm run check:package -- --tarball "$RUNNER_TEMP/release/vidtk-${{ needs.plan.outputs.version }}.tgz"
-      - run: npm run ci:zero-install -- --tarball "$RUNNER_TEMP/release/vidtk-${{ needs.plan.outputs.version }}.tgz"
-      - run: npm run ci:zero-install -- --tarball "$RUNNER_TEMP/release/vidtk-${{ needs.plan.outputs.version }}.tgz" --gui
+      - run: npm run check:package -- --tarball "$RUNNER_TEMP/release/vidtk-cli-${{ needs.plan.outputs.version }}.tgz"
+      - run: npm run ci:zero-install -- --tarball "$RUNNER_TEMP/release/vidtk-cli-${{ needs.plan.outputs.version }}.tgz"
+      - run: npm run ci:zero-install -- --tarball "$RUNNER_TEMP/release/vidtk-cli-${{ needs.plan.outputs.version }}.tgz" --gui
 
   publish-npm:
     name: Publish to npm and verify
@@ -178,11 +187,14 @@ jobs:
           path: release
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: 24
+          node-version: ${{ env.RELEASE_NODE_VERSION }}
           package-manager-cache: false
           registry-url: https://registry.npmjs.org
-      # Trusted publishing needs npm 11.5.1 or newer; Node 24 ships it.
-      - run: npm --version
+      - name: Verify the publishing toolchain
+        run: |
+          node --version
+          npm --version
+          test "$(npm --version)" = "$RELEASE_NPM_VERSION"
       - run: node release/tool/scripts/release.js publish-npm release
 
   github-release:
@@ -203,7 +215,7 @@ jobs:
           path: release
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: 24
+          node-version: ${{ env.RELEASE_NODE_VERSION }}
           package-manager-cache: false
       - env:
           GH_TOKEN: ${{ github.token }}

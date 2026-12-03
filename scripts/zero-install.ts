@@ -3,7 +3,7 @@
  * from a built checkout.
  *
  * It packs the checkout (or takes the release's tarball) and runs the tarball the way a
- * user runs a release, `npx vidtk@<version>`, with an empty HOME and the installed
+ * user runs a release, `npx vidtk-cli@<version>`, with an empty HOME and the installed
  * package made read-only, which proves vidtk writes nothing into its own install
  * directory. It runs `--version`, then `doctor` and a terminal `make` of
  * examples/terminal/hello.yaml, checking the outputs and the cached fonts; or, with
@@ -27,7 +27,8 @@ import {
   statSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
+import { NPM_PACKAGE_NAME } from '../src/core/package-identity.js';
 import { PACKAGE_ROOT } from '../src/core/paths.js';
 import { fail, output, run } from './lib/process.js';
 
@@ -70,9 +71,11 @@ export function setWritable(root: string, writable: boolean): void {
 /** The installed package npx put under `home`'s npx cache. */
 export function installedPackage(home: string): string {
   const npx = join(home, '.npm', '_npx');
-  const found = walk(npx).find((path) => /[/\\]node_modules[/\\]vidtk$/.test(path));
+  const found = walk(npx).find(
+    (path) => basename(path) === NPM_PACKAGE_NAME && basename(dirname(path)) === 'node_modules',
+  );
   if (found === undefined) {
-    throw new Error(`npx installed no vidtk under ${npx}`);
+    throw new Error(`npx installed no ${NPM_PACKAGE_NAME} under ${npx}`);
   }
   return found;
 }

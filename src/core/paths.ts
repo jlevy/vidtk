@@ -8,6 +8,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { NPM_PACKAGE_NAME } from './package-identity.js';
 
 function packageRoot(): string {
   let dir = dirname(fileURLToPath(import.meta.url));
@@ -15,7 +16,7 @@ function packageRoot(): string {
     const manifest = join(dir, 'package.json');
     if (
       existsSync(manifest) &&
-      (JSON.parse(readFileSync(manifest, 'utf8')) as { name?: string }).name === 'vidtk'
+      (JSON.parse(readFileSync(manifest, 'utf8')) as { name?: string }).name === NPM_PACKAGE_NAME
     ) {
       return dir;
     }

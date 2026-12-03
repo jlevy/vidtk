@@ -1,8 +1,8 @@
 # X
 
-A demo uploaded to a post on X, where it plays muted in the timeline.
-X’s help center and its API documentation disagree on several limits; the profile takes
-the stricter of each, and `make` warns when a video is outside one.
+X plays video muted in the timeline.
+Where X’s help center and API document different limits, the profile uses the stricter
+value. `make` warns if an export exceeds it.
 
 ## What to Make
 
@@ -10,7 +10,7 @@ the stricter of each, and `make` warns when a video is outside one.
 vidtk make demo.yaml --channel x
 ```
 
-The profile’s values, each of which a flag or the scenario overrides:
+Override these settings in the scenario or on the command line.
 
 {{values}}
 
@@ -28,7 +28,6 @@ The profile’s values, each of which a flag or the scenario overrides:
 
 Upload the MP4 in X’s web or mobile composer.
 X’s API also takes media uploads (`POST /2/media/upload`), with your own credentials;
-vidtk calls no host, so there is no command to print here.
 
 ## Platform Limits
 
