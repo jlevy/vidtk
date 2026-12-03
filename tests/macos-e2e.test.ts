@@ -11,11 +11,11 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, it } from 'vitest';
+import { afterAll, beforeAll, describe, it, vi } from 'vitest';
 import {
   BUILD_BOUND_MS,
   buildHost,
@@ -203,6 +203,20 @@ async function film(
   const before = Date.now();
   await camera.start(session, dir, DRIVER);
   await perform(session);
+  if (camera.name.startsWith('window-')) {
+    // The compositor can coalesce the changes made by several input events. Hold each
+    // new colour until ScreenCaptureKit has written another distinct frame.
+    const written = () => readdirSync(dir).filter((name) => /^\d+\.jpg$/.test(name)).length;
+    for (const color of ['red', 'green', 'blue', 'yellow', 'purple']) {
+      const beforeChange = written();
+      await session.evaluate(
+        `document.getElementById('status').style.cssText = 'position:fixed; inset:0; background:${color}'`,
+      );
+      await vi.waitFor(() => assert.ok(written() > beforeChange, `no frame for ${color}`), {
+        timeout: 5_000,
+      });
+    }
+  }
   const capture = await camera.stop();
   const after = Date.now();
   for (const frame of capture.frames) {
@@ -231,29 +245,16 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
   const root = mkdtempSync(join(tmpdir(), 'vidtk-macos-'));
   const sources = join(root, 'macos-host');
   let binary = '';
-  let server: Server;
+  const server = createServer((_request, response) => {
+    response.setHeader('content-type', 'text/html; charset=utf-8');
+    response.end(PAGE);
+  });
   let base = '';
   let session: HostSession;
 
   beforeAll(
     async () => {
-      // A read-only copy of the sources, built into an empty cache: a build that wrote into
-      // the package would fail here.
-      spawnSync('cp', ['-R', HOST_SOURCES, sources]);
-      spawnSync('chmod', ['-R', 'a-w', sources]);
-      const listing = hostSourceFiles(sources);
-      const env = { ...process.env, VIDTK_CACHE_DIR: join(root, 'cache') };
-      binary = await buildHost({ sources, env });
-      assert.deepEqual(hostSourceFiles(sources), listing);
-      assert.ok(binary.startsWith(join(root, 'cache', 'macos-host')));
-      assert.ok(existsSync(join(binary, '..', 'build.json')));
-      // A second start reuses the build.
-      assert.equal(await buildHost({ sources, env }), binary);
-
-      server = createServer((_request, response) => {
-        response.setHeader('content-type', 'text/html; charset=utf-8');
-        response.end(PAGE);
-      });
+      binary = await buildHost();
       await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
       const address = server.address();
       assert.ok(address !== null && typeof address === 'object');
@@ -262,9 +263,30 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
     BUILD_BOUND_MS * 2 + 30_000,
   );
 
+  it(
+    'builds the packaged host from read-only sources into an empty cache',
+    { timeout: BUILD_BOUND_MS * 2 + 30_000 },
+    async () => {
+      // A read-only copy of the sources, built into an empty cache: a build that wrote into
+      // the package would fail here.
+      spawnSync('cp', ['-R', HOST_SOURCES, sources]);
+      spawnSync('chmod', ['-R', 'a-w', sources]);
+      const listing = hostSourceFiles(sources);
+      const env = { ...process.env, VIDTK_CACHE_DIR: join(root, 'cache') };
+      const cachedBinary = await buildHost({ sources, env });
+      assert.deepEqual(hostSourceFiles(sources), listing);
+      assert.ok(cachedBinary.startsWith(join(root, 'cache', 'macos-host')));
+      assert.ok(existsSync(join(cachedBinary, '..', 'build.json')));
+      // A second start reuses the build.
+      assert.equal(await buildHost({ sources, env }), cachedBinary);
+    },
+  );
+
   afterAll(() => {
     server.close();
-    spawnSync('chmod', ['-R', 'u+w', sources]);
+    if (existsSync(sources)) {
+      spawnSync('chmod', ['-R', 'u+w', sources]);
+    }
     rmSync(root, { recursive: true, force: true });
   });
 
