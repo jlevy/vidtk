@@ -485,6 +485,11 @@ export async function connectHost(
   let ready: HostReady;
   try {
     ready = await readyEvent;
+    if (ready.content.width !== window.width || ready.content.height !== window.height) {
+      throw new Error(
+        `the macOS host reported a ${ready.content.width}x${ready.content.height} content viewport; requested ${window.width}x${window.height}`,
+      );
+    }
   } catch (error) {
     await close();
     throw error;

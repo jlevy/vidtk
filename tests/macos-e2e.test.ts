@@ -267,6 +267,30 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
     BUILD_BOUND_MS * 2 + 30_000,
   );
 
+  it(
+    'keeps the recording content fixed and detects a view resized behind the window',
+    { timeout: 120_000 },
+    () => {
+      const probe = join(root, 'viewport-test');
+      const built = spawnSync(
+        'swiftc',
+        [
+          '-swift-version',
+          '6',
+          '-parse-as-library',
+          join(HOST_SOURCES, 'Sources', 'vidtk-macos-host', 'HostWindow.swift'),
+          join(import.meta.dirname, 'fixtures', 'native-viewport.swift'),
+          '-o',
+          probe,
+        ],
+        { encoding: 'utf8', timeout: 100_000 },
+      );
+      assert.equal(built.status, 0, built.error?.message ?? built.stderr);
+      const checked = spawnSync(probe, { encoding: 'utf8', timeout: 10_000 });
+      assert.equal(checked.status, 0, checked.error?.message ?? checked.stderr);
+    },
+  );
+
   it('bounds queued native frames and reports the first failed write', { timeout: 120_000 }, () => {
     const writer = join(HOST_SOURCES, 'Sources', 'vidtk-macos-host');
     const probe = join(root, 'frame-writer-test');
@@ -324,6 +348,11 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
     });
     await session.send('Page.navigate', { url: base });
     assert.equal(await session.evaluate('window.__vidtkInstalled'), true);
+    assert.deepEqual(session.ready.content, { width: WINDOW.width, height: WINDOW.height });
+    assert.deepEqual(await session.evaluate('[innerWidth, innerHeight]'), [
+      WINDOW.width,
+      WINDOW.height,
+    ]);
   }
 
   /** What the page saw, after checking every event was trusted. */

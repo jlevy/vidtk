@@ -23,6 +23,7 @@ final class Host: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDel
     var film: Film?
     var capture: WindowCapture?
     private var titleWatch: NSKeyValueObservation?
+    private var viewportFailure: String?
     /// The `navigate` command waiting on its load.
     private var navigated: CheckedContinuation<Void, any Error>?
 
@@ -55,11 +56,7 @@ final class Host: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDel
         webView.navigationDelegate = self
         webView.uiDelegate = self
 
-        let window = HostWindow(
-            contentRect: NSRect(origin: .zero, size: options.size),
-            // The buttons an app's document window has, since the window camera films them.
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
-            backing: .buffered, defer: false)
+        let window = HostWindow(recordingSize: options.size)
         window.isReleasedWhenClosed = false
         window.contentView = webView
         // Keys go to the window, which hands them to its first responder: the web view.
@@ -78,6 +75,16 @@ final class Host: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDel
         self.window = window
         self.webView = webView
 
+        if let error = window.viewportError(expected: options.size) { fail(error) }
+        // A window-manager or programmatic geometry change can bypass the resize controls.
+        // Latch any observed drift, even if the original dimensions return before stop.
+        let center = NotificationCenter.default
+        webView.postsFrameChangedNotifications = true
+        webView.postsBoundsChangedNotifications = true
+        center.addObserver(self, selector: #selector(viewportChanged), name: NSView.frameDidChangeNotification, object: webView)
+        center.addObserver(self, selector: #selector(viewportChanged), name: NSView.boundsDidChangeNotification, object: webView)
+        center.addObserver(self, selector: #selector(viewportChanged), name: NSWindow.didResizeNotification, object: window)
+
         // The title bar shows the page's title, which the window camera films with the
         // window's frame.
         titleWatch = webView.observe(\.title, options: [.new]) { [weak self] _, _ in
@@ -86,7 +93,7 @@ final class Host: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDel
         emit([
             "event": "ready", "engine": engineFacts(), "backing_scale": window.backingScaleFactor,
             "pid": Int(ProcessInfo.processInfo.processIdentifier),
-            "content": ["width": options.size.width, "height": options.size.height],
+            "content": ["width": webView.bounds.width, "height": webView.bounds.height],
             "title_bar_points": window.frame.height - window.contentRect(forFrameRect: window.frame).height,
         ])
         Thread.detachNewThread { [weak self] in
@@ -114,6 +121,19 @@ final class Host: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDel
         NotificationCenter.default.post(name: NSWindow.didBecomeMainNotification, object: window)
     }
 
+    @objc private func viewportChanged(_ notification: Notification) {
+        _ = checkViewport()
+    }
+
+    private func checkViewport() -> String? {
+        if viewportFailure == nil { viewportFailure = window?.viewportError(expected: options.size) }
+        if let error = viewportFailure {
+            capture?.writer.note(error)
+            film?.writer.note(error)
+        }
+        return viewportFailure
+    }
+
     // MARK: The protocol
 
     func command(_ line: String) async {
@@ -131,6 +151,8 @@ final class Host: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDel
         let id = message["id"] ?? NSNull()
         do {
             let value = try await perform(message)
+            // Geometry can change while navigation, capture start, or the final drain awaits.
+            if let error = checkViewport() { throw Failure(description: error) }
             emit(["id": id, "ok": true, "value": value ?? NSNull()])
         } catch {
             emit(["id": id, "ok": false, "error": String(describing: error)])
@@ -140,9 +162,10 @@ final class Host: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDel
     func perform(_ message: [String: Any]) async throws -> Any? {
         guard let webView, let window else { throw Failure(description: "no window") }
         let op = message["op"] as? String ?? ""
-        // Fail the next command when capture falls behind while allowing a stop to drain
-        // the accepted frames and return its diagnostic to the client.
-        if op != "stopFilm", op != "stopCapture", let error = capture?.writer.failure ?? film?.writer.failure {
+        // A failing camera or viewport still needs to drain its accepted frames on stop.
+        let viewportError = checkViewport()
+        if op != "stopFilm", op != "stopCapture",
+           let error = viewportError ?? capture?.writer.failure ?? film?.writer.failure {
             throw Failure(description: error)
         }
         switch op {

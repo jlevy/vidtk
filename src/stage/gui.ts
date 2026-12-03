@@ -15,6 +15,7 @@
  */
 
 import {
+  CURSOR_ART,
   eventTimes,
   marginOf,
   type StageData,
@@ -57,12 +58,6 @@ declare global {
     stageError?: string;
   }
 }
-
-/**
- * Where each cursor's hot spot is inside its drawing, in CSS pixels at the drawn size: the
- * arrow's tip, the hand's fingertip, and the middle of the I-beam.
- */
-const HOT_SPOTS = { arrow: [1.4, 1.3], hand: [11.1, 1.3], text: [7, 13] } as const;
 
 const element = (id: string): HTMLElement => {
   const found = document.getElementById(id);
@@ -121,7 +116,8 @@ async function main(): Promise<void> {
   // The caption has the band's middle; the badges keep its left end.
   place(caption, { left: side + 180, right: side + 180, bottom: 0, height: bottom });
   title.textContent = data.title;
-  for (const [kind, [x, y]] of Object.entries(HOT_SPOTS)) {
+  for (const [kind, art] of Object.entries(CURSOR_ART)) {
+    const [x, y] = art.hotSpot;
     const drawing = cursor.querySelector<SVGElement>(`[data-kind="${kind}"]`);
     if (drawing !== null) {
       place(drawing, { left: -x, top: -y });

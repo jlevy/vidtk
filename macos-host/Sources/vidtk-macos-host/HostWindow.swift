@@ -12,6 +12,25 @@ import AppKit
 /// neither, so a take runs beside whatever the person is doing, and the person's real
 /// pointer or keyboard over the window is dropped, so it never reaches a take.
 final class HostWindow: NSWindow {
+    /// A recording's content must keep the same point dimensions from the ready event
+    /// through the last frame. Leave the native title bar and its controls in place.
+    convenience init(recordingSize size: NSSize) {
+        self.init(contentRect: NSRect(origin: .zero, size: size),
+                  styleMask: [.titled, .closable, .miniaturizable],
+                  backing: .buffered, defer: false)
+        contentMinSize = size
+        contentMaxSize = size
+        collectionBehavior = [.fullScreenNone, .fullScreenDisallowsTiling]
+    }
+
+    func viewportError(expected: NSSize) -> String? {
+        let content = contentRect(forFrameRect: frame).size
+        let page = contentView?.bounds.size ?? .zero
+        guard content != expected || page != expected else { return nil }
+        return "recording viewport expected \(expected.width)x\(expected.height) points; "
+            + "window content is \(content.width)x\(content.height), web view is \(page.width)x\(page.height)"
+    }
+
     /// True while the host hands this window an event of its own.
     private var injecting = false
     /// Real input events the window dropped, which the take's receipt reports.
