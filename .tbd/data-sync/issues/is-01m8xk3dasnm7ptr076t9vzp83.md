@@ -3,9 +3,9 @@ type: is
 id: is-01m8xk3dasnm7ptr076t9vzp83
 title: Review and stabilize open vidtk PRs after 0.1.2
 kind: task
-status: in_progress
+status: closed
 priority: 2
-version: 7
+version: 8
 delegate: codex@spud10
 labels: []
 dependencies: []
@@ -16,9 +16,14 @@ child_order_hints:
   - is-01m8xkznhc3fqmywpgs63km83f
 hold: null
 hold_until: null
+review: null
 created_at: 2026-12-03T09:17:23.160Z
-updated_at: 2026-12-03T09:57:16.395Z
+updated_at: 2026-12-03T10:17:59.596Z
 started_at: 2026-12-03T09:17:44.039Z
+closed_at: 2026-12-03T10:17:59.595Z
+close_reason: "Current main 3d14430 matches the reviewed merge tree. All 13 hosted main checks and all five credential-free release rehearsal jobs passed, including both platforms. Publication jobs skipped on rehearsal. Only #19, #22, and #23 remain open by design with tracked follow-ups and published dispositions."
+resolution: null
+duplicate_of: null
 ---
 Review current heads of #11, #13–#16, #19, #22 and #23 with independent Astra review. Stage UX measurements, salvage useful draft coverage, verify CI and check downstream compatibility before landing.
 
