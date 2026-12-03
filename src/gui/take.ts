@@ -310,7 +310,9 @@ export async function guiTake(
           mark = await driver.mark();
           await driver.scroll(target.point, step.scroll.by);
         }
-        // Every action is followed by a wait: the one the step names, or `settled`.
+        // An action is followed by the wait the step names, or else by `settled`; a hover
+        // waits only for one named, since resting the pointer need not change the page,
+        // and `settled` waits for a change.
         const waitName = step.wait ?? (mark === null ? null : 'settled');
         let result: StepResult = {
           step: index,

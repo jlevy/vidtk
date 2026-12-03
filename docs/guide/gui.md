@@ -27,7 +27,7 @@ steps:
   - chapter: Browse
     caption: Rest on a link and its tooltip says where it goes.
     hover: nav(Notes)              # nav(Notes) fills $1 in the map's nav target
-    wait: tip(Notes)               # every action waits: for this, or for the page to settle
+    wait: tip(Notes)               # with no wait named, a hover goes on at once and the rest settle
   - click: nav(Notes)
     wait: page(Notes)
   - scroll: { over: notes, by: 520 }

@@ -167,7 +167,7 @@ steps:
   - chapter: Browse
     caption: Rest on a link and its tooltip says where it goes.
     hover: nav(Notes)
-    wait: tip(Notes)         # a wait in the target map; every action waits for one
+    wait: tip(Notes)         # a wait in the target map; unnamed, a hover does not wait
   - click: nav(Notes)
     wait: page(Notes)
   - scroll: { over: notes, by: 520 }

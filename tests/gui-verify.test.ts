@@ -302,6 +302,17 @@ describe('hygieneRules', () => {
     assert.ok(broken('codename Lark', ['lark']).includes('"lark"'));
   });
 
+  it('deny the host name only as a word of its own, and no empty name', () => {
+    const names = (text: string, machine: typeof MACHINE): string[] =>
+      hygieneRules([], machine)
+        .filter((rule) => rule.pattern.test(text))
+        .map((rule) => rule.name);
+    const mac = { ...MACHINE, host: 'mac' };
+    assert.deepEqual(names('built on macOS', mac), []);
+    assert.deepEqual(names('on mac today', mac), ['the host name']);
+    assert.deepEqual(names('any text at all', { ...MACHINE, user: '', host: '' }), []);
+  });
+
   it("deny an agent's worktree", () => {
     assert.ok(broken('.claude/worktrees/x').includes("an agent's worktree"));
   });

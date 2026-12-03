@@ -16,6 +16,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, it } from 'vitest';
@@ -126,6 +127,27 @@ describe('the stage server', () => {
         await response.body?.cancel();
         assert.equal(response.status, 404, path);
       }
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('refuses a path that does not decode, and another site’s name, and goes on serving', async () => {
+    const server = await startGuiStageServer(TAKE, composeStage(TAKE));
+    const status = (path: string, host?: string): Promise<number | undefined> =>
+      new Promise((resolve, reject) => {
+        const url = new URL(path, server.url);
+        request(url, { headers: host === undefined ? {} : { host } }, (response) => {
+          response.resume();
+          resolve(response.statusCode);
+        })
+          .on('error', reject)
+          .end();
+      });
+    try {
+      assert.equal(await status('/take/frames/%E0%A4%A'), 400);
+      assert.equal(await status('/take/stage.json', 'evil.example'), 403);
+      assert.equal(await status('/take/stage.json'), 200);
     } finally {
       await server.close();
     }

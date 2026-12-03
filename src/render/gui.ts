@@ -32,6 +32,7 @@ import { PACKAGE_ROOT, STAGE_DIR } from '../core/paths.js';
 import { findProgram, programVersion } from '../core/tools.js';
 import { type Budget, budget } from '../verify/budget.js';
 import { deliver, probe, type StreamInfo, videoReceiptPath } from './capture.js';
+import { requestPath } from './server.js';
 import type { Drawn } from '../stage/gui.js';
 
 /**
@@ -87,8 +88,17 @@ export async function startGuiStageServer(
   port = 0,
 ): Promise<GuiStageServer> {
   const stageJson = JSON.stringify(data);
+  /** The port the server listens on, known once it does; no request arrives before. */
+  let actualPort = port;
   const server: Server = createServer((request, response) => {
-    const pathname = decodeURIComponent(new URL(request.url ?? '/', 'http://localhost').pathname);
+    // As the terminal stage's server: only this machine's own names, and a path that
+    // decodes, or a page elsewhere could read the take, and a bad escape would throw.
+    const asked = requestPath(request, actualPort);
+    if ('status' in asked) {
+      response.writeHead(asked.status).end();
+      return;
+    }
+    const pathname = asked.path;
     if (pathname === '/take/stage.json') {
       response.writeHead(200, { 'content-type': TYPES['.json']!, 'cache-control': 'no-store' });
       response.end(stageJson);
@@ -114,7 +124,7 @@ export async function startGuiStageServer(
   });
   await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
   const address = server.address();
-  const actualPort = typeof address === 'object' && address ? address.port : port;
+  actualPort = typeof address === 'object' && address ? address.port : port;
   return {
     url: `http://127.0.0.1:${actualPort}`,
     close: () =>
