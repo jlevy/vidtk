@@ -415,7 +415,7 @@ describe('release publishing', () => {
     assert.equal(publishArgs('t.tgz', 'next', false).at(-1), '--provenance=false');
   });
 
-  it('reaches npm only from a pushed v* tag, never from a manual run', () => {
+  it('limits both publishing jobs to protected v* tag pushes', () => {
     const workflow = parse(
       readFileSync(join(PACKAGE_ROOT, '.github/workflows/release.yml'), 'utf8'),
     ) as {
@@ -432,7 +432,12 @@ describe('release publishing', () => {
     );
     for (const [, job] of publishing) {
       assert.ok(job.needs?.includes('plan'));
-      assert.equal(job.if, "needs.plan.outputs.rehearsal == 'false'");
+      assert.equal(
+        job.if,
+        "github.event_name == 'push' && github.ref_type == 'tag' && " +
+          "startsWith(github.ref_name, 'v') && github.ref_protected && " +
+          "needs.plan.outputs.rehearsal == 'false'",
+      );
     }
   });
 });

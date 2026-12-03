@@ -26,8 +26,8 @@ every decision in it is a tested program, `scripts/release.ts`:
    the manifest, and `SHA256SUMS` when absent, accept an identical one, and fail on a
    different one.
 
-Only a pushed `v*` tag publishes: a manual run is always a rehearsal, whatever ref it
-starts from, and a test holds both publishing jobs to that.
+Both publishing jobs require a push to a protected `v*` tag and a plan that confirms its
+commit is on `main`. A manual run always rehearses the release.
 Every publication of vidtk queues behind the one running; none is cancelled.
 npm trusted publishing (OIDC) authorizes the publish, and no npm token exists anywhere.
 
@@ -56,18 +56,19 @@ Only the maintainer can take these steps (each is a bead):
       its publishing access settings require two-factor authentication and disallow
       tokens.
 
-   4. Push the tag on the same commit soon after, as in [Each Release](#each-release).
-      The tag’s run packs again and must produce the same bytes; when the runner’s Node
-      or npm has changed in between, the run stops at a conflict, and only a new version
-      recovers.
-
    The first version carries no provenance attestation; every later one does.
 
 2. **The `npm` environment (vt-tx6t).** In the repository’s settings, create the
    environment `npm` and limit it to tags matching `v*`.
 
-3. **Rulesets (vt-5ffz).** Protect `main` (no force pushes or deletion) and `v*` tags
-   (no updates or deletion), so a published tag always names the same commit.
+3. **Rulesets (vt-5ffz).** Protect `main` from force pushes and deletion.
+   Restrict creation of `v*` tags to trusted release maintainers and protect those tags
+   against updates and deletion.
+
+After setup, push the tag on the rehearsed commit as in [Each Release](#each-release).
+The tag’s run packs the commit again and checks that it produces the same bytes.
+If a change in the runner’s Node or npm version changes those bytes, the publish job
+stops and recovery requires a new version.
 
 Renaming `release.yml` or the `npm` environment breaks publishing until the trusted
 publisher is updated to match.
@@ -116,10 +117,9 @@ Keep the failed run, its `release` artifact, and its logs; they are the evidence
 A rerun reads the registry and the GitHub Release first, so it never repeats a finished
 step.
 
-- **Nothing published** (plan, gate, package, or validate failed): fix it in a reviewed
-  commit and rehearse again.
-  Move the tag only if no channel has seen it: delete it, tag the fixed commit, and
-  push.
+- **Nothing published** (plan, gate, package, or validate failed): rerun a transient
+  failure against the same tag.
+  For a source fix, review the new commit, rehearse a new version, and tag that commit.
 - **Published to npm, no GitHub Release:** rerun the failed jobs; npm reports identical
   and the GitHub Release is created.
 - **The registry holds other bytes for the version** (the workflow says conflicting):

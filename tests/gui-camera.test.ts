@@ -37,6 +37,76 @@ function cameraSession(call: ChromeSession['call']) {
   return { session, listeners, driver };
 }
 
+function pendingScreencast() {
+  const acknowledgements: number[] = [];
+  const { session, listeners, driver } = cameraSession((method, params) => {
+    if (method === 'Page.screencastFrameAck') {
+      acknowledgements.push(Number(params?.sessionId));
+    }
+    return Promise.resolve({});
+  });
+  const writes: { path: string; resolve: () => void }[] = [];
+  vi.spyOn(fsutil, 'writeFileAtomicAsync').mockImplementation(
+    (path) => new Promise<void>((resolve) => writes.push({ path, resolve })),
+  );
+  const camera = screencastCamera({ format: 'png', quality: 100 });
+  const png = Buffer.alloc(24);
+  png.writeUInt32BE(0x89504e47);
+  png.writeUInt32BE(1, 16);
+  png.writeUInt32BE(1, 20);
+  const send = (id: number): void => {
+    listeners.get('Page.screencastFrame')!({
+      data: png.toString('base64'),
+      sessionId: id,
+      metadata: { timestamp: id },
+    });
+  };
+  return { session, driver, camera, send, writes, acknowledgements };
+}
+
+describe('screencast frame writes', () => {
+  it('retains frame order and timestamps when writes complete out of order', async () => {
+    const { session, driver, camera, send, writes, acknowledgements } = pendingScreencast();
+    await camera.start(session, frames, driver);
+    for (let id = 1; id <= 8; id++) {
+      send(id);
+    }
+    writes[7]!.resolve();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    send(9);
+    const stopped = camera.stop();
+    for (const write of writes) {
+      write.resolve();
+    }
+    const result = await stopped;
+    assert.deepEqual(acknowledgements, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    assert.deepEqual(
+      result.frames.map(({ index, wall_ms, file }) => [index, wall_ms, join(frames, file)]),
+      writes.map(({ path }, index) => [index, (index + 1) * 1000, path]),
+    );
+  });
+
+  it('fails a take on a full write queue and waits for the admitted frames', async () => {
+    const { session, driver, camera, send, writes, acknowledgements } = pendingScreencast();
+    await camera.start(session, frames, driver);
+    for (let id = 1; id <= 40; id++) {
+      send(id);
+    }
+    assert.equal(writes.length, 8);
+    assert.deepEqual(acknowledgements, [1, 2, 3, 4, 5, 6, 7, 8]);
+    let drained = false;
+    const stopped = assert.rejects(camera.stop(), /screencast frame writes exceeded/).then(() => {
+      drained = true;
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(drained, false);
+    for (const write of writes) {
+      write.resolve();
+    }
+    await stopped;
+  });
+});
+
 describe('camera failure handling', () => {
   it('reports a frame write failure at stop even when it rejects during filming', async () => {
     const { session, listeners, driver } = cameraSession(() => Promise.resolve({}));
