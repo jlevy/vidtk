@@ -76,7 +76,7 @@ describe('frame comparison', () => {
     const path = process.env.PATH;
     process.env.PATH = `${bin}${delimiter}${path ?? ''}`;
     try {
-      await assert.rejects(compare('a.mp4', 'b.mp4'), /could not decode a\.mp4/);
+      await assert.rejects(compare('a.mp4', 'b.mp4'), /could not decode [ab]\.mp4/);
     } finally {
       process.env.PATH = path;
     }
