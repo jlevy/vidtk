@@ -316,6 +316,9 @@ The design of the terminal pipeline is in
 [its plan](docs/project/specs/active/plan-2026-10-04-cli-animate.md), and the survey of
 about 45 tools behind it in
 [the research brief](docs/project/research/research-2026-10-04-terminal-demo-recordings.md).
+[The UX measurement plan](docs/project/specs/active/plan-2026-12-02-ux-smoothness-measurement.md)
+proposes calibrating the camera and measuring transition smoothness from captured
+frames.
 
 vidtk began as [fdu](https://github.com/jlevy/fdu)’s `packages/cli-animate`, whose
 history this repository keeps.
