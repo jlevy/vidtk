@@ -105,6 +105,45 @@ describe('cursorAt', () => {
 });
 
 describe('stateAt and stateKey', () => {
+  it('changes once when the cursor leaves the filmed content, and again when it returns', () => {
+    // From a native 1200px-wide take: the tip jumped from x=1123 to x=1206, then
+    // moved further right. Its lossless master changes on the exit, not during the overshoot.
+    const s = stage({
+      window: { width: 1200, height: 820, scale: 2 },
+      windowFrame: { top: 32, bars: [] },
+      duration: 5,
+      frames: [],
+      pointer: [1123, 1206, 1269.5, 1389, 1203, 1198].map((x, t) => ({
+        t,
+        x,
+        y: 150,
+        cursor: 'default',
+      })),
+    });
+    assert.deepEqual(eventTimes(s, 1), [1, 4, 5]);
+    assert.equal(stateAt(s, 1).cursor, null);
+    assert.equal(stateAt(s, 4).cursor?.x, 1203, 'the shadow still overlaps the right edge');
+    assert.equal(cursorAt(s, 3)?.x, 1389, 'the raw track still has the offscreen motion');
+  });
+
+  it('clips each cursor by its drawing and shadow, inside the zoomed content', () => {
+    // At full zoom the visible content covers x=100..300, y=75..225. The title bar
+    // sits above this clip and cannot expose an otherwise-hidden sprite.
+    const s = stage({
+      windowFrame: { top: 32, bars: [] },
+      zooms: [{ t0: 0, t1: 4, rect: { x: 195, y: 145, w: 10, h: 10 }, scale: 2 }],
+    });
+    const draw = (cursor: string, x: number, y: number) =>
+      stateAt({ ...s, pointer: [{ t: 0, x, y, cursor }] }, 2).cursor;
+    assert.equal(draw('default', 307, 150), null);
+    assert.equal(draw('pointer', 307, 150)?.kind, 'hand');
+    assert.equal(draw('text', 200, 234)?.kind, 'text');
+    assert.equal(draw('text', 200, 245), null);
+    assert.equal(draw('default', 93, 150)?.kind, 'arrow');
+    assert.equal(draw('default', 60, 150), null);
+    assert.equal(draw('default', 200, 34), null);
+  });
+
   it("a click's ripple is drawn for a while and then gone", () => {
     const s = stage({ clicks: [{ t: 1, x: 5, y: 5 }] });
     assert.equal(stateAt(s, 0.9).ripples.length, 0);

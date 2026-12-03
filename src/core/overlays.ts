@@ -108,7 +108,17 @@ export interface StageData {
   look: Look;
 }
 
-export type CursorKind = 'arrow' | 'hand' | 'text';
+/** Hot spots and outer paint bounds of the stage's SVG cursors, in CSS pixels from the tip.
+ * The bounds enclose the stroke and drop shadow. In headless Chrome at 1x, 2x and 4x,
+ * the arrow painted up to 5, 5.5 and 5.75 CSS pixels left of its tip, respectively.
+ */
+export const CURSOR_ART = {
+  arrow: { hotSpot: [1.4, 1.3], left: -6, top: -5, right: 23, bottom: 35 },
+  hand: { hotSpot: [11.1, 1.3], left: -14, top: -5, right: 20, bottom: 35 },
+  text: { hotSpot: [7, 13], left: -11, top: -18, right: 11, bottom: 20 },
+} as const;
+
+export type CursorKind = keyof typeof CURSOR_ART;
 
 /**
  * `frame` is the captured frame to draw, and `seen` the picture that shows: the `content`
@@ -328,6 +338,28 @@ export function stageSize(
   };
 }
 
+/**
+ * The cursor is a child of the zoom layer, clipped by the content box below the title bar.
+ * A tip outside the box can still leave part of its drawing or shadow inside it.
+ */
+function visibleCursor(
+  stage: StageData,
+  t: number,
+  zoom: StageState['zoom'],
+): StageState['cursor'] {
+  const cursor = cursorAt(stage, t);
+  if (cursor === null) {
+    return null;
+  }
+  const art = CURSOR_ART[cursor.kind];
+  const inside =
+    (cursor.x + art.right) * zoom.scale + zoom.x > 0 &&
+    (cursor.x + art.left) * zoom.scale + zoom.x < stage.window.width &&
+    (cursor.y + art.bottom) * zoom.scale + zoom.y > 0 &&
+    (cursor.y + art.top) * zoom.scale + zoom.y < stage.window.height;
+  return inside ? cursor : null;
+}
+
 export function stateAt(stage: StageData, t: number): StageState {
   const frame = frameAt(stage.frames, t);
   const zoom = zoomAt(stage, t);
@@ -335,7 +367,7 @@ export function stateAt(stage: StageData, t: number): StageState {
   return {
     frame,
     seen: stage.frames[seen]?.content ?? seen,
-    cursor: cursorAt(stage, t),
+    cursor: visibleCursor(stage, t, zoom),
     ripples: ripplesAt(stage, t),
     // With no text overlays, no key badge, caption, or chapter is drawn.
     badges: stage.overlays ? badgesAt(stage, t) : [],
