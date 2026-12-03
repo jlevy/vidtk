@@ -15,6 +15,9 @@ import { writeJsonAtomic } from '../../core/fsutil.js';
 import { whichProgram } from '../../core/tools.js';
 import { ofKind, readTrack } from '../../core/track.js';
 import { isTakeDir, takeSettings } from '../../gui/receipt.js';
+import { readProfile } from '../../calibrate/measure.js';
+import { DEFAULT_PARAMETERS } from '../../measure/analyse.js';
+import type { ProfileSummary } from '../../measure/calibration.js';
 import { metricsSummary, stepMetricLines } from '../../measure/report.js';
 import { METRICS_FILE, type Metrics, measureTake } from '../../measure/take.js';
 import { type AuditReport, auditTrack } from '../../verify/audit.js';
@@ -23,6 +26,7 @@ import type { Output } from '../lib/output.js';
 
 interface AuditOptions {
   set: string[];
+  calibration?: string;
 }
 
 const collect = (value: string, previous: string[]): string[] => [...previous, value];
@@ -42,6 +46,7 @@ function auditLines(
   out: Output,
   report: AuditReport,
   metrics: Metrics | keyof typeof UNMEASURED,
+  profile: ProfileSummary | null = null,
 ): string[] {
   const { totals } = report;
   const lines = [
@@ -64,7 +69,9 @@ function auditLines(
     );
     const frames = measured.get(step.step);
     if (frames !== undefined) {
-      lines.push(...stepMetricLines(frames));
+      lines.push(
+        ...stepMetricLines(frames, undefined, profile?.resolution, profile?.expected_interval_ms),
+      );
     }
     if (busy.length > 0) {
       lines.push(
@@ -107,29 +114,57 @@ export function registerAudit(program: Command): void {
       collect,
       [],
     )
+    .option(
+      '--calibration <file>',
+      'a camera profile from `vidtk calibrate`: judge pacing at its refresh, and read metrics within its noise as below resolution',
+    )
     .action((takeDir: string, opts: AuditOptions, command: Command) => {
       const { out } = context(command);
       if (!isTakeDir(takeDir)) {
         throw new CliError(`${takeDir} is not a GUI take directory`);
       }
       const { settings } = takeSettings(takeDir, opts.set.map(parseOverride));
+      const profile = opts.calibration === undefined ? null : readProfile(opts.calibration);
       const ignore = settings.audit.ignore.map((source) => new RegExp(source));
       const records = readTrack(join(takeDir, 'track.jsonl'));
       const report = auditTrack(records, ignore);
+      if (profile !== null && profile.backend !== report.backend) {
+        out.warn(
+          `${opts.calibration ?? ''} profiles the ${profile.backend} backend, not this take's ${report.backend ?? '?'}`,
+        );
+      }
       const metrics: Metrics | keyof typeof UNMEASURED =
         ofKind(records, 'frame').length === 0
           ? 'none'
           : whichProgram('ffmpeg') === undefined
             ? 'ffmpeg'
-            : (measureTake(takeDir, records) ?? 'none');
+            : (measureTake(
+                takeDir,
+                records,
+                profile === null
+                  ? DEFAULT_PARAMETERS
+                  : { ...DEFAULT_PARAMETERS, expected_interval_ms: profile.expected_interval_ms },
+              ) ?? 'none');
       if (typeof metrics !== 'string') {
         const file = join(takeDir, METRICS_FILE);
         writeJsonAtomic(file, metrics);
         out.note(`wrote ${file}`);
       }
       out.result(
-        { ...report, metrics: typeof metrics === 'string' ? null : metrics },
-        auditLines(out, report, metrics).join('\n'),
+        {
+          ...report,
+          metrics: typeof metrics === 'string' ? null : metrics,
+          ...(profile === null
+            ? {}
+            : {
+                calibration: {
+                  file: opts.calibration,
+                  expected_interval_ms: profile.expected_interval_ms,
+                  resolution: profile.resolution,
+                },
+              }),
+        },
+        auditLines(out, report, metrics, profile).join('\n'),
       );
     });
 }

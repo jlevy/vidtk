@@ -79,6 +79,9 @@ Setup:
                                      (schemas/scenario.schema.json)
   doctor                             report the external programs and assets the
                                      pipeline needs
+  calibrate [options]                film a page of known motion through a
+                                     backend’s camera and write the camera’s
+                                     profile
   fonts                              fetch the pinned terminal font and verify
                                      it by SHA-256
   skill                              print the agent skill (SKILL.md); `skill
