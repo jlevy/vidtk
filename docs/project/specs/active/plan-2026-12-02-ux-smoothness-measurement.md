@@ -196,20 +196,30 @@ calibration scenario and writes `calibration.json`:
 | Fidelity | Barcode readability and its luma margin; the colour bar’s distance from its colour (SSIM of a still frame is deferred) |
 | Overhead | Page frame time with the camera on versus off, interleaved |
 | Noise floor | Run-to-run spread of each metric over N repeats |
-| Control recovery | Whether each injected defect was found, and its measured size |
+| Control recovery | Each injected defect’s measured size against its real one |
 | Load | Load average and CPU count, as in the receipt (thermal state is not recorded yet) |
 
-A profile fails, and every later measurement on that machine says so, when a positive
-control is missed or the delivered rate falls below a floor set from Phase B’s
-measurements. That is how a loaded machine, a misbehaving Chrome, or a throttled capture
-gets caught before it is blamed on the app.
+A capture always differs from the page a little, so a profile passes or fails nothing.
+It scores each dimension from 0 to 100 by how near the capture came to what the page
+drew (the share of frames delivered, the share timed within half a frame, the share of
+intervals that match the page’s, each control’s measured size against its real one, and
+so on), grades each from its score, and weighs them into one overall score.
+It says first what a profile of this camera can resolve (latency to so many
+milliseconds, stalls of so many frames or more, whether one-frame flashes and shifts
+show), and names the likely cause of any dimension below good with what to try.
+Every later measurement on that machine carries the profile’s score and its weak
+dimensions, and reads a metric the camera could make on its own as below resolution.
+That is how a loaded machine, a misbehaving Chrome, or a throttled capture gets caught
+before it is blamed on the app; a script that must not measure with a poor camera asks
+for a minimum score (`--min-quality`).
 
 **Bracketing.** A measurement run calibrates before and after itself (cheaply, a few
 seconds of the calibration page).
-Phase B provides the comparison (`bracket` in `src/measure/calibration.ts`); `vidtk
-measure` in Phase C runs it around a measurement.
-If the two profiles differ by more than their noise floor, the machine changed under the
-run and the run is marked unstable.
+Phase B provides the comparison (`vidtk calibrate --compare before.json after.json`);
+`vidtk measure` in Phase C runs it around a measurement.
+Each score’s change is graded against the larger of the two profiles’ spreads: steady
+within it, drifted within twice it, changed past that, when the machine changed under
+the run.
 
 ### Stage 2: Measure the UX
 
@@ -321,10 +331,13 @@ Each phase is a stacked pull request with its own beads.
   ([the calibration research](../../research/research-2026-12-02-capture-calibration.md)),
   so the window camera has no profile yet.
 - [ ] Measure the profiles on an idle and a loaded Mac and on a Linux CI runner; set the
-  floors and default repeat counts from those measurements, recorded beside the
-  constants. Done for a loaded Mac, which set the floors and repeats; an idle Mac and a
-  Linux CI runner are still to be measured.
-- [x] Bracketing and the “below resolution” verdict.
+  grade bands and default repeat counts from those measurements, recorded beside the
+  constants. Done for a loaded Mac, which graded the profiles and set the repeats; an
+  idle Mac and a Linux CI runner are still to be measured.
+- [x] Scored profiles: each dimension’s similarity to the page, its grade, what a
+  profile can resolve, causes and remedies, and `--min-quality`.
+- [x] Bracketing (`--compare`) and “below resolution”, each metric compared like with
+  like.
 
 ### Phase C: Budgets and Checks
 
@@ -359,14 +372,14 @@ Each phase is a stacked pull request with its own beads.
 - Unit tests per metric on synthetic frames, each with a defect fixture that must fail
   and a clean fixture that must pass.
 - Golden transcripts for `calibrate`, `measure`, and `compare` output on fixtures.
-  The `calibrate` fixture is one real Chrome step with its frames stored as PNG at the
-  analysis size, which vidtk reads without ffmpeg, so the golden runs where ffmpeg is
-  not installed.
+  The `calibrate` fixtures are real Chrome steps (the two-frame hitch, the layout shift,
+  and the flash) with their frames stored as PNG at the analysis size, which vidtk reads
+  without ffmpeg, so the golden runs where ffmpeg is not installed.
 - A Chrome integration test that captures the calibration page and recovers every
   positive control within tolerance; it runs where Chrome runs in CI. It excepts the
   four-frame hitch, which the frame analysers’ still window misses through the
-  screencast in some runs
-  ([the calibration research](../../research/research-2026-12-02-capture-calibration.md)).
+  screencast in some runs (vt-i5hr;
+  [the calibration research](../../research/research-2026-12-02-capture-calibration.md)).
 - The macOS integration test runs on a Mac with the in-process host, never with computer
   use, and needs no privacy grant beyond the app’s own window.
 

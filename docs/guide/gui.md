@@ -150,18 +150,38 @@ vidtk reads every captured frame and compares the two:
 - the page’s frame times with the camera on and off, for the camera’s own cost.
 
 It repeats this `--repeats` times and writes `out/calibrate/<backend>/calibration.json`.
-The spread between runs is the noise floor, and the profile’s `resolution` says how
-small a latency, stall, or drop rate the camera can tell apart from its own noise.
-The command fails when the analysers miss a control, the camera delivers fewer frames
-than `DELIVERED_FLOOR_PCT`, or fewer frames read than `READABLE_FLOOR_PCT` (both in
-`src/measure/calibration.ts`), with each reason.
+A capture always differs from the page a little, so the profile passes or fails nothing.
+It scores how near the capture came to the page on each dimension, from 0 to 100:
+delivery, the share of the page’s frames captured; timing, the share captured within
+half a frame of when the page drew them; pacing, the share of intervals between frames
+that match the page’s to the frame; controls, how near each injected defect’s measured
+size is to its real one; fidelity, overhead, and stability across the runs.
+Each dimension gets a grade from its score, and the overall score weighs them as
+`WEIGHTS` in `src/measure/quality.ts` says, with the bands in `GRADE_MIN` beside it.
+
+The report starts with what a profile of this camera can measure: latency to within so
+many milliseconds, stalls of so many frames or more, missed frames and drop rates above
+the camera’s own, and whether one-frame flashes and layout shifts show.
+Its first line sums that up, such as “Good (97): trust stalls of 6+ frames, 1-frame
+flashes and layout shifts; latency to ±19 ms; not stalls under 6 frames.”
+For any dimension below good it names the likely cause from the runs’ evidence (a busy
+machine, frames missed while the driver sent input, frames out of order, a known limit
+of the frame analysers) and what to try.
+
+The command exits 0 whenever it writes a profile.
+`--min-quality good` (or a score such as `90`, or `delivery=95` for one dimension) makes
+it exit 1 when the profile scores lower, for a script that must not measure with a poor
+camera. It exits 1 too when no run could be filmed or measured; a run that failed is
+recorded in the profile with why.
 
 `vidtk audit out/demo.take --calibration out/calibrate/chrome/calibration.json` then
-judges pacing at the calibrated refresh rate, and prints a metric no larger than the
-camera’s resolution as “below resolution”.
-To check that a machine did not change during a long measurement, calibrate before and
-after it: `bracket` in `src/measure/calibration.ts` marks the run unstable when the two
-profiles differ by more than their noise floor.
+judges pacing at the calibrated refresh rate, shows the profile’s score and weak
+dimensions in its header, and prints a metric the camera could make on its own as “below
+resolution”. It refuses a profile of another backend or camera than the take’s. To check
+that a machine did not change during a long measurement, calibrate before and after it,
+and compare the two profiles: `vidtk calibrate --compare before.json after.json` grades
+each score’s change as steady, drifted, or changed against the larger of the two
+profiles’ spreads. Stability is left out of the comparison, since it is that spread.
 
 The terminal has no camera, so its calibration times the cast instead: a script writes a
 counter and bursts of lines on a schedule, and the profile compares the cast’s time for

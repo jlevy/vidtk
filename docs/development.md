@@ -119,10 +119,16 @@ The frame analysers in `src/measure/` are proved on synthetic sequences made in 
 (`scripts/measure-fixtures.ts`), each defect beside a clean control, so their tests and
 golden (`tests/golden/measure.tryscript.md`) need no ffmpeg; the real fixture take’s
 pins in `tests/measure.test.ts` run only where ffmpeg is installed.
-The calibration profile is proved on `tests/fixtures/calibration/`, one real Chrome step
-with its frames stored as PNG at the analysis size, which vidtk reads without ffmpeg;
-`node dist/scripts/calibration-fixture.js <calibration dir> <run> <cue> <out dir>` makes
-it from a `vidtk calibrate` directory.
+The calibration profile is proved on three fixtures, each one real Chrome step with its
+frames stored as PNG at the analysis size, which vidtk reads without ffmpeg:
+`tests/fixtures/calibration/` (the two-frame hitch),
+`tests/fixtures/calibration-shift/`, and `tests/fixtures/calibration-flash/`.
+`node dist/scripts/calibration-fixture.js <calibration dir> <run> <cue> <out dir> [<before
+ms> <after ms>]` makes one from a `vidtk calibrate` directory, keeping the frames from
+`before` ms before the cue’s defect to `after` ms after it.
+The three were made from run 1 of the second Chrome profile in
+`docs/project/research/research-2026-12-02-capture-calibration.md` (load 12.1 on 10
+cores), with `hitch2 150 350`, `shift 150 150`, and `flash 150 150`.
 
 Regenerate the JSON Schemas after a scenario or settings change with
 `node dist/src/cli/bin.cjs schema > schemas/scenario.schema.json` (and `--targets` for
