@@ -5,7 +5,7 @@ title: "Phase 3: release publishing (publish, check, check --release, --host)"
 kind: epic
 status: in_progress
 priority: 2
-version: 22
+version: 23
 delegate: claude-code@spud10
 labels: []
 dependencies: []
@@ -30,9 +30,10 @@ child_order_hints:
   - is-01m8wkg6jxc3p1bjtpef0hz5k2
   - is-01m8wmzy118kmk0b424rq7b4z6
   - is-01m8wmzyd2mh9ysgasahh21x1x
+  - is-01m8wp0w624jjkak5n510pacxt
 hold: null
 hold_until: null
 created_at: 2026-12-02T18:19:25.897Z
-updated_at: 2026-12-03T00:31:12.289Z
+updated_at: 2026-12-03T00:49:11.361Z
 started_at: 2026-12-02T18:22:46.825Z
 ---
