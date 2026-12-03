@@ -3,15 +3,19 @@ type: is
 id: is-01m8wnt825zweewx5fz6ce0428
 title: "prepare refuses GUI deliveries: publish/files.ts accepts only vidtk.render receipts, GUI make writes vidtk.gui-render"
 kind: bug
-status: open
+status: in_progress
 priority: 1
-version: 2
+version: 3
+delegate: codex@spud10
 labels:
   - review
 dependencies: []
 parent_id: is-01m8vzq6g4kw2gtkwswjh0sf3x
+hold: null
+hold_until: null
 created_at: 2026-12-03T00:45:34.147Z
-updated_at: 2026-12-03T01:45:18.989Z
+updated_at: 2026-12-03T05:35:40.408Z
+started_at: 2026-12-03T05:35:40.407Z
 ---
 Found filming Metabrowser quick-macos-frame: make demo-prepare fails with 'has a receipt vidtk did not write'. src/publish/files.ts:40 accepts kind vidtk.render only; GUI make writes vidtk.gui-render for all four deliveries. Fix at #6 (where gui-render enters): accept both kinds, with a test that prepares a GUI take's deliveries.
 
