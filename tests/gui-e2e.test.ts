@@ -1,8 +1,9 @@
 /**
  * End to end for a GUI scenario, through the real programs: `vidtk make` films
  * examples/chrome/tour.yaml in headless Chrome, renders its master, delivers the web MP4, a
- * GIF, and a still, and every check must pass; `vidtk verify` then passes on the same take
- * on its own, and `vidtk audit` reads it. Opt-in, since it needs Chrome and ffmpeg:
+ * GIF, WebP, and a still, and every check must pass. `vidtk verify` then passes on the
+ * same take on its own, `vidtk audit` reads it, and `vidtk prepare` accepts the
+ * deliveries. Opt-in, since it needs Chrome and ffmpeg:
  * `npm run e2e:gui` sets VIDTK_E2E=1.
  */
 
@@ -14,6 +15,7 @@ import { join } from 'node:path';
 import { afterAll, describe, it } from 'vitest';
 import { pictureHashes } from '../src/core/frames.js';
 import { findProgram } from '../src/core/tools.js';
+import type { PrepareResult } from '../src/publish/prepare.js';
 import type { AuditReport } from '../src/verify/audit.js';
 import type { GuiVerifyResult } from '../src/verify/gui.js';
 
@@ -62,7 +64,7 @@ describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
 
   it('makes the example tour, and every check passes', { timeout: 900_000 }, () => {
     const out = join(dir, 'out');
-    const made = vidtk(['make', TOUR, '--out', out, '--gif', '--still', '--json']);
+    const made = vidtk(['make', TOUR, '--out', out, '--gif', '--webp', '--still', '--json']);
     assert.equal(made.status, 0, `${made.stderr}\n${made.stdout.slice(0, 4000)}`);
     const result = JSON.parse(made.stdout) as { verify: GuiVerifyResult };
     const failed = result.verify.checks.filter((check) => !check.ok);
@@ -91,6 +93,8 @@ describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
       'tour.mp4.json',
       'tour.gif',
       'tour.gif.json',
+      'tour.webp',
+      'tour.webp.json',
       'tour.png',
       'tour.png.json',
     ]) {
@@ -123,5 +127,21 @@ describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
     assert.equal(report.steps.length, 1 + 7);
     assert.ok((report.steps[0]?.busy_ms['.loading'] ?? 0) > 0, JSON.stringify(report.steps[0]));
     assert.equal(report.totals.busy_steps, 1);
+
+    const prepared = vidtk([
+      'prepare',
+      TOUR,
+      '--out',
+      out,
+      '--set',
+      'publish.fallback=gif',
+      '--json',
+    ]);
+    assert.equal(prepared.status, 0, prepared.stderr);
+    const set = JSON.parse(prepared.stdout) as PrepareResult;
+    assert.deepEqual(
+      set.members.map(({ role }) => role),
+      ['webp', 'gif', 'still', 'video', 'manifest'],
+    );
   });
 });

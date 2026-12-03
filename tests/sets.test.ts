@@ -149,6 +149,15 @@ describe('prepare', () => {
     assert.notEqual(prepareSet(request()).set, first.set);
   });
 
+  it('takes a GUI make’s deliveries, whose receipts are a GUI render’s', () => {
+    deliver('take-1', ['--kind', 'vidtk.gui-render']);
+    const result = prepareSet(request());
+    assert.deepEqual(
+      result.members.map((m) => m.role),
+      ['webp', 'gif', 'still', 'video', 'manifest'],
+    );
+  });
+
   it('keeps the set id length a setting', () => {
     deliver();
     assert.match(

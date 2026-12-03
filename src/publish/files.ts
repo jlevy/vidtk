@@ -9,6 +9,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { z } from 'zod';
 import { CliError, EXIT_USAGE } from '../core/errors.js';
 import { isNotFound } from '../core/fsutil.js';
+import { DELIVERY_RECEIPT_KINDS } from '../core/receipts.js';
 import type { PublishFallback } from '../core/settings.js';
 import { formatBytes } from '../verify/budget.js';
 import { EXTENSIONS, ROLE_NAMES, type Role } from './manifest.js';
@@ -35,9 +36,12 @@ const SIGNATURES: Record<Role, (head: Buffer) => boolean> = {
   video: (head) => head.subarray(4, 8).toString('latin1') === 'ftyp',
 };
 
-/** The part of a render receipt (`<video>.json`) that says which bytes vidtk wrote. */
+/**
+ * The part of a delivery's receipt (`<video>.json`) that says which bytes vidtk wrote,
+ * from a terminal render or a GUI one.
+ */
 const Receipt = z.looseObject({
-  kind: z.literal('vidtk.render'),
+  kind: z.enum(DELIVERY_RECEIPT_KINDS),
   video: z.string(),
   provenance: z.looseObject({ sha256: z.record(z.string(), z.string()) }),
 });

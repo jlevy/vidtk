@@ -25,6 +25,7 @@ import { CliError } from '../core/errors.js';
 import { publish, temporarySibling, writeFileAtomic, writeJsonAtomic } from '../core/fsutil.js';
 import { type DeliveryName, masterArgs, type ProfileName } from '../core/profiles.js';
 import { type Provenance, provenance, receiptRelative } from '../core/provenance.js';
+import type { DeliveryReceiptKind } from '../core/receipts.js';
 import type { ResolvedSetting, Settings, Source } from '../core/settings.js';
 import { type StageData, stageSize } from '../core/overlays.js';
 import { PACKAGE_ROOT, STAGE_DIR } from '../core/paths.js';
@@ -580,7 +581,7 @@ export function guiRenderSettingFor(profile: ProfileName, key: string): boolean 
 }
 
 export interface GuiRenderReceipt {
-  kind: 'vidtk.gui-render';
+  kind: Extract<DeliveryReceiptKind, 'vidtk.gui-render'>;
   video: string;
   take: string;
   profile: ProfileName;

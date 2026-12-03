@@ -30,6 +30,7 @@ import {
   type ProfileName,
   profile as getProfile,
 } from '../core/profiles.js';
+import type { DeliveryReceiptKind } from '../core/receipts.js';
 import type { ResolvedSetting, Settings, Source, VideoSettings } from '../core/settings.js';
 import { type ChromePage, findChrome, launchChrome } from './chrome.js';
 import { encodeFrames } from './encoder.js';
@@ -80,7 +81,7 @@ export interface StreamInfo {
 }
 
 export interface RenderReceipt {
-  kind: 'vidtk.render';
+  kind: Extract<DeliveryReceiptKind, 'vidtk.render'>;
   video: string;
   /** The cast the video shows, when known. */
   cast: string | null;
