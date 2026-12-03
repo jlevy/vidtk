@@ -14,6 +14,8 @@
 
 import { createHash } from 'node:crypto';
 import {
+  accessSync,
+  constants,
   chmodSync,
   copyFileSync,
   cpSync,
@@ -157,6 +159,22 @@ function main(args: string[]): void {
       if (!walk(join(cache, 'fonts')).some((path) => path.endsWith('.woff2'))) {
         throw new Error(`no fonts in ${cache}`);
       }
+    }
+    if (!gui && process.platform === 'darwin') {
+      const binary = output(
+        'node',
+        [
+          '--input-type=module',
+          '-e',
+          'import { pathToFileURL } from "node:url"; const { buildHost } = await import(pathToFileURL(process.argv[1])); process.stdout.write(await buildHost());',
+          join(pkg, 'dist', 'src', 'backends', 'macos', 'build.js'),
+        ],
+        options,
+      ).trim();
+      if (!binary.startsWith(join(cache, 'macos-host') + '/')) {
+        throw new Error(`the installed host built outside its cache: ${binary}`);
+      }
+      accessSync(binary, constants.X_OK);
     }
     if (listing(pkg) !== before) {
       throw new Error('the installed package changed');

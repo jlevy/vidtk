@@ -13,7 +13,8 @@ description: >-
 vidtk runs a scripted demo for real, records it, renders a lossless master, checks the
 master frame by frame against the recording, and only then derives each delivery.
 This version films terminal programs (command-line tools and TUIs) and web GUIs driven
-in headless Chrome. The CLI documents itself, so read it rather than guessing.
+in headless Chrome or in a native macOS window.
+The CLI documents itself, so read it rather than guessing.
 
 ## Run It
 
@@ -37,7 +38,7 @@ install what is missing.
 | `vidtk settings <scenario>` | every setting, its value, and where it came from; `make --dry-run` does the same |
 | `vidtk schema` | the scenario JSON Schema: every field a scenario takes, with its type and default (`--targets` for a GUI target map) |
 | `vidtk guide encoding` | each setting’s default, range, and measured cost |
-| `vidtk guide gui` | how to film a web GUI: the scenario, its target map, the checks, and `vidtk audit` |
+| `vidtk guide gui` | how to film a web GUI in headless Chrome or a native macOS window: the scenario, its target map, the checks, and `vidtk audit` |
 | `vidtk guide` | every guide, such as `vidtk guide github` for publishing to a README |
 
 ## Make a Video

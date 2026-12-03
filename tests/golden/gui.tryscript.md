@@ -49,6 +49,7 @@ $ vidtk take demo.md --dry-run
 window.width                         1000  (file)
 window.height                        700  (file)
 window.theme                         light
+macos.host                           null
 typing.wpm                           220
 typing.seed                          1
 typing.jitter                        0.3
@@ -123,14 +124,6 @@ problem: [..]broken.md step 4 zoom: out with no earlier zoom in
 ```console
 $ sed 's/hover: nav(About)/hover: menu/' demo.md > typo.md && vidtk take typo.md --dry-run 2>&1
 ✗ error: typo.md: steps.0.hover: no target "menu" in [..]targets.yaml
-? 2
-```
-
-# Test: a backend this build cannot film is refused before anything starts
-
-```console
-$ vidtk take demo.md --set video.backend=macos 2>&1
-✗ error: this vidtk cannot film the macos backend yet; --dry-run checks the scenario
 ? 2
 ```
 

@@ -21,7 +21,7 @@ import { guiTake } from '../../gui/take.js';
 import { deliverGui, renderGuiMasterFile, stillGui } from '../../render/gui.js';
 import type { GuiScenario } from '../../scenario/gui.js';
 import { verifyGuiTake } from '../../verify/gui.js';
-import { checkLines, filmingBackend, guiPlan } from '../lib/gui.js';
+import { checkLines, engineOption, filmingBackend, guiPlan } from '../lib/gui.js';
 import type { Output } from '../lib/output.js';
 import { guiRequest } from './render.js';
 import {
@@ -172,7 +172,7 @@ async function makeGui(
   const taken = await guiTake(scenario, {
     out: takeDir,
     backend,
-    ...(opts.chrome === undefined ? {} : { executable: opts.chrome }),
+    ...engineOption(backend.name, scenario, opts.chrome),
     log: (line) => {
       out.note(`  ${line}`);
     },

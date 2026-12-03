@@ -11,9 +11,8 @@ deliveries and settings one place needs, and `vidtk guide <channel>` says how to
 and embed them there.
 vidtk never calls a host: it prepares the files and prints the commands you run.
 
-This version films terminal programs (command-line tools and TUIs) and web GUIs in
-headless Chrome. The native macOS window backend is in an open pull request on this
-repository.
+This version films terminal programs (command-line tools and TUIs) and web GUIs, in
+headless Chrome or in a WebKit view in a native macOS window.
 
 ## Why It Exists
 
@@ -61,6 +60,8 @@ vidtk needs Node 22.12 or newer and these system tools; `vidtk doctor` checks th
 - ffmpeg built with libx264; with libwebp for WebP (on macOS, Homebrew’s `ffmpeg-full`:
   its plain `ffmpeg` has no WebP encoder) and SVT-AV1 for AV1 WebM (both have it)
 - Google Chrome or Chromium (found in the usual places, or named by `CHROME_PATH`)
+- for the macOS window backend, macOS 14.4 or later and Xcode’s Swift toolchain
+  (`xcode-select --install`), which builds vidtk’s host into the cache on first use
 
 Run a pinned version with no install:
 

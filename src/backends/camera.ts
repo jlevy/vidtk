@@ -137,6 +137,18 @@ export interface OpenOptions<S extends Session> {
   onProgress?: (message: string) => void;
 }
 
+/** When a take's engine ran, epoch milliseconds: from just before it opened to after it closed. */
+export interface TakeSpan {
+  start_ms: number;
+  end_ms: number;
+}
+
+/** What a backend's audit of a whole take found: facts for the receipt, and failures. */
+export interface TakeAudit {
+  record: Record<string, unknown>;
+  failures: string[];
+}
+
 /**
  * A GUI backend: what the shared take needs to film on it. `src/backends/registry.ts`
  * registers one for each `video.backend` value other than `terminal`.
@@ -152,4 +164,10 @@ export interface GuiBackend<S extends Session = Session> {
   camera(spec: CameraSpec): Camera<S> | null;
   /** Facts the receipt records after the take, such as input the host kept out. */
   after?(session: S): Promise<Record<string, unknown> | null>;
+  /**
+   * A check of the whole take once its engine has exited, over the span it ran; each
+   * failure fails the take. The macOS backend checks that no process of the take asked
+   * macOS for a privacy permission (`macos/tcc.ts`).
+   */
+  audit?(session: S, span: TakeSpan): Promise<TakeAudit>;
 }

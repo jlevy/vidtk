@@ -98,6 +98,14 @@ export const DEFAULTS = {
     /** The colour scheme the page is told the viewer prefers. */
     theme: 'light' as Theme,
   },
+  /** The macOS backend's native window host. */
+  macos: {
+    /**
+     * An app's own host executable, which speaks vidtk's host protocol (docs/macos-host.md);
+     * null builds and runs vidtk's generic host. A relative path is the scenario's directory's.
+     */
+    host: null as string | null,
+  },
   typing: {
     /** Fitted to fast typists; see src/core/typing.ts. */
     wpm: DEFAULT_PROFILE.wpm,
@@ -427,6 +435,10 @@ const Window = z
   })
   .prefault({});
 
+const Macos = z
+  .strictObject({ host: z.string().min(1).nullable().default(D.macos.host) })
+  .prefault({});
+
 const fraction = z.number().min(0).max(1);
 const Pointer = z
   .strictObject({
@@ -650,6 +662,7 @@ export const SETTINGS_SHAPE = {
     .prefault({}),
   terminal: Terminal,
   window: Window,
+  macos: Macos,
   typing: Typing,
   pointer: Pointer,
   lead_in: z.number().nonnegative().default(D.lead_in),

@@ -37,6 +37,10 @@ adds the checks that need asciinema, Chrome, and ffmpeg:
 - `npm run ci:zero-install` installs the packed tarball with `npx` into an empty `HOME`,
   makes the installed package read-only, and runs `doctor` and a terminal `make`, which
   proves vidtk writes nothing into its own package.
+  On macOS it also builds the native host from the installed Swift sources into the user
+  cache.
+- `npm run e2e:macos` builds the host, drives and films a WKWebView, and verifies the
+  example tour on the native backend.
 - `npm run ci:same-frames -- <dir>` renders the fixture take
   (`tests/fixtures/same-frames/`) with this checkout and with the toolkit before its
   capture changed (main at `248bbea`, driven through playwright-core), in the same
@@ -45,7 +49,7 @@ adds the checks that need asciinema, Chrome, and ffmpeg:
   ffmpeg; every GUI check must pass.
 - `npm run ci:zero-install -- --gui` does the zero-install check with a GUI `make` of
   `examples/chrome/` at scale 1, which proves the package ships the GUI stage.
-- `npm run ci:same-frames-gui -- <dir>` renders the GUI fixture take
+- `npm run ci:same-frames-gui -- <dir> [take-dir]` renders the GUI fixture take
   (`tests/fixtures/same-frames-gui/take/`) with gui-demo’s stage and composition, kept
   unchanged with their digests in `tests/fixtures/same-frames-gui/gui-demo/`, and with
   vidtk’s, through the same capture loop in the same Chrome, and compares the frames.
@@ -111,6 +115,7 @@ src/backends/chrome/    the Chrome backend: session, driver, screencast and step
 src/gui/                the GUI take: setup, server, lifecycle, the step loop, its receipt
 src/stage/              the GUI stage's page script, built into dist/ and served beside stage/gui.html
 src/backends/terminal/  asciinema take, the in-PTY driver, asciicast handling
+src/backends/macos/     the macOS host: its build, protocol client, and window and snapshot cameras
 src/render/             DevTools session, stage server, fonts, capture and delivery
 src/verify/             the frame check, the GUI checks, and the GUI loading audit
 src/publish/            delivery sets: prepare, the host read-back, the README embed and check, pruning
@@ -118,6 +123,7 @@ src/cli/                commands (one module each) and output helpers
 stage/terminal.html     the replay page, in play and capture modes
 stage/gui.html          the GUI stage, in play and capture modes
 examples/               a terminal scenario, and a Chrome scenario with its static site
+macos-host/             the Swift host the macOS backend builds on first use (docs/macos-host.md)
 skills/vidtk/           the agent skill
 schemas/                the scenario and target map JSON Schemas (`vidtk schema`), checked current by a test
 docs/guide/             the guides `vidtk guide` prints, one topic per file, shipped in the package

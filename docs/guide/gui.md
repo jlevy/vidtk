@@ -1,16 +1,17 @@
 # Filming a Web GUI
 
-A GUI scenario films a web app that vidtk drives in headless Chrome with real input,
-which the page sees as trusted.
+A GUI scenario films a web app that vidtk drives with real input, which the page sees as
+trusted: in headless Chrome, or in a WebKit view in a native macOS window.
 This guide covers the scenario, its target map, the checks `make` runs, and what to do
 when one fails. The values in double braces in this file’s source are filled in from
 vidtk’s defaults when `vidtk guide gui` prints it.
 
 ## The Scenario
 
-A GUI scenario sets `video.backend: chrome`. It names the page (`url`), a `server` to
-start (`run`, and a `ready` URL polled until it answers), and a target map: names to
-selectors (`targets`) and readiness conditions (`waits`), one file per app.
+A GUI scenario sets `video.backend: chrome`, or `macos` for the native window.
+It names the page (`url`), a `server` to start (`run`, and a `ready` URL polled until it
+answers), and a target map: names to selectors (`targets`) and readiness conditions
+(`waits`), one file per app.
 Steps use one verb each: `hover`, `click`, `type`, `key`, or `scroll: { over, by }`,
 plus `wait`, `hold`, `caption`, `chapter`, and `zoom: { to } | out`.
 
@@ -57,6 +58,31 @@ The camera is `video.camera.name` ({{video.camera.name}} by default, the screenc
 Chrome); `stepped` films on a virtual clock instead, slower but with every frame.
 The stage then draws the cursor, click ripples, key badges, captions, chapters, and
 zooms over the footage, on the take’s own clock.
+
+## The macOS Window
+
+`video.backend: macos` runs the same scenario, target map, and checks in a WKWebView,
+the engine Safari draws with, in a window that vidtk’s own host shows at the top left of
+the screen for the take’s length.
+It needs macOS 14.4 or later and Swift 6 or later, which builds the host into vidtk’s
+cache on first use; `vidtk doctor` checks for it.
+
+- The `window` camera, the default, films what the window server composites, through
+  ScreenCaptureKit’s own-process API, which needs no Screen Recording grant.
+  `video.camera.frame: true` adds the window’s macOS title bar and border.
+  `snapshot` films with the web view’s own snapshots instead, which slow the page.
+- The window never takes focus, and it drops and counts input a person makes in it
+  (`engine.host.dropped` in the receipt), so the machine stays usable during a take.
+- The window draws at the display’s scale, 2 on a Retina display and 1 on most CI
+  runners; each frame is resampled to `video.scale`, and the receipt’s camera records
+  both (`backing_scale`, `scale`).
+- An app that needs its own web view (its own class, URL schemes, or bridge) names its
+  own host executable in `macos.host`, which speaks the protocol in vidtk’s
+  `docs/macos-host.md`.
+- After the take, vidtk reads macOS’s privacy log over the take’s span and fails the
+  take if the host, its web content process, or vidtk asked for a privacy permission
+  without a preflight, the kind of request that can show a person a prompt
+  (`engine.privacy` in the receipt).
 
 ## The Checks
 

@@ -70,6 +70,12 @@ Its device pixel ratio is `video.scale`.
 | `window.height` | `820` | 600–900 | CSS pixels. The fewest that hold the tallest screen the demo shows. |
 | `window.theme` | `light` |  | The colour scheme the page is told the viewer prefers (`light` or `dark`). Match the page the video sits on, or the one the app ships in. |
 
+### macOS Host
+
+| Setting | Default | Typical | Controls, and how to choose |
+| --- | --- | --- | --- |
+| `macos.host` | `null` |  | The host executable a `macos` take runs. null builds vidtk’s generic host from its Swift sources into the cache on first use (11 s for a clean build on an M1 Pro) and reuses it while the sources and vidtk’s version are unchanged. Name an app’s own host when its demo needs its own web view class, URL schemes, or script bridge; it must speak the protocol in `docs/macos-host.md`. A relative path is the scenario’s directory’s, and `$VAR` is expanded. |
+
 ### Pacing
 
 | Setting | Default | Typical | Controls, and how to choose |
@@ -92,7 +98,7 @@ Its device pixel ratio is `video.scale`.
 | Setting | Default | Typical | Controls, and how to choose |
 | --- | --- | --- | --- |
 | `video.fps` | `60` | 30–60 | Capture rate of the lossless master, and of `verify`. At 220 WPM, keys land about 55 ms apart, so 60 fps shows each keystroke on its own frame; at 30 some keys share a frame. Lowering it saves little, because unchanged frames cost almost nothing to encode. |
-| `video.scale` | `2` | 1–2 | Device pixels per CSS pixel. At 2× glyph edges survive 4:2:0 chroma subsampling, and a 1× delivery downscales cleanly from it. 1× masters are a quarter of the pixels but blur text in the MP4. |
+| `video.scale` | `2` | 1–2 | Device pixels per CSS pixel. At 2× glyph edges survive 4:2:0 chroma subsampling, and a 1× delivery downscales cleanly from it. 1× masters are a quarter of the pixels but blur text in the MP4. A `macos` window draws at its display’s scale, and its camera resamples each frame to this one. |
 | `video.margin` | `32` | 0–64 | CSS pixels of background around the window. 0 crops to the window; some margin keeps rounded corners and the shadow, which read as a window rather than a screenshot. |
 | `video.hold_end` | `2` | 1–4 | Seconds the last frame is held after the cast ends, before a player loops: with `tail`, the pause a viewer gets on the final screen. |
 

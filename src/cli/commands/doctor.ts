@@ -1,6 +1,7 @@
 /** `vidtk doctor`: report the external programs and assets the pipeline needs. */
 
 import type { Command } from 'commander';
+import { swiftToolchain } from '../../backends/macos/build.js';
 import { EXIT_CHECK_FAILED } from '../../core/errors.js';
 import { meetsFloor, NODE_FLOOR } from '../../core/package.js';
 import { findChrome } from '../../render/chrome.js';
@@ -99,6 +100,14 @@ function checks(): Record<string, Check> {
         ? { ok: false, detail: 'not found: install Google Chrome or Chromium, or set CHROME_PATH' }
         : { ok: true, detail: chrome },
     gh: ghCheck(),
+    // The macos backend builds its host with Swift on first use, and runs only on macOS.
+    swift: {
+      ok: true,
+      detail:
+        process.platform === 'darwin'
+          ? `optional, for the native macOS host: ${swiftToolchain().detail}`
+          : 'not needed: the macos backend runs only on macOS',
+    },
     // Missing fonts are not a fault: the first render fetches them into the cache.
     fonts: {
       ok: true,

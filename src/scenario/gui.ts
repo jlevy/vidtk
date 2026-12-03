@@ -174,6 +174,8 @@ export type GuiScenario = z.infer<typeof GuiScenarioSchema> & {
   resolvedCwd: string;
   resolvedPath: string[];
   resolvedUrl: string;
+  /** The macOS host to run (`macos.host`), expanded and absolute; null for vidtk's own. */
+  resolvedHost: string | null;
   /** Each setting's value and whether a flag, the file, or the default set it. */
   sources: ResolvedSetting[];
 };
@@ -282,13 +284,14 @@ export function parseGuiScenario(
     resolvedCwd: resolveFrom(scenario.cwd),
     resolvedPath: scenario.path.map(resolveFrom),
     resolvedUrl: expandVars(scenario.url, env),
+    resolvedHost: scenario.macos.host === null ? null : resolveFrom(scenario.macos.host),
     sources: settingSources(scenario, raw, overrides),
   };
 }
 
 /** The settings a GUI take reads, which its receipt and `take --dry-run` show. */
 export const GUI_TAKE_SETTINGS =
-  /^(window\.\w+|typing\.\w+|pointer\.\w+|lead_in|hold|tail|video\.(backend|scale|camera\.\w+)|wait\.\w+|hygiene\.\w+|zoom\.scale)$/;
+  /^(window\.\w+|typing\.\w+|pointer\.\w+|lead_in|hold|tail|video\.(backend|scale|camera\.\w+)|macos\.\w+|wait\.\w+|hygiene\.\w+|zoom\.scale)$/;
 
 /** A step's hold: its own, or the scenario's `hold` setting. */
 export function guiStepHold(scenario: { hold: number }, step: GuiStep): number {

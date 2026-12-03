@@ -5,6 +5,7 @@
 
 import type { GuiBackend, GuiBackendName } from './camera.js';
 import { chromeBackend } from './chrome/backend.js';
+import { macosBackend } from './macos/backend.js';
 
 /**
  * Each registered backend. The shared take hands a backend only the sessions and cameras
@@ -12,6 +13,7 @@ import { chromeBackend } from './chrome/backend.js';
  */
 const REGISTERED: Partial<Record<GuiBackendName, GuiBackend>> = {
   chrome: chromeBackend,
+  macos: macosBackend,
 };
 
 /** The backend that films `name`, or undefined when this build has none. */

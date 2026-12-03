@@ -64,6 +64,20 @@ export function filmingBackend(name: GuiBackendName, scenario: GuiScenario): Gui
   return backend;
 }
 
+/**
+ * The engine a take runs: Chrome from `--chrome`, else the one the backend finds; or the
+ * macOS host from `macos.host`, else vidtk's own, built on first use. On the macos backend
+ * `--chrome` names only the Chrome that renders the video.
+ */
+export function engineOption(
+  backend: GuiBackendName,
+  scenario: GuiScenario,
+  chrome: string | undefined,
+): { executable?: string } {
+  const executable = backend === 'chrome' ? chrome : (scenario.resolvedHost ?? undefined);
+  return executable === undefined ? {} : { executable };
+}
+
 /** The checks' verdict as people read it: one line a check, its details under it. */
 export function checkLines(out: Output, result: GuiVerifyResult): string[] {
   const lines = result.checks.flatMap((check) => [
