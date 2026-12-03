@@ -61,6 +61,9 @@ vidtk needs Node 22.12 or newer and these system tools; `vidtk doctor` checks th
   its plain `ffmpeg` has no WebP encoder) and SVT-AV1 for AV1 WebM (both have it)
 - Google Chrome or Chromium (found in the usual places, or named by `CHROME_PATH`)
 
+After installing `ffmpeg-full` with Homebrew, put `$(brew --prefix ffmpeg-full)/bin`
+first on `PATH` when running vidtk.
+
 Build and run from a checkout:
 
 ```sh
