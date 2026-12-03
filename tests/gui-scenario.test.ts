@@ -11,7 +11,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, it } from 'vitest';
-import { checkScenario, summarize } from '../src/core/check.js';
+import { checkScenario, needed, summarize } from '../src/core/check.js';
 import { CliError } from '../src/core/errors.js';
 import type { Override } from '../src/core/settings.js';
 import { DEFAULTS } from '../src/core/settings.js';
@@ -163,6 +163,26 @@ steps:
       /steps\.0\.wait: no wait "gone"/,
     );
     assert.equal(load(scenarioText('  - click: tree.row(a)\n    wait: settled')).steps.length, 1);
+  });
+
+  it('refuses a name every object inherits, which no map defines', () => {
+    for (const name of ['constructor', 'toString', '__proto__']) {
+      assert.throws(
+        () => load(scenarioText(`  - click: ${name}`)),
+        new RegExp(`steps\\.0\\.click: no target "${name}"`),
+      );
+      assert.throws(
+        () => load(scenarioText(`  - click: tree.row(a)\n    wait: ${name}`)),
+        new RegExp(`steps\\.0\\.wait: no wait "${name}"`),
+      );
+    }
+  });
+
+  it('refuses a reference that is no name, saying where it is', () => {
+    assert.throws(
+      () => load(scenarioText('  - hold: 1\n  - click: "tree row(x"')),
+      /steps\.1\.click: "tree row\(x" is not a name or name\(argument\)/,
+    );
   });
 
   it('refuses a target map whose opened wait is not defined', () => {
@@ -341,10 +361,44 @@ describe('checkScenario', () => {
     assert.equal(problems[3], 'step 4 zoom: out with no earlier zoom in');
   });
 
-  it("checks only the backend's own steps", () => {
-    const scenario = load(scenarioText('  - key: Hyper\n    only: macos\n  - hold: 1'));
+  it("checks only the backend's own steps, numbered as the file has them", () => {
+    const scenario = load(
+      scenarioText('  - hold: 1\n    only: chrome\n  - key: Hyper\n    only: macos'),
+    );
     assert.deepEqual(checkScenario(scenario, 'chrome'), []);
-    assert.equal(checkScenario(scenario, 'macos').length, 1);
+    const problems = checkScenario(scenario, 'macos').map((p) => p.replace(/^.* step/, 'step'));
+    assert.equal(problems.length, 1);
+    assert.match(problems[0]!, /^step 2 key:/);
+  });
+
+  it('finds a scenario with no step for the backend', () => {
+    const scenario = load(scenarioText('  - hold: 1\n    only: macos'));
+    assert.deepEqual(
+      checkScenario(scenario, 'chrome').map((p) => p.replace(/^.*: no step/, 'no step')),
+      ['no step runs on chrome; each is `only` another backend'],
+    );
+  });
+
+  it('finds a zoom in while zoomed in, which the stage cannot ease between', () => {
+    const scenario = load(
+      scenarioText(`
+  - zoom: { to: palette.dialog }
+  - zoom: { to: tree.row(docs) }
+  - zoom: out
+  - zoom: { to: palette.dialog }
+`),
+    );
+    assert.deepEqual(
+      checkScenario(scenario, 'chrome').map((p) => p.replace(/^.* step/, 'step')),
+      ['step 2 zoom: in while zoomed in; zoom out first'],
+    );
+  });
+
+  it('counts every $N the page helper fills, in any string of a target or wait', () => {
+    assert.equal(needed({ role: 'button', name: 'Save', within: "[data-panel='$1']" }), 1);
+    assert.equal(needed({ selector: '.row', under: "[data-layer='$2']" }), 2);
+    assert.equal(needed('[data-cell="$10"]'), 10);
+    assert.equal(needed({ present: ['#app'] }), 0);
   });
 });
 

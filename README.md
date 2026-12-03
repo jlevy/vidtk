@@ -133,7 +133,7 @@ terminal: { cols: 100, rows: 30, font_size: 22 }
 typing: { seed: 1 }          # wpm and jitter have defaults too
 cwd: .                       # relative to this file; $VAR and ${VAR} expand
 path: [./bin]                # prepended to PATH, relative to this file
-env: { MODE: demo }
+env: { MODE: demo }          # set for every command; PATH comes from `path`
 pass_env: [MYTOOL_CONFIG]
 setup: [make build]          # hidden, before the recording starts
 steps:
@@ -262,18 +262,22 @@ The loop, with any host:
 3. **Upload** every file of the set, the manifest included, so that `<url><name>` serves
    each.
 4. **Check, then embed**:
-   `vidtk check <url> --manifest <manifest> && vidtk embed <url> --manifest <manifest> --write`.
+   `vidtk check <url> --manifest <manifest> --settings demo.yaml && vidtk embed <url> --manifest <manifest> --write --settings demo.yaml`.
    `check` reads each file back, all or none; only if it passes does `embed --write`
    replace what is between `<!-- vidtk:demo -->` and `<!-- /vidtk:demo -->` with a
    `<picture>` and a link to the MP4, and write the declaration, `docs/demos/demo.json`.
    A host that names each upload itself, such as GitHub’s issue attachments, gives each
    file its own URL: pass each with `--url <member>=<url>` to both commands instead of
    the base URL, and the declaration records them.
-5. **Commit** the README and the declaration, and run `vidtk check` in your lint: it
-   needs no network, and fails a README that embeds anything but the declared set, or a
-   repository that tracks demo media.
+5. **Commit** the README and the declaration, and run `vidtk check` in your lint, with
+   `--settings demo.yaml` when its `publish.*` settings are not the defaults: it needs
+   no network, and fails a README whose demo block shows anything but the declared set,
+   that names the demo’s files outside the block, or a repository that tracks demo
+   media.
 6. **Prune** later: `vidtk referenced README.md --unreferenced <listing>` prints the
-   files of every set no README names.
+   files of every set none of the named files shows.
+   Name every README that keeps a set, the default branch’s and each open branch’s, in
+   that one call.
 
 For a GitHub release, `vidtk prepare demo.yaml --repo OWNER/REPO --tag demos` prints the
 loop as `gh` commands.

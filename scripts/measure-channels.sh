@@ -7,7 +7,7 @@
 #   scripts/measure-channels.sh <dir>/hello.master.mp4 <dir>/channels
 #
 # The last column says whether each delivery is within its budget and the channel's
-# limits (length and shape), which is what `make --channel <name>` would warn about.
+# limits (length, shape, and frame size), which is what `make --channel <name>` would warn about.
 set -euo pipefail
 
 master=${1:?usage: measure-channels.sh <master.mp4> <work dir>}

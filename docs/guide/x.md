@@ -1,8 +1,8 @@
 # X
 
 A demo uploaded to a post on X, where it plays muted in the timeline.
-X’s help center and its API documentation disagree on several limits; the profile meets
-the stricter of each, so a video it makes fits both.
+X’s help center and its API documentation disagree on several limits; the profile takes
+the stricter of each, and `make` warns when a video is outside one.
 
 ## What to Make
 
@@ -14,12 +14,12 @@ The profile’s values, each of which a flag or the scenario overrides:
 
 {{values}}
 
-- **1× at 30 fps.** X plays a free account’s video at 720p, so 2× pixels are not seen,
-  and 30 fps is within both of X’s stated maximums.
-  A terminal take at 1× is usually 1000–1400 px wide; a window take, its window width.
-  Keep the 1× size within 1280×1024, the API’s maximum.
-- **Length and shape.** `make` warns when the take runs past the profile’s length limit
-  or its shape is outside the profile’s aspect range.
+- **Scale and frame rate.** X plays a free account’s video at 720p, so pixels past 1×
+  are not seen, and the profile’s rate is within both of X’s stated maximums.
+- **Length, shape, and size.** `make` warns when the take runs past the profile’s length
+  limit, its shape is outside the profile’s aspect range, or its frame is larger than
+  the API takes. A terminal take at 1× is usually 1000–1400 px wide, so a wide one needs
+  fewer `terminal.cols`; a window take is its window’s width.
 - **Captions.** The timeline plays muted.
   vidtk writes no caption file; narrate with `comment` steps in a terminal take, or
   write an SRT file and attach it in X’s composer.

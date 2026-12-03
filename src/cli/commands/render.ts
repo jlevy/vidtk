@@ -21,6 +21,7 @@ import {
   renderGuiMasterFile,
   stillGui,
 } from '../../render/gui.js';
+import { limitWarnings, sizeWarnings } from '../../verify/limits.js';
 import { context, ensureFonts } from '../lib/context.js';
 import type { Output } from '../lib/output.js';
 import {
@@ -88,10 +89,17 @@ export function registerRender(program: Command): void {
       if (receipt.size.advice) {
         out.warn(`${video}: ${receipt.size.advice}`);
       }
+      const limits = [
+        ...limitWarnings(receipt.capture, settings.limits),
+        ...sizeWarnings(receipt.stream, settings.limits, opts.profile),
+      ];
+      for (const warning of limits) {
+        out.warn(`${video}: ${warning}`);
+      }
       const c = receipt.capture;
       const level = receipt.stream.level ? `, level ${receipt.stream.level}` : '';
       out.result(
-        receipt,
+        { ...receipt, limits },
         `${out.colors.success('rendered')} ${out.colors.path(video)} ${c.width}x${c.height}, ${(c.frames / c.fps).toFixed(1)} s, ` +
           `${c.screenshots} screenshots for ${c.frames} frames${level}`,
       );
@@ -173,6 +181,12 @@ async function renderTake(out: Output, takeDir: string, opts: RenderOptions): Pr
   }
   if (receipt.size.advice) {
     out.warn(`${video}: ${receipt.size.advice}`);
+  }
+  for (const warning of [
+    ...limitWarnings(receipt.capture, settings.limits),
+    ...sizeWarnings(receipt.stream, settings.limits, opts.profile),
+  ]) {
+    out.warn(`${video}: ${warning}`);
   }
   const c = receipt.capture;
   const level = receipt.stream.level ? `, level ${receipt.stream.level}` : '';

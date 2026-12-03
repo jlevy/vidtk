@@ -11,7 +11,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LOOK, type Look, type Rect, type StageData, type StageFrame } from './overlays.js';
 import { spawnSync } from './commands.js';
-import { imageSize } from './frames.js';
 import { findProgram } from './tools.js';
 import { ofKind, readTrack, type RecordOf } from './track.js';
 
@@ -32,20 +31,55 @@ export function captionMinSeconds(take: RecordOf<'take'>): number {
  */
 const DECODE_FRAME_BOUND_MS = 30_000;
 
-/** A frame file's actual pixel dimensions and pixels as packed RGB. */
-function decode(file: string): { width: number; height: number; pixels: Buffer } {
-  const { width, height } = imageSize(readFileSync(file));
-  const bytes = width * height * 3;
+/**
+ * The most bytes one decoded frame may take: an 8K frame, 7680x4320 RGB, is 99.5 MB. A
+ * frame is decoded at the size its camera wrote, which a take's window and scale predict
+ * only to the pixel an engine rounds.
+ */
+const DECODE_FRAME_MAX_BYTES = 128 * 1024 * 1024;
+
+/** A decoded frame: its size in device pixels and its pixels as packed RGB. */
+export interface Picture {
+  width: number;
+  height: number;
+  pixels: Buffer;
+}
+
+/** A binary PPM (P6, 8-bit), as ffmpeg's `ppm` encoder writes one; null if it is not one. */
+export function parsePpm(data: Buffer): Picture | null {
+  const header = /^P6\s+(\d+)\s+(\d+)\s+255\s/.exec(data.subarray(0, 64).toString('latin1'));
+  if (header === null) {
+    return null;
+  }
+  const width = Number(header[1]);
+  const height = Number(header[2]);
+  const pixels = data.subarray(header[0].length);
+  return pixels.length === width * height * 3 ? { width, height, pixels } : null;
+}
+
+/** A frame file's picture, decoded by ffmpeg at the size the file holds. */
+function decode(file: string): Picture {
   const result = spawnSync(
     findProgram('ffmpeg'),
-    ['-loglevel', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
-    { maxBuffer: bytes + 1024, timeout: DECODE_FRAME_BOUND_MS },
+    [
+      ...['-loglevel', 'error', '-i', file, '-frames:v', '1'],
+      ...['-pix_fmt', 'rgb24', '-c:v', 'ppm', '-f', 'image2pipe', '-'],
+    ],
+    { maxBuffer: DECODE_FRAME_MAX_BYTES, timeout: DECODE_FRAME_BOUND_MS },
   );
-  if (result.status !== 0 || result.stdout.length !== bytes) {
-    const why = result.stderr.toString().trim() || String(result.error ?? result.signal);
+  const picture = result.status === 0 ? parsePpm(result.stdout) : null;
+  if (picture === null) {
+    const stderr = result.stderr.toString().trim();
+    const why =
+      stderr !== ''
+        ? stderr
+        : (result.error?.message ??
+          (result.signal === null
+            ? `it exited ${String(result.status)} with ${String(result.stdout.length)} bytes that are no picture`
+            : `it was stopped by ${result.signal}`));
     throw new Error(`ffmpeg could not decode ${file}: ${why}`);
   }
-  return { width, height, pixels: result.stdout };
+  return picture;
 }
 
 /**
@@ -213,18 +247,20 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
   // the frame before, by ffmpeg's decoding of the two.
   const zoomed = (t: number): boolean =>
     zooms.some((zoom) => t >= zoom.t0 && t <= zoom.t1 + look.zoom.ramp);
-  let decoded: { index: number; frame: ReturnType<typeof decode> } | null = null;
+  let decoded: { index: number; picture: Picture } | null = null;
   for (const [index, frame] of frames.entries()) {
     if (index === 0 || !zoomed(frame.t)) {
       continue;
     }
-    const before =
-      decoded?.index === index - 1 ? decoded.frame : decode(join(takeDir, frames[index - 1]!.file));
+    const previous = frames[index - 1]!.file;
+    const before = decoded?.index === index - 1 ? decoded.picture : decode(join(takeDir, previous));
     const after = decode(join(takeDir, frame.file));
-    decoded = { index, frame: after };
     if (before.width !== after.width || before.height !== after.height) {
-      // A change in the capture size invalidates the full picture.
-      continue;
+      throw new Error(
+        `${previous} and ${frame.file} differ in size ` +
+          `(${String(before.width)}x${String(before.height)} and ` +
+          `${String(after.width)}x${String(after.height)}): the window changed size during the take`,
+      );
     }
     const damage = damageBetween(
       before.pixels,
@@ -235,6 +271,7 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
     );
     // Two files that differ and decode alike change nothing anywhere.
     frame.damage = damage ?? { x: 0, y: 0, w: 0, h: 0 };
+    decoded = { index, picture: after };
   }
 
   // The window's frame, when the camera filmed it: its title-bar stills, each from when it

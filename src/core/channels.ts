@@ -184,7 +184,7 @@ export const CHANNELS: Record<ChannelName, Channel> = {
       },
       'video.web.scale': {
         value: 1,
-        why: 'X’s API takes at most 1280x1024, and plays a free account’s video at 720p',
+        why: 'X plays a free account’s video at 720p, so 2x pixels are not seen',
       },
       'video.web.max_bytes': {
         value: 512 * MB,
@@ -195,8 +195,16 @@ export const CHANNELS: Record<ChannelName, Channel> = {
         why: 'X’s help center allows 140 s on a free account (its newer API page says 20 min)',
       },
       'limits.aspect': {
-        value: [0.419, 2.39],
+        value: [0.418, 2.39],
         why: 'X’s help center allows 1:2.39 to 2.39:1 (its API page, 1:3 to 3:1)',
+      },
+      'limits.max_width': {
+        value: 1280,
+        why: 'X’s API takes at most 1280x1024 (its help center, 1920x1200)',
+      },
+      'limits.max_height': {
+        value: 1024,
+        why: 'X’s API takes at most 1280x1024 (its help center, 1920x1200)',
       },
     },
   },
@@ -211,7 +219,7 @@ export const CHANNELS: Record<ChannelName, Channel> = {
         why: 'LinkedIn’s Pages spec allows 10 minutes (its troubleshooting page says 15)',
       },
       'limits.aspect': {
-        value: [0.417, 2.4],
+        value: [0.416, 2.4],
         why: 'LinkedIn allows aspect ratios from 1:2.4 to 2.4:1',
       },
     },

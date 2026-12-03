@@ -5,8 +5,14 @@
  * URLs, one per line, such as `gh release view --json assets` prints.
  *
  * Only what a reader sees counts: a name inside an HTML comment or a fenced code block
- * does not keep its set. A member served from its own URL (`manifest.ts`) need not have
- * its name in that URL, so the committed declarations' URLs count as their members' names.
+ * does not keep its set. Each file is read on its own, as a reader reads it, so an
+ * unclosed fence in one hides nothing in the next. A member served from its own URL
+ * (`manifest.ts`) need not have its name in that URL, so the committed declarations' URLs
+ * count as their members' names.
+ *
+ * A set id of any length a manifest allows is found, whatever `publish.set_id_length` is:
+ * a set prepared at another length is still a set, and pruning must never take one a
+ * file names because the command ran without the settings it was prepared with.
  */
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -14,7 +20,14 @@ import { join } from 'node:path';
 import { CliError, EXIT_USAGE } from '../core/errors.js';
 import { isNotFound } from '../core/fsutil.js';
 import { findDeclarations } from './check.js';
-import { demoName, EXTENSIONS, manifestName, parseSetFile, setMembers } from './manifest.js';
+import {
+  demoName,
+  EXTENSIONS,
+  manifestName,
+  parseSetFile,
+  type Role,
+  setMembers,
+} from './manifest.js';
 import { containsUrl, visibleText } from './readme.js';
 
 export interface SetRef {
@@ -28,12 +41,14 @@ export interface SetRef {
 
 const EXTENSION_GROUP = [...Object.values(EXTENSIONS), '.json'].map((e) => e.slice(1)).join('|');
 
-/** Set file names of a set id of `length` hex characters, anywhere in `text`. */
-const setNames = (length: number): RegExp =>
-  new RegExp(
-    `(?<![A-Za-z0-9._-])([A-Za-z0-9][A-Za-z0-9._-]*?)-([0-9a-f]{${length}})\\.(${EXTENSION_GROUP})(?![A-Za-z0-9._-])`,
-    'g',
-  );
+/**
+ * Set file names anywhere in a text: `<demo>-<set id>.<ext>`, the set id being the 8 to 64
+ * hex digits a manifest allows, after the name's last `-`.
+ */
+const SET_NAMES = new RegExp(
+  `(?<![A-Za-z0-9._-])([A-Za-z0-9][A-Za-z0-9._-]*?)-([0-9a-f]{8,64})\\.(${EXTENSION_GROUP})(?![A-Za-z0-9._-])`,
+  'g',
+);
 
 function collect(names: Iterable<[string, string, string]>): SetRef[] {
   const sets = new Map<string, SetRef>();
@@ -47,7 +62,7 @@ function collect(names: Iterable<[string, string, string]>): SetRef[] {
   }
   return [...sets.values()]
     .map((ref) => ({ ...ref, files: ref.files.sort() }))
-    .sort((a, b) => a.key.localeCompare(b.key));
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
 /** A member served from its own URL, as a committed declaration names it. */
@@ -60,21 +75,22 @@ export interface DeclaredUrl {
 }
 
 /**
- * The sets whose file names a reader sees in `text`, or whose members' declared URLs
- * the reader sees.
+ * The sets whose file names a reader sees in any of `texts`, or whose members' declared
+ * URLs the reader sees. Each text is one file, read on its own.
  */
 export function referencedSets(
-  text: string,
-  idLength: number,
+  texts: readonly string[],
   declared: readonly DeclaredUrl[] = [],
 ): SetRef[] {
-  const visible = visibleText(text);
+  const visible = texts.map(visibleText);
   return collect([
-    ...[...visible.matchAll(setNames(idLength))].map(
-      (m) => [`${m[1]!}-${m[2]!}.${m[3]!}`, m[1]!, m[2]!] as [string, string, string],
+    ...visible.flatMap((text) =>
+      [...text.matchAll(SET_NAMES)].map(
+        (m) => [`${m[1]!}-${m[2]!}.${m[3]!}`, m[1]!, m[2]!] as [string, string, string],
+      ),
     ),
     ...declared
-      .filter((member) => containsUrl(visible, member.url))
+      .filter((member) => visible.some((text) => containsUrl(text, member.url)))
       .map((member) => [member.name, member.demo, member.set] as [string, string, string]),
   ]);
 }
@@ -153,17 +169,27 @@ export function setsInDirectory(dir: string): SetRef[] {
   return collect(names);
 }
 
+/** The members every set has; a set may also have a GIF. */
+const REQUIRED: readonly Role[] = ['webp', 'still', 'video'];
+
+/** The files of a set that a listing lacks: its manifest, or a member every set has. */
+export function missingFrom(ref: SetRef): string[] {
+  return [
+    manifestName(ref.demo, ref.set),
+    ...REQUIRED.map((role) => `${ref.key}${EXTENSIONS[role]}`),
+  ].filter((name) => !ref.files.includes(name));
+}
+
 /**
  * The sets a host's listing names: one file name or URL per line. A set counts only when
- * its manifest is listed, since `prepare` makes one for every set and the upload step
- * sends it: a name that merely looks like a member, such as another project's file, is
- * never offered for pruning. Such names come back as `unconfirmed`.
+ * the listing holds it whole under one name, its manifest and each member every set has
+ * (the WebP, the still, and the MP4), since `prepare` makes them all and the upload step
+ * sends them together. Names that only look like a set, such as another project's files
+ * or a set whose upload stopped partway, are never offered for pruning; they come back as
+ * `unconfirmed`.
  */
-export function setsInListing(
-  listing: string,
-  idLength: number,
-): { sets: SetRef[]; unconfirmed: SetRef[] } {
-  const pattern = new RegExp(`^${setNames(idLength).source}$`);
+export function setsInListing(listing: string): { sets: SetRef[]; unconfirmed: SetRef[] } {
+  const pattern = new RegExp(`^${SET_NAMES.source}$`);
   const all = collect(
     listing
       .split(/\r?\n/)
@@ -173,7 +199,7 @@ export function setsInListing(
         return m === null ? [] : [[name, m[1]!, m[2]!] as [string, string, string]];
       }),
   );
-  const listed = (ref: SetRef): boolean => ref.files.includes(manifestName(ref.demo, ref.set));
+  const listed = (ref: SetRef): boolean => missingFrom(ref).length === 0;
   return { sets: all.filter(listed), unconfirmed: all.filter((ref) => !listed(ref)) };
 }
 

@@ -290,6 +290,7 @@ async function recordGuiTake(
   options: GuiTakeOptions,
 ): Promise<GuiTakeReceipt> {
   const { backend, out } = options;
+  const state = sourceState(dirname(scenario.file));
   const log = options.log ?? ((): void => undefined);
   const spec = resolveCamera(backend.name, scenario.video.camera);
   const camera: Camera | null = backend.camera(spec);
@@ -578,7 +579,6 @@ async function recordGuiTake(
     scenario.file,
     ...(scenario.mapFile === scenario.file ? [] : [scenario.mapFile]),
   ];
-  const state = sourceState(dirname(scenario.file));
   const about = {
     kind: 'vidtk.gui-take' as const,
     track_version: TRACK_VERSION,
@@ -635,7 +635,7 @@ async function recordGuiTake(
   const receipt: GuiTakeReceipt = {
     ...about,
     steps: stepResults,
-    provenance: provenance(receiptFile, dirname(scenario.file), {
+    provenance: provenance(receiptFile, state, {
       sources,
       outputs: track === null ? [] : [trackFile],
     }),
