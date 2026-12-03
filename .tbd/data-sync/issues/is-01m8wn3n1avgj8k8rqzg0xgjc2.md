@@ -5,7 +5,7 @@ title: Stabilize and verify vidtk main stack and downstream submodules
 kind: task
 status: in_progress
 priority: 1
-version: 10
+version: 11
 delegate: codex-vidtk-stabilization
 labels: []
 dependencies: []
@@ -16,7 +16,7 @@ child_order_hints:
 hold: null
 hold_until: null
 created_at: 2026-12-03T00:33:13.769Z
-updated_at: 2026-12-03T04:03:50.952Z
+updated_at: 2026-12-03T04:09:30.216Z
 started_at: 2026-12-03T00:33:25.887Z
 ---
 
@@ -47,3 +47,5 @@ The user chose Codex to drive vidtk; the Claude session stood down and pushes no
 **README demo requirements** (Metabrowser quick-macos-frame): made through vidtk so its deliveries carry vidtk receipts that `prepare` accepts (vt-9p7q); full native window, overlays off; WebP at 60 fps quality 90, plus GIF, reduced-motion still and MP4; verify must pass every check, and the macOS TCC check must show no non-preflight request. Earlier takes failed holds and loading on Metabrowser app busy states, not on the port: mb-qmjn (#977's change line pending: the lane drops queued read-ahead on preemption, fce6602f5) and mb-9d6b ("Loading the guide" while guided-review.js imports on demand, f62315035). A separate Metabrowser session fixes those; evidence is in their notes and in the Metabrowser worktree's attic/gr/.
 
 **Consumer pins:** fdu#249 (per the notes above, merged with vendor/vidtk at 1f02fa6). Metabrowser #1016 (claude/vendor-vidtk, stacked on #1014 in stack 988) has vendor/vidtk at c217eca on origin. Both should pin vidtk main's merge commit once it is final; vidtk merges by merge commit, never squash, so pinned commits stay reachable.
+
+**WIP PRs for the Claude session's unmerged work (2026-12-03, at the user's request):** jlevy/vidtk#13 (handoff/fix6: vt-ep0j, vt-9p7q, #6 Lows 6-8; conflicts with main), jlevy/vidtk#14 (handoff/h1-leak-tests, stacked on #13: vt-tyac leak tests), jlevy/vidtk#15 (phase-2-macos: the macOS layer, vt-nkgo; likely partly superseded by #9, conflicts with main). All drafts; none ran on CI or has a guided review.
