@@ -6,11 +6,13 @@
  */
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, it } from 'vitest';
 import { parseCast } from '../src/backends/terminal/cast.js';
+import { CLI_MAIN } from '../src/core/paths.js';
 import { take } from '../src/backends/terminal/take.js';
 import { deliver, masterInfo, render, writeRenderReceipt } from '../src/render/capture.js';
 import { resolveSettings } from '../src/core/settings.js';
@@ -47,8 +49,26 @@ describe.skipIf(!enabled)('take, render, verify (VIDTK_E2E=1)', () => {
           '    hold: 0.5',
         ].join('\n'),
       );
+      // A clean repository holding only the scenario: the cast the take writes into it
+      // must not make the take's receipt call the tree dirty.
+      const git = (...args: string[]) =>
+        spawnSync('git', [
+          '-C',
+          dir,
+          '-c',
+          'user.name=t',
+          '-c',
+          'user.email=t@example.com',
+          '-c',
+          'commit.gpgsign=false',
+          ...args,
+        ]);
+      git('init', '-q');
+      git('add', 'tiny.yaml');
+      git('commit', '-q', '-m', 'scenario');
       const cast = join(dir, 'tiny.cast');
       const receipt = take(scenario, cast, { quiet: true });
+      assert.equal(receipt.provenance.source?.dirty, false, 'the tree before the take was clean');
       assert.equal(receipt.steps.length, 1);
       assert.equal(receipt.steps[0]!.exit_code, 0);
       assert.ok(
@@ -89,6 +109,11 @@ describe.skipIf(!enabled)('take, render, verify (VIDTK_E2E=1)', () => {
       });
       const result = verify(cast, master, 30);
       assert.ok(result.ok, JSON.stringify(result));
+      // The command reads the master's own rate: a 30 fps master verifies with no --fps.
+      const cli = spawnSync(process.execPath, [CLI_MAIN, 'verify', cast, master], {
+        encoding: 'utf8',
+      });
+      assert.equal(cli.status, 0, cli.stdout + cli.stderr);
       assert.equal(receipt2.stream.pix_fmt, 'yuv420p');
       assert.equal(receipt2.stream.color_space, 'bt709');
       assert.ok(receipt2.stream.level !== undefined && Number(receipt2.stream.level) <= 5.2);
@@ -117,6 +142,7 @@ describe.skipIf(!enabled)('take, render, verify (VIDTK_E2E=1)', () => {
           info,
           await deliver(info, out, name, settings.video),
           true,
+          null,
           sources.map((s) => (s.key === `video.${name}.max_bytes` ? { ...s, value: 100 } : s)),
         );
         assert.equal(receipt.stream.codec, { gif: 'gif', webp: 'webp', still: 'png' }[name]);

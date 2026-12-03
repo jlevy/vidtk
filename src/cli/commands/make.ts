@@ -1,9 +1,10 @@
 /** `vidtk make`: fonts, take, capture, verify, and deliver in one step. */
 
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Command } from 'commander';
 import { EXIT_CHECK_FAILED } from '../../core/errors.js';
 import { type DeliveryName, PROFILES } from '../../core/profiles.js';
+import { sourceState } from '../../core/provenance.js';
 import { take } from '../../backends/terminal/take.js';
 import { loadScenario } from '../../scenario/terminal.js';
 import { capture, deliver, writeRenderReceipt } from '../../render/capture.js';
@@ -71,11 +72,14 @@ export function registerMake(program: Command): void {
       }
       const cast = join(opts.out, `${name}.cast`);
       const master = join(opts.out, `${name}.master.mp4`);
+      // The tree as it was before anything ran: every receipt this make writes records it.
+      const source = sourceState(dirname(scenario.file));
       await ensureFonts(out, scenario.terminal.font_family);
       out.note(`taking ${scenarioFile} (commands run for real)`);
       const recorded = take(scenarioFile, cast, {
         quiet: options.quiet || options.json,
         overrides,
+        source,
       });
       out.note(`capturing ${master}`);
       const captured = await capture(cast, master, {
@@ -110,6 +114,7 @@ export function registerMake(program: Command): void {
           captured,
           await deliver(captured, video, profileName, scenario.video),
           true,
+          source,
           scenario.sources,
         );
         if (receipt.size.advice) {

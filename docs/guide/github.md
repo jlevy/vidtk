@@ -105,8 +105,9 @@ ever replaced. With the release as the host:
 
 1. **Make and prepare.**
    `vidtk prepare demo.yaml --repo OWNER/REPO --tag demos` copies the deliveries to
-   `out/sets/demo-<set id>.*` with their manifest, and prints the next four steps as
-   commands. `--release-url https://github.com/OWNER/REPO/releases/tag/demos` says the
+   `out/sets/demo-<set id>.*` with their manifest, and prints the next five steps as
+   commands. Each vidtk command in them carries `--settings demo.yaml`, so it reads the
+   `publish.*` settings the set was prepared with. `--release-url https://github.com/OWNER/REPO/releases/tag/demos` says the
    same.
 2. **Upload** the whole set, manifest included:
    ```sh
@@ -118,7 +119,7 @@ ever replaced. With the release as the host:
    SHA-256, does the README change:
    ```sh
    vidtk check https://github.com/OWNER/REPO/releases/download/demos/ \
-       --manifest out/sets/demo-<set id>.json \
+       --manifest out/sets/demo-<set id>.json --settings demo.yaml \
      && vidtk embed https://github.com/OWNER/REPO/releases/download/demos/ \
        --manifest out/sets/demo-<set id>.json --write --settings demo.yaml
    ```
@@ -126,18 +127,24 @@ ever replaced. With the release as the host:
    `docs/demos/demo.json`: the manifest plus `base_url`.
 4. **Commit** the README and the declaration together, and open a pull request.
    In CI, `vidtk check` holds the README to the declaration offline, and
-   `vidtk check --remote` reads the set back from its host.
+   `vidtk check --remote` reads the set back from its host; give both
+   `--settings demo.yaml` when its `publish.*` settings are not the defaults.
 5. **Prune, later.** Once the default branch embeds the new set, list the files no
    README names, and delete them:
    ```sh
    gh release view demos --repo OWNER/REPO --json assets --jq '.assets[].name' > assets.txt
-   git show origin/main:README.md | vidtk referenced - --unreferenced assets.txt
-   vidtk referenced README.md --unreferenced assets.txt  # a branch's README, too
+   git show origin/main:README.md \
+     | vidtk referenced - README.md --unreferenced assets.txt --settings demo.yaml
    gh release delete-asset demos NAME --repo OWNER/REPO --yes  # for each name listed
    ```
-   `referenced` keeps every set any of its files names, and counts a set in the listing
-   only when its manifest is listed, so another file on the release is never offered.
-   Name every README that still points at an older set, such as one on an open branch.
+   Name every README that still shows a set in that one `referenced` call: the default
+   branch’s on standard input, this branch’s, and any open branch’s, written out first
+   with `git show origin/BRANCH:README.md > BRANCH.md`. Each call lists what its own
+   files do not name, so two calls would each list the set the other keeps.
+   `referenced` counts a set in the listing only when the listing holds it whole: its
+   manifest, WebP, still, and MP4 under one `<demo>-<set id>` name.
+   Another file on the release is offered only if it has that exact shape, so read the
+   list before deleting.
 
 `vidtk prepare --base-url URL` prints the same loop for any other host, with the upload
 and delete steps left to you.

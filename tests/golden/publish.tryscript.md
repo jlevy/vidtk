@@ -51,11 +51,11 @@ Next steps (vidtk runs none of them):
 1. upload: attach the files to the release; their names are new, so no --clobber
    gh release upload demos out/sets/demo-443c1d0d726e.webp out/sets/demo-443c1d0d726e.gif out/sets/demo-443c1d0d726e.png out/sets/demo-443c1d0d726e.mp4 out/sets/demo-443c1d0d726e.json --repo owner/demo
 2. check-and-embed: read every file back from the host, all or none, by size and SHA-256; only if that passes, point README.md at the set and write docs/demos/demo.json
-   vidtk check https://github.com/owner/demo/releases/download/demos/ --manifest out/sets/demo-443c1d0d726e.json && vidtk embed https://github.com/owner/demo/releases/download/demos/ --manifest out/sets/demo-443c1d0d726e.json --write --settings demo.yaml --release demos
+   vidtk check https://github.com/owner/demo/releases/download/demos/ --manifest out/sets/demo-443c1d0d726e.json --settings demo.yaml && vidtk embed https://github.com/owner/demo/releases/download/demos/ --manifest out/sets/demo-443c1d0d726e.json --write --settings demo.yaml --release demos
 3. commit: commit the README and the declaration together
    git add README.md docs/demos/demo.json && git commit -m 'Show demo set demo-443c1d0d726e'
-4. list-unreferenced: later, once that commit is pushed: list the files no README names
-   gh release view demos --repo owner/demo --json assets --jq '.assets[].name' | vidtk referenced README.md --unreferenced -
+4. list-unreferenced: later, once that commit is pushed: list the files no README names; name every README that keeps a set, an open branch’s too, in this one command
+   gh release view demos --repo owner/demo --json assets --jq '.assets[].name' | vidtk referenced README.md --unreferenced - --settings demo.yaml
 5. prune: for each name the list prints
    gh release delete-asset demos <name> --repo owner/demo --yes
 ? 0
@@ -87,7 +87,7 @@ $ vidtk prepare demo.yaml --base-url https://demos.example.com/v/ --json > prepa
   },
   {
     "step": "check-and-embed",
-    "command": "vidtk check https://demos.example.com/v/ --manifest out/sets/demo-443c1d0d726e.json && vidtk embed https://demos.example.com/v/ --manifest out/sets/demo-443c1d0d726e.json --write --settings demo.yaml",
+    "command": "vidtk check https://demos.example.com/v/ --manifest out/sets/demo-443c1d0d726e.json --settings demo.yaml && vidtk embed https://demos.example.com/v/ --manifest out/sets/demo-443c1d0d726e.json --write --settings demo.yaml",
     "what": "read every file back from the host, all or none, by size and SHA-256; only if that passes, point README.md at the set and write docs/demos/demo.json"
   },
   {
@@ -97,8 +97,8 @@ $ vidtk prepare demo.yaml --base-url https://demos.example.com/v/ --json > prepa
   },
   {
     "step": "list-unreferenced",
-    "command": "vidtk referenced README.md --unreferenced out/sets",
-    "what": "later, once that commit is pushed: list the files no README names"
+    "command": "vidtk referenced README.md --unreferenced out/sets --settings demo.yaml",
+    "what": "later, once that commit is pushed: list the files no README names; name every README that keeps a set, an open branch’s too, in this one command"
   },
   {
     "step": "prune",
@@ -307,7 +307,7 @@ its manifest is listed, so another project’s file is never offered:
 
 ```console
 $ (ls host; echo other-0123456789ab.png; echo notes.txt) | vidtk referenced README.md --unreferenced -
-warning: other-0123456789ab.png looks like set other-0123456789ab, but its manifest is not listed, so it is not offered for pruning
+warning: other-0123456789ab.png looks like set other-0123456789ab, but the listing lacks other-0123456789ab.json, other-0123456789ab.webp, other-0123456789ab.mp4, so it is not offered for pruning
 demo-443c1d0d726e.gif
 demo-443c1d0d726e.json
 demo-443c1d0d726e.mp4

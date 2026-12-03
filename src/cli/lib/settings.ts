@@ -6,6 +6,7 @@ import { CHANNEL_NAMES } from '../../core/channels.js';
 import { parse as parseYaml } from 'yaml';
 import { CliError } from '../../core/errors.js';
 import { type Override, parseOverride, type ResolvedSetting } from '../../core/settings.js';
+import { SCENARIO_KEYS } from '../../scenario/terminal.js';
 import { integer, nonNegativeInteger, positive } from './context.js';
 import type { Output } from './output.js';
 
@@ -56,7 +57,10 @@ export function addSettingsOptions(
         new Option('--fps <n>', 'capture frames per second (video.fps)').argParser(integer),
       )
       .addOption(
-        new Option('--scale <n>', 'device pixels per CSS pixel (video.scale)').argParser(positive),
+        new Option(
+          '--scale <n>',
+          'device pixels per CSS pixel, a whole number (video.scale)',
+        ).argParser(integer),
       )
       .addOption(
         new Option('--margin <px>', 'background around the window (video.margin)').argParser(
@@ -84,7 +88,7 @@ export function addSettingsOptions(
   return command;
 }
 
-/** The overrides the flags make: named flags first, so a later `--set` wins. */
+/** The overrides the flags make: named flags first, so a `--set` for the same path wins. */
 export function flagOverrides(flags: SettingsFlags): Override[] {
   const named: Override[] = [];
   const add = (key: string, value: unknown): void => {
@@ -98,7 +102,7 @@ export function flagOverrides(flags: SettingsFlags): Override[] {
   add('video.margin', flags.margin);
   add('terminal.font_size', flags.fontSize);
   for (const profile of ['web', 'gif', 'webp', 'webm'] as const) {
-    add(`video.${profile}.max_bytes`, flags.maxBytes);
+    add(`video.${profile}.max_bytes`, flags.maxBytes === 'null' ? null : flags.maxBytes);
   }
   return [...named, ...flags.set.map(parseOverride)];
 }
@@ -114,11 +118,35 @@ export function readSettingsFile(file: string | undefined): unknown {
   } catch {
     throw new CliError(`cannot read settings ${file}`);
   }
+  let raw: unknown;
   try {
-    return parseYaml(text) as unknown;
+    raw = parseYaml(text) as unknown;
   } catch (error) {
     throw new CliError(`${file}: not valid YAML: ${(error as Error).message}`);
   }
+  return knownKeys(raw, file);
+}
+
+/**
+ * `raw` when it is a mapping of keys a scenario may hold, its settings and the fields
+ * settings ignore; empty for an empty file. Any other key is a mistake, such as `vidoe:`,
+ * that would otherwise leave every value it meant to set at its default.
+ */
+export function knownKeys(raw: unknown, file: string): unknown {
+  if (raw === null || raw === undefined) {
+    return {};
+  }
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new CliError(`${file}: settings must be a mapping of keys to values`);
+  }
+  const unknown = Object.keys(raw).filter((key) => !SCENARIO_KEYS.includes(key));
+  if (unknown.length > 0) {
+    throw new CliError(
+      `${file}: unknown ${unknown.length === 1 ? 'key' : 'keys'} ${unknown.map((key) => `"${key}"`).join(', ')} ` +
+        '(`vidtk settings` lists the settings)',
+    );
+  }
+  return raw;
 }
 
 const show = (value: unknown): string =>

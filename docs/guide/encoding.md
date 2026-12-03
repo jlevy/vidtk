@@ -11,7 +11,7 @@ A setting is a dotted path, such as `video.gif.fps`. It resolves in this order:
 1. A command-line flag: `--set <path>=<value>` (repeatable), or a named flag such as
    `--fps` (`video.fps`), `--scale`, `--margin`, `--font-size`, `--max-bytes`, or
    `--channel` (`channel`).
-   A later `--set` wins over a named flag.
+   A `--set` wins over a named flag for the same path, wherever it comes on the line.
 2. The scenario file, where settings sit at the top level beside `steps`, or the file
    `render`, `deliver`, and `serve` read with `--settings` (a scenario file works there
    too).
@@ -23,6 +23,9 @@ A setting is a dotted path, such as `video.gif.fps`. It resolves in this order:
 
 A `--set` value is read as YAML, so `--set video.webp.lossless=true` is a boolean and
 `--set video.web.scale=null` restores “same as the capture”.
+A value with a `#` at its start or after a space, such as `#ffffff`, is taken as written,
+since YAML would read the rest as a comment.
+A settings file is YAML too, so quote such a value there: `foreground: "#ffffff"`.
 To see what you will get before running anything:
 
 ```sh
@@ -76,7 +79,7 @@ default shown matches `DEFAULTS`, so the tables cannot drift from the code.
 | Setting | Default | Typical | Controls, and how to choose |
 | --- | --- | --- | --- |
 | `video.fps` | `60` | 30–60 | Capture rate of the lossless master, and of `verify`. At 220 WPM, keys land about 55 ms apart, so 60 fps shows each keystroke on its own frame; at 30 some keys share a frame. Lowering it saves little, because unchanged frames cost almost nothing to encode. |
-| `video.scale` | `2` | 1–2 | Device pixels per CSS pixel. At 2× glyph edges survive 4:2:0 chroma subsampling, and a 1× delivery downscales cleanly from it. 1× masters are a quarter of the pixels but blur text in the MP4. |
+| `video.scale` | `2` | 1–2 | Device pixels per CSS pixel, a whole number. At 2× glyph edges survive 4:2:0 chroma subsampling, and a 1× delivery downscales cleanly from it. 1× masters are a quarter of the pixels but blur text in the MP4. |
 | `video.margin` | `32` | 0–64 | CSS pixels of background around the window. 0 crops to the window; some margin keeps rounded corners and the shadow, which read as a window rather than a screenshot. |
 | `video.hold_end` | `2` | 1–4 | Seconds the last frame is held after the cast ends, before a player loops: with `tail`, the pause a viewer gets on the final screen. |
 

@@ -40,8 +40,12 @@ export interface MemberReport {
 export interface RemoteResult {
   /** Null when every member is read from its own URL. */
   baseUrl: string | null;
-  /** `complete` holds every member as declared; anything else is a failed check. */
-  verdict: 'complete' | 'absent' | 'partial' | 'mismatch';
+  /**
+   * `complete` holds every member as declared; anything else is a failed check:
+   * `mismatch` serves a member with other bytes, `unreachable` could not be read or
+   * answered neither the file nor its absence, `absent` holds none, `partial` some.
+   */
+  verdict: 'complete' | 'absent' | 'partial' | 'mismatch' | 'unreachable';
   members: MemberReport[];
   problems: string[];
   notes: string[];
@@ -165,7 +169,8 @@ export async function checkRemote(
         'them, then check again',
     );
   } else if (members.some((m) => m.state === 'mismatch' || m.state === 'unreachable')) {
-    verdict = 'mismatch';
+    // Wrong bytes say more than a host that could not be read, which holds none.
+    verdict = members.some((m) => m.state === 'mismatch') ? 'mismatch' : 'unreachable';
     problems.push(...members.flatMap((m) => (m.problem === null ? [] : [m.problem])));
   } else {
     verdict = 'partial';

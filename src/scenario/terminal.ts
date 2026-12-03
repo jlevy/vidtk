@@ -50,6 +50,9 @@ const ScenarioSchema = z.strictObject({
   steps: z.array(Step).min(1),
 });
 
+/** Every top-level key a scenario file may hold: its settings and what the take runs. */
+export const SCENARIO_KEYS: readonly string[] = Object.keys(ScenarioSchema.shape);
+
 export type Step = z.infer<typeof Step>;
 export type Scenario = z.infer<typeof ScenarioSchema> & {
   /** Absolute path of the scenario file. */

@@ -8,6 +8,7 @@ import { resolveSettings } from '../../core/settings.js';
 import { findRepositoryRoot } from '../../publish/git.js';
 import {
   declaredUrls,
+  missingFrom,
   referencedSets,
   type SetRef,
   setsInDirectory,
@@ -40,11 +41,11 @@ function readInput(path: string): string {
 }
 
 /** The sets a directory of manifests or a listing names, and the names that only look like one. */
-function knownSets(source: string, idLength: number): { sets: SetRef[]; unconfirmed: SetRef[] } {
+function knownSets(source: string): { sets: SetRef[]; unconfirmed: SetRef[] } {
   if (source !== '-' && statSync(source, { throwIfNoEntry: false })?.isDirectory()) {
     return { sets: setsInDirectory(source), unconfirmed: [] };
   }
-  return setsInListing(readInput(source), idLength);
+  return setsInListing(readInput(source));
 }
 
 export function registerReferenced(program: Command): void {
@@ -55,7 +56,7 @@ export function registerReferenced(program: Command): void {
     )
     .argument(
       '<file...>',
-      'the files that keep a set, such as README.md as the default branch has it',
+      'every file that keeps a set, in one call: README.md as the default branch has it, and as each open branch has it',
     )
     .option(
       '--unreferenced <source>',
@@ -72,14 +73,13 @@ export function registerReferenced(program: Command): void {
         flagOverrides(opts),
         opts.settings,
       );
-      const idLength = settings.publish.set_id_length;
       // Members served from their own URLs are known by the committed declarations.
       const root = findRepositoryRoot(process.cwd());
       const declared =
         root === null
           ? { urls: [], warnings: [] }
           : declaredUrls(root, settings.publish.declaration);
-      const referenced = referencedSets(files.map(readInput).join('\n'), idLength, declared.urls);
+      const referenced = referencedSets(files.map(readInput), declared.urls);
       if (opts.unreferenced === undefined) {
         for (const warning of declared.warnings) {
           out.warn(warning);
@@ -90,13 +90,13 @@ export function registerReferenced(program: Command): void {
         );
         return;
       }
-      const known = knownSets(opts.unreferenced, idLength);
+      const known = knownSets(opts.unreferenced);
       const warnings = [...declared.warnings];
       warnings.push(
         ...known.unconfirmed.map(
           (ref) =>
-            `${ref.files.join(', ')} ${ref.files.length === 1 ? 'looks' : 'look'} like set ${ref.key}, but its manifest is not listed, so ` +
-            `${ref.files.length === 1 ? 'it is' : 'they are'} not offered for pruning`,
+            `${ref.files.join(', ')} ${ref.files.length === 1 ? 'looks' : 'look'} like set ${ref.key}, but the listing lacks ` +
+            `${missingFrom(ref).join(', ')}, so ${ref.files.length === 1 ? 'it is' : 'they are'} not offered for pruning`,
         ),
       );
       if (referenced.length === 0 && known.sets.length > 0) {
