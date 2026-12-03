@@ -206,19 +206,26 @@ Controls scored 85.0, 90.0, and 68.3, and overall 93, 97, and 89.
   the 100 ms `STILL_WINDOW_MS`, so in profile A’s second run and profile C’s first the
   analysers saw the motion stop and start again and measured no stall.
   A gap past the still window now holds a run of motion when it is no longer than
-  `STALL_MAX_MS`, the change after it moves the cells the change before it moved, and
-  the page’s own frames do not say it was quiet (`PAGE_SHARE`). At both hitches the page
+  `STALL_MAX_MS`, the display moved within the still window on both sides of it, the
+  change after it moves cells in or next to those the change before it moved, and the
+  page’s own frames do not say it was quiet (`PAGE_SHARE`). At both hitches the page
   drew no frame for 83 ms of the gap, a block; a pause between motions is quiet in the
   page’s frames for all of it but the camera’s delay at its start, 21 to 31 ms.
   Every gap over 100 ms in the calibration’s constant motion moved 216 to 2,601 of the
   same cells, and the longest, 288 ms, was the screencast’s own stall while the page
   drew every frame (profile A’s first run).
+  With no bound on its length, the rule holds only the two hitches, 100.3 and 100.1 ms,
+  in all eight runs, over the whole frame and in the lanes.
+  `STALL_MAX_MS` is half again the longer, 150 ms: a page that changes its DOM without
+  showing it never reads quiet, and the bound keeps short the pause such a page can make
+  read as a stall.
 
 The calibration page draws on canvases, which the page helper does not see, so its
 frames are quiet while the lanes move.
 Its hitches read as stalls because the page drew no frame through most of the gap; a
 camera’s own stall in that motion past the still window still reads as a pause, as
-profile A’s 288 ms one did in its first run.
+profile A’s 288 ms one did in its first run, and so does one longer than `STALL_MAX_MS`
+in any motion.
 
 `HITCH_MARGIN_FRAMES` in `src/measure/calibration.ts`, the window around a hitch the
 analysers judge, was tried at 1.5, 2.5, and 3.5 frames on profiles A and B: all 18

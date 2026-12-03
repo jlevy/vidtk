@@ -123,8 +123,9 @@ pointer when the observed moves follow the path vidtk sent.
   No check fails on these numbers, and a retake replaces them with the take.
   Times count from the first input that is not a pointer move.
   A pause while the page is still, or between two inputs such as keys, is not a missed
-  frame; a stall long enough to look like one is, while the motion goes on across it and
-  the page’s own frames, where the take has them, do not show it still.
+  frame; a stall long enough to look like one is, up to `STALL_MAX_MS`
+  (`src/measure/analyse.ts`), when the display moved on both sides of it, the motion
+  goes on across it, and the page’s own frames do not show it quiet.
 - A caption replaced before `captions.min_seconds` fails `captions`: lengthen that
   step’s `hold`.
 - `hygiene` fails visible text naming this machine, its user, or its paths.
