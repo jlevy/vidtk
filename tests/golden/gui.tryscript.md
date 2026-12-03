@@ -155,6 +155,7 @@ load and the first click, a list read twice, and a search sent twice. Its scenar
 $ vidtk audit loading.take
 loading on chrome, 3 s
 2 steps showed a busy state; 4 reads, 2 of them again
+frames: none in the track, so none measured
  0 open  reads 1
      busy: .spinner 500 ms
        main > div.spinner

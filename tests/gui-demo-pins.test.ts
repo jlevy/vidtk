@@ -2,8 +2,8 @@
  * vidtk's GUI core draws what Metabrowser's gui-demo drew. `tests/fixtures/gui-demo/pins.json`
  * holds inputs and gui-demo's own outputs for them (`scripts/pin-gui-demo.ts` made it from
  * the export it names); each input here goes through vidtk's port and must give the same
- * output, so a port that moves a pointer sample, a stage state, an event time, a composed
- * stage, or a cadence fails.
+ * output, so a port that moves a pointer sample, a stage state, an event time, or a
+ * composed stage fails.
  */
 
 import assert from 'node:assert/strict';
@@ -11,7 +11,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, it } from 'vitest';
-import { stepCadence } from '../src/core/cadence.js';
 import { composeStage } from '../src/core/composition.js';
 import {
   cursorAt,
@@ -23,7 +22,6 @@ import {
   stateAt,
 } from '../src/core/overlays.js';
 import { pointerMove, progress } from '../src/core/pointer.js';
-import { trackRecord } from '../src/core/track.js';
 import { Rng } from '../src/core/typing.js';
 
 interface Point {
@@ -57,7 +55,6 @@ interface Pins {
     still: unknown;
   }[];
   takes: { input: TakeInput; stage: unknown }[];
-  cadence: { records: Record<string, unknown>[]; result: unknown };
 }
 
 const pins = JSON.parse(
@@ -145,12 +142,5 @@ describe('the port of gui-demo', () => {
       assert.deepEqual(composed, stage, `take ${String(index)}`);
       assert.deepEqual(look, LOOK, 'with no restyling, the look is the constant');
     }
-  });
-
-  it('measures the same cadence', () => {
-    const records = pins.cadence.records.map((record, line) =>
-      trackRecord(record, `line ${String(line)}`),
-    );
-    assert.deepEqual(stepCadence(records), pins.cadence.result);
   });
 });

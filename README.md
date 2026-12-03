@@ -105,7 +105,7 @@ It never writes into its own package, so it runs the same from a read-only `npx`
 | `deliver <master> -o video [--profile web\|gif\|webp\|webm\|still]` | Derive another delivery from a kept master |
 | `channels [channel]` | List the channel profiles, or show one profile’s values, each with its reason |
 | `serve <cast or take>` | Serve the replay page, or play a GUI take with a scrubber, on localhost |
-| `audit <take>` | List what a GUI take waited on, step by step: busy states shown and requests made again |
+| `audit <take>` | List what a GUI take waited on, step by step: busy states shown, requests made again, and what its frames show |
 | `prepare <scenario> [--base-url url \| --repo o/r --tag t]` | Copy the deliveries to a content-addressed set with its manifest, and print the commands that publish it |
 | `check [base-url] [--manifest file] [--url member=url] [--remote]` | Check that the README embeds the declared set and Git tracks no demo media; with a base URL, `--url`, or `--remote`, read the set back from its host, all or none |
 | `embed [base-url] --manifest file [--url member=url] [--write]` | Print the README embed of a set; `--write` puts it in the README and writes the declaration |
@@ -210,6 +210,10 @@ clock instead, slower but with every frame.
 `vidtk audit out/demo.take` lists, for each step, the busy states the page showed and
 the requests it made again, filmed or not; `audit.ignore` names requests that are not
 reads, such as an event stream.
+It also measures each step’s frames, from the input to the first change and to the
+settle, with frames missed while content moved, one-frame flashes, and blank frames, and
+writes them into the take as `out/demo.take/metrics.json`, which a retake replaces; the
+numbers are advisory.
 `vidtk guide gui` covers the scenario, the target map, and each check in full.
 
 ## Channels

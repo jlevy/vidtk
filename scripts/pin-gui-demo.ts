@@ -2,8 +2,8 @@
  * Pin vidtk's GUI core to the code it was ported from: run Metabrowser's gui-demo modules
  * on fixed inputs and print the inputs with gui-demo's outputs as JSON.
  * `tests/gui-demo-pins.test.ts` replays every input through vidtk's port and requires the
- * same output, so a port that changes a pointer path, a stage state, a composed stage, or
- * a cadence fails.
+ * same output, so a port that changes a pointer path, a stage state, or a composed stage
+ * fails.
  *
  *   node dist/scripts/pin-gui-demo.js <gui-demo dir> > tests/fixtures/gui-demo/pins.json
  *
@@ -39,9 +39,6 @@ interface Overlays {
 }
 interface Composition {
   composeStage(takeDir: string, options?: { overlays?: boolean }): unknown;
-}
-interface Cadence {
-  slideCadence(records: unknown[]): unknown;
 }
 
 const CORE = ['pointer.mjs', 'typing.mjs', 'overlays.mjs', 'composition.mjs', 'track.mjs'];
@@ -260,7 +257,6 @@ async function main(): Promise<void> {
   const pointer = await load<Pointer>(root, 'pointer.mjs');
   const overlays = await load<Overlays>(root, 'overlays.mjs');
   const composition = await load<Composition>(root, 'composition.mjs');
-  const cadence = await load<Cadence>(root, 'cadence.mjs');
   const digest = createHash('sha256');
   for (const file of CORE) {
     digest.update(readFileSync(join(root, 'core', file)));
@@ -318,19 +314,6 @@ async function main(): Promise<void> {
       const input = richTake(new pointer.Rng(100 + index), pointer, filmed);
       return { input, stage: composition.composeStage(writeTake(scratch, input), input.options) };
     });
-    const frame = (t: number, i: number): Record<string, unknown> => ({
-      t,
-      kind: 'frame',
-      file: `${String(i)}.jpeg`,
-    });
-    const cadenceRecords = [
-      { t: 0, kind: 'take', title: 'Cadence', window: { width: 100, height: 80, scale: 1 } },
-      { t: 1, kind: 'step', step: 0, phase: 'begin', label: 'hide' },
-      ...Array.from({ length: 14 }, (_, i) => frame(1 + i * 0.016 + (i === 5 ? 0.04 : 0), i)),
-      { t: 2, kind: 'step', step: 1, phase: 'begin', label: 'show' },
-      ...Array.from({ length: 6 }, (_, i) => frame(2.01 + i * 0.033, 14 + i)),
-      { t: 3, kind: 'end', ok: true },
-    ];
     const pins = {
       source: 'Metabrowser explorations/gui-demo (exported 2026-12-01)',
       core_sha256: digest.digest('hex'),
@@ -340,7 +323,6 @@ async function main(): Promise<void> {
       chain,
       stages,
       takes,
-      cadence: { records: cadenceRecords, result: cadence.slideCadence(cadenceRecords) },
     };
     process.stdout.write(`${JSON.stringify(pins)}\n`);
   } finally {

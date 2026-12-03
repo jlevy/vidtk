@@ -2,9 +2,9 @@
  * End to end for a GUI scenario, through the real programs: `vidtk make` films
  * examples/chrome/tour.yaml in headless Chrome, renders its master, delivers the web MP4, a
  * GIF, WebP, and a still, and every check must pass. `vidtk verify` then passes on the
- * same take on its own, `vidtk audit` reads it, and `vidtk prepare` accepts the
- * deliveries. Opt-in, since it needs Chrome and ffmpeg:
- * `npm run e2e:gui` sets VIDTK_E2E=1.
+ * same take on its own, `vidtk audit` reads it, `vidtk prepare` accepts the deliveries,
+ * and a retake replaces the take the audit measured. Opt-in, since it needs Chrome and
+ * ffmpeg: `npm run e2e:gui` sets VIDTK_E2E=1.
  */
 
 import assert from 'node:assert/strict';
@@ -16,6 +16,7 @@ import { afterAll, describe, it } from 'vitest';
 import { composeStage } from '../src/core/composition.js';
 import { pictureHashes } from '../src/core/frames.js';
 import { findProgram } from '../src/core/tools.js';
+import { METRICS_FILE } from '../src/measure/take.js';
 import type { PrepareResult } from '../src/publish/prepare.js';
 import type { AuditReport } from '../src/verify/audit.js';
 import type { GuiVerifyResult } from '../src/verify/gui.js';
@@ -177,5 +178,13 @@ describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
       set.members.map(({ role }) => role),
       ['webp', 'gif', 'still', 'video', 'manifest'],
     );
+
+    // The audit wrote its metrics into the take; a retake, the guide's next step, replaces
+    // the take and its metrics with it.
+    const take = join(out, 'tour.take');
+    assert.ok(existsSync(join(take, METRICS_FILE)));
+    const retaken = vidtk(['take', TOUR, '--output', take, '--json']);
+    assert.equal(retaken.status, 0, retaken.stderr);
+    assert.ok(!existsSync(join(take, METRICS_FILE)), 'no stale metrics beside the new take');
   });
 });

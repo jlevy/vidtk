@@ -1,14 +1,23 @@
 /**
  * `vidtk audit`: what a person would have seen wait in a GUI take, step by step: the busy
- * states the page showed and the requests it made again (src/verify/audit.ts).
+ * states the page showed and the requests it made again (src/verify/audit.ts), and what
+ * the take's frames show of each step's latency and smoothness (src/measure/). The frame
+ * metrics are written into the take directory as `metrics.json`, which a retake replaces
+ * with the rest of the take; they are advisory, and no check fails on them. Measuring
+ * decodes the frames with ffmpeg; without it, or when the frames cannot be measured, the
+ * audit lists the rest, says why the frames were not measured, and exits 0.
  */
 
 import { join } from 'node:path';
 import type { Command } from 'commander';
 import { CliError } from '../../core/errors.js';
 import { parseOverride } from '../../core/settings.js';
-import { readTrack } from '../../core/track.js';
+import { writeJsonAtomic } from '../../core/fsutil.js';
+import { whichProgram } from '../../core/tools.js';
+import { ofKind, readTrack, type TrackRecord } from '../../core/track.js';
 import { isTakeDir, takeSettings } from '../../gui/receipt.js';
+import { metricsSummary, stepMetricLines } from '../../measure/report.js';
+import { METRICS_FILE, type Metrics, measureTake } from '../../measure/take.js';
 import { type AuditReport, auditTrack } from '../../verify/audit.js';
 import { context } from '../lib/context.js';
 import type { Output } from '../lib/output.js';
@@ -24,14 +33,49 @@ const REQUEST_CHARS = 150;
 /** The most repeated requests listed after the steps. */
 const REPEATED_LISTED = 25;
 
-function auditLines(out: Output, report: AuditReport): string[] {
+/** The frames' line when nothing was measured, by the reason. */
+const UNMEASURED = {
+  none: 'frames: none in the track, so none measured',
+  ffmpeg: 'frames: not measured, since ffmpeg is not on PATH',
+} as const;
+
+/** What measuring a take's frames came to: metrics, or the line that says why there are none. */
+type Measured = { metrics: Metrics; unmeasured: null } | { metrics: null; unmeasured: string };
+
+/**
+ * Measure a take's frames, or say why not. The metrics are advisory, so a take that cannot
+ * be measured (a frame file gone, ffmpeg failing or overrunning its bound) is reported in
+ * the frames' line, and the rest of the audit stands.
+ */
+function measure(takeDir: string, records: readonly TrackRecord[]): Measured {
+  if (ofKind(records, 'frame').length === 0) {
+    return { metrics: null, unmeasured: UNMEASURED.none };
+  }
+  if (whichProgram('ffmpeg') === undefined) {
+    return { metrics: null, unmeasured: UNMEASURED.ffmpeg };
+  }
+  try {
+    const metrics = measureTake(takeDir, records);
+    return metrics === null
+      ? { metrics: null, unmeasured: UNMEASURED.none }
+      : { metrics, unmeasured: null };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return { metrics: null, unmeasured: `frames: not measured: ${reason}` };
+  }
+}
+
+function auditLines(out: Output, report: AuditReport, measured: Measured): string[] {
   const { totals } = report;
+  const { metrics } = measured;
   const lines = [
     `${report.title ?? 'a take'} on ${report.backend ?? '?'}, ${String(report.duration_seconds ?? '?')} s`,
     `${String(totals.busy_steps)} steps showed a busy state; ${String(totals.reads)} reads, ` +
       `${String(totals.again)} of them again`,
+    metrics === null ? measured.unmeasured : metricsSummary(metrics),
     ...report.failures.map((failure) => `${out.colors.error('FAILED')} ${failure}`),
   ];
+  const steps = new Map(metrics === null ? [] : metrics.steps.map((step) => [step.step, step]));
   for (const step of report.steps) {
     const busy = Object.entries(step.busy_ms).map(
       ([selector, ms]) => `${selector} ${String(ms)} ms`,
@@ -40,6 +84,10 @@ function auditLines(out: Output, report: AuditReport): string[] {
     lines.push(
       `${String(step.step + 1).padStart(2)} ${step.label}${ready}  reads ${String(step.reads)}`,
     );
+    const frames = steps.get(step.step);
+    if (frames !== undefined) {
+      lines.push(...stepMetricLines(frames));
+    }
     if (busy.length > 0) {
       lines.push(
         `     busy: ${busy.join(', ')}`,
@@ -71,7 +119,9 @@ function auditLines(out: Output, report: AuditReport): string[] {
 export function registerAudit(program: Command): void {
   program
     .command('audit')
-    .description('list what a GUI take waited on: busy states and repeated requests, by step')
+    .description(
+      'list what a GUI take waited on, by step: busy states, repeated requests, and what its frames show',
+    )
     .argument('<take>', 'the GUI take directory (`take`, or `make`’s *.take)')
     .option(
       '--set <path=value>',
@@ -86,7 +136,25 @@ export function registerAudit(program: Command): void {
       }
       const { settings } = takeSettings(takeDir, opts.set.map(parseOverride));
       const ignore = settings.audit.ignore.map((source) => new RegExp(source));
-      const report = auditTrack(readTrack(join(takeDir, 'track.jsonl')), ignore);
-      out.result(report, auditLines(out, report).join('\n'));
+      const records = readTrack(join(takeDir, 'track.jsonl'));
+      const report = auditTrack(records, ignore);
+      const measured = measure(takeDir, records);
+      const warnings: string[] = [];
+      if (measured.metrics !== null) {
+        const file = join(takeDir, METRICS_FILE);
+        try {
+          writeJsonAtomic(file, measured.metrics);
+          out.note(`wrote ${file}`);
+        } catch (error) {
+          // A take on read-only storage is still audited; only its metrics stay unsaved.
+          const warning = `could not write ${file}: ${error instanceof Error ? error.message : String(error)}`;
+          warnings.push(warning);
+          out.warn(warning);
+        }
+      }
+      out.result(
+        { ...report, ...measured, warnings },
+        auditLines(out, report, measured).join('\n'),
+      );
     });
 }
