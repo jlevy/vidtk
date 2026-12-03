@@ -5,17 +5,21 @@ title: "Plan: measure UX smoothness from calibrated video capture"
 kind: task
 status: in_progress
 priority: 2
-version: 4
+version: 8
 delegate: claude-code@spud10
 labels: []
 dependencies: []
 child_order_hints:
   - is-01m8x1e70dt0ny0n4x90nphe21
   - is-01m8x1e7c76yhg8jnpyjc28219
+  - is-01m8x6z13nzqbwhj35rnpqsmbh
+  - is-01m8x6z5j84d78w9p1bx63w663
+  - is-01m8x6z5x2fh2m4kvrf9mek1z1
+  - is-01m8x6z67ybh2xvjjp32m51r7x
 hold: null
 hold_until: null
 created_at: 2026-12-03T03:44:38.419Z
-updated_at: 2026-12-03T04:08:43.142Z
+updated_at: 2026-12-03T05:45:21.917Z
 started_at: 2026-12-03T03:44:42.912Z
 ---
 Plan spec for calibrating vidtk's cameras and measuring transition latency, pacing, motion, layout shift, and A/B differences from captured frames. Docs only.
