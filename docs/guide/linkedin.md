@@ -1,6 +1,7 @@
 # LinkedIn
 
-A demo uploaded to a LinkedIn post, where it plays muted in the feed.
+Upload an MP4 to a LinkedIn post.
+It plays muted in the feed.
 
 ## What to Make
 
@@ -8,7 +9,7 @@ A demo uploaded to a LinkedIn post, where it plays muted in the feed.
 vidtk make demo.yaml --channel linkedin
 ```
 
-The profile’s values, each of which a flag or the scenario overrides:
+Override these settings in the scenario or on the command line.
 
 {{values}}
 
@@ -26,7 +27,6 @@ The profile’s values, each of which a flag or the scenario overrides:
 ## Host and Embed
 
 Upload the MP4 when writing a post, in LinkedIn’s web or mobile app.
-vidtk calls no host, so there is no command to print here.
 
 ## Platform Limits
 

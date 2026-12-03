@@ -1,7 +1,8 @@
 # Slides
 
-A demo placed on a slide in PowerPoint, Keynote, or Google Slides, which plays in the
-presentation without a network.
+Use an H.264 MP4 for playback in a presentation and a still for handouts.
+PowerPoint and Keynote can use a local file.
+Google Slides plays the video from Drive.
 
 ## What to Make
 
@@ -9,7 +10,7 @@ presentation without a network.
 vidtk make demo.yaml --channel slides
 ```
 
-The profile’s values, each of which a flag or the scenario overrides:
+Override these settings in the scenario or on the command line.
 
 {{values}}
 
@@ -25,8 +26,6 @@ The profile’s values, each of which a flag or the scenario overrides:
 - **Keynote:** drag the MP4 onto the slide; it plays when the slide appears or on a
   click, as the Movie inspector sets.
 - **Google Slides:** upload the MP4 to Google Drive, then Insert, Video, Google Drive.
-
-vidtk calls no host, so there is no command to print here.
 
 ## Platform Limits
 

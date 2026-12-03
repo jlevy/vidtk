@@ -1,11 +1,9 @@
 # PyPI Project Page
 
-The README on a project’s pypi.org page.
-PyPI keeps `<picture>` but strips `<source>` and `<video>`, so it shows only the
-`<img>`, and it loads that image through its own camo proxy, which refuses any response
-not typed `image/*`. When the README is the same file as the repository’s, use the
-`github-readme` profile and host on attachments; this profile is for a README that only
-PyPI shows.
+PyPI keeps a README’s `<picture>` element but strips `<source>` and `<video>`. Its image
+proxy loads the fallback `<img>` only if the host serves it with an `image/*` content
+type. If the same README appears on GitHub, use the `github-readme` profile and host the
+images as attachments.
 
 ## What to Make
 
@@ -13,7 +11,7 @@ PyPI shows.
 vidtk make demo.yaml --channel pypi
 ```
 
-The profile’s values, each of which a flag or the scenario overrides:
+Override these settings in the scenario or on the command line.
 
 {{values}}
 
@@ -23,9 +21,8 @@ The profile’s values, each of which a flag or the scenario overrides:
 
 ## Host and Embed
 
-Host the images where they are served with their real `image/*` type.
-GitHub issue attachments are; GitHub release assets are served as
-`application/octet-stream`, which PyPI’s proxy refuses.
+GitHub issue attachments serve the required image type.
+GitHub release assets use `application/octet-stream`, which PyPI’s proxy refuses.
 `vidtk guide github` gives the `gh` commands for attachments.
 A static site or bucket that sets `Content-Type: image/gif` works too: check with
 `curl -sI <url>` that the type is `image/*` before publishing.
