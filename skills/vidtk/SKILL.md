@@ -89,8 +89,10 @@ Add `--json` to any command for machine-readable results; exit 1 means a check f
 ## Publish to a README
 
 Never commit demo media. The loop: `prepare` → upload the set to a host →
-`check <base-url> --manifest <m> && embed <base-url> --manifest <m> --write` → commit; later,
-`referenced --unreferenced` lists old sets to prune. A host that gives each upload its own
+`check <base-url> --manifest <m> && embed <base-url> --manifest <m> --write`, each with
+`--settings demo.yaml` → commit; later, `referenced --unreferenced`, naming every README
+that keeps a set in one call, lists old sets to prune. Run the commands `prepare` prints,
+which carry these flags. A host that gives each upload its own
 URL (GitHub attachments) takes `--url <member>=<url>` per file instead of the base URL.
 vidtk prints each step as a command and runs none of them; uploading and deleting change a
 host people can see, so get the user’s yes first.
