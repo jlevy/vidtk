@@ -5,16 +5,17 @@ title: Stabilize and verify vidtk main stack and downstream submodules
 kind: task
 status: in_progress
 priority: 1
-version: 8
+version: 9
 delegate: codex-vidtk-stabilization
 labels: []
 dependencies: []
 child_order_hints:
   - is-01m8wwrvqh7vj621ppvh3yy4e0
+  - is-01m8x09h5x3kd6f14frdj7xggz
 hold: null
 hold_until: null
 created_at: 2026-12-03T00:33:13.769Z
-updated_at: 2026-12-03T03:33:44.451Z
+updated_at: 2026-12-03T03:48:40.765Z
 started_at: 2026-12-03T00:33:25.887Z
 ---
 
