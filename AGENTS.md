@@ -1,8 +1,8 @@
 # Agent Instructions
 
 vidtk (video toolkit) makes demo videos of software from scripts.
-It is one TypeScript npm package, `vidtk`, run with no install through
-`npx vidtk@<version>`. Read the [README](README.md) first, then the
+It is one TypeScript npm package, `vidtk-cli`, run with no install through
+`npx vidtk-cli@<version>`. Read the [README](README.md) first, then the
 [development guide](docs/development.md) and the
 [supply-chain policy](SUPPLY-CHAIN-SECURITY.md).
 

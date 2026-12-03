@@ -31,16 +31,16 @@ node dist/src/cli/bin.cjs make examples/terminal/hello.yaml --out out/
 Projects that pin vidtk as a Git submodule use the same build.
 See the [submodule workflow](docs/development.md#use-vidtk-as-a-submodule).
 
-Once a version is on npm, run it without a checkout:
+The npm package `vidtk-cli` installs the `vidtk` command. Run it without a checkout:
 
 ```sh
-npx vidtk@0.1.0 doctor
-npx vidtk@0.1.0 make demo.yaml --out out/
+npx vidtk-cli@0.1.0 doctor
+npx vidtk-cli@0.1.0 make demo.yaml --out out/
 ```
 
 Pin the version when using `npx`. A project with vidtk pinned as a dev dependency can
 run its installed copy with `npx vidtk`. For a global install, use
-`npm install -g vidtk@0.1.0`.
+`npm install -g vidtk-cli@0.1.0`.
 
 ## Recording a Demo
 

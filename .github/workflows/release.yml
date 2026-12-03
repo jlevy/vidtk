@@ -159,9 +159,9 @@ jobs:
       - run: node dist/scripts/release.js verify-artifact "$RUNNER_TEMP/release"
       - run: npm run e2e
       - run: npm run e2e:gui
-      - run: npm run check:package -- --tarball "$RUNNER_TEMP/release/vidtk-${{ needs.plan.outputs.version }}.tgz"
-      - run: npm run ci:zero-install -- --tarball "$RUNNER_TEMP/release/vidtk-${{ needs.plan.outputs.version }}.tgz"
-      - run: npm run ci:zero-install -- --tarball "$RUNNER_TEMP/release/vidtk-${{ needs.plan.outputs.version }}.tgz" --gui
+      - run: npm run check:package -- --tarball "$RUNNER_TEMP/release/vidtk-cli-${{ needs.plan.outputs.version }}.tgz"
+      - run: npm run ci:zero-install -- --tarball "$RUNNER_TEMP/release/vidtk-cli-${{ needs.plan.outputs.version }}.tgz"
+      - run: npm run ci:zero-install -- --tarball "$RUNNER_TEMP/release/vidtk-cli-${{ needs.plan.outputs.version }}.tgz" --gui
 
   publish-npm:
     name: Publish to npm and verify
