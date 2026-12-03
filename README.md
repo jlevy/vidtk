@@ -19,7 +19,19 @@ Terminal demos also need [asciinema](https://github.com/asciinema/asciinema) 3.x
 native macOS window, use macOS 14.4 or later and Swift 6 or later.
 `vidtk doctor` reports the tools it finds.
 
-Build and run from a checkout:
+The npm package `vidtk-cli` installs the `vidtk` command.
+Try the latest version without installing it globally.
+
+```sh
+npx vidtk-cli@latest doctor
+```
+
+Pin a version to keep a script reproducible.
+If your project installs `vidtk-cli` as a dev dependency, run it with `npx vidtk`. For a
+global install, use `npm install -g vidtk-cli@0.2.0`.
+
+<details>
+<summary>Build from a checkout</summary>
 
 ```sh
 npm ci
@@ -31,17 +43,7 @@ node dist/src/cli/bin.cjs make examples/terminal/hello.yaml --out out/
 Projects that pin vidtk as a Git submodule use the same build.
 See the [submodule workflow](docs/development.md#use-vidtk-as-a-submodule).
 
-The npm package `vidtk-cli` installs the `vidtk` command.
-Run it without a checkout:
-
-```sh
-npx vidtk-cli@0.2.0 doctor
-npx vidtk-cli@0.2.0 make demo.yaml --out out/
-```
-
-Pin the version when using `npx`. A project with `vidtk-cli` pinned as a dev dependency
-can run its installed copy with `npx vidtk`. For a global install, use
-`npm install -g vidtk-cli@0.2.0`.
+</details>
 
 ## Recording a Demo
 
@@ -61,15 +63,64 @@ asciinema records their output and timing.
 [xterm.js](https://github.com/xtermjs/xterm.js) renders the recording frame by frame, so
 a command that took two seconds on your machine takes two seconds in the video.
 
+In this recording, vidtk runs from npm, prints the YAML scenario, and records its
+commands into another video.
+
+<!-- vidtk:record-a-demo -->
+<!-- /vidtk:record-a-demo -->
+
+Save the scenario shown in the video as `commands.yaml`.
+
 ```yaml
-title: "Node.js version"
+title: 'A short shell session'
+terminal: { cols: 48, rows: 8 }
+video: { fps: 30, scale: 1 }
+hold: 0.8
 steps:
+  - run: echo "Hello!"
   - run: node --version
-    hold: 1.5
 ```
 
-Add `comment` steps to narrate, or set `typing.seed` to repeat a typing pattern.
-The [terminal example](examples/terminal/hello.yaml) shows both.
+```sh
+npx --yes vidtk-cli@0.2.0 make commands.yaml --out out
+```
+
+Open `out/commands.mp4` to watch the shell session.
+
+<details>
+<summary>Scenario that records the video above</summary>
+
+Save this as `record-a-demo.yaml` next to `commands.yaml`. A `comment` step types a line
+for the viewer. A `run` step types a command and executes it.
+
+```yaml
+title: 'Record a terminal demo with vidtk'
+terminal: { cols: 74, rows: 18 }
+typing: { seed: 27 }
+video: { scale: 1, webp: { width: 1100 } }
+publish:
+  alt: 'A terminal runs vidtk from npm, shows the YAML scenario, and makes an MP4.'
+steps:
+  - comment: '# vidtk recorded the video you are watching.'
+  - run: npx --yes vidtk-cli@0.2.0 --version
+  - comment: '# List the commands you want to record in YAML.'
+  - run: cat commands.yaml
+    hold: 2
+  - run: npx --yes vidtk-cli@0.2.0 --quiet make commands.yaml --out out
+    hold: 3
+```
+
+The README preset needs an FFmpeg build with `libwebp_anim`. `vidtk doctor` checks for
+it.
+
+```sh
+npx --yes vidtk-cli@0.2.0 make record-a-demo.yaml --out out/readme --channel github-readme
+```
+
+Both files are in the
+[terminal examples](https://github.com/jlevy/vidtk/tree/main/examples/terminal).
+
+</details>
 
 ### Web
 
