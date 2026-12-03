@@ -376,10 +376,8 @@ Each phase is a stacked pull request with its own beads.
   and the flash) with their frames stored as PNG at the analysis size, which vidtk reads
   without ffmpeg, so the golden runs where ffmpeg is not installed.
 - A Chrome integration test that captures the calibration page and recovers every
-  positive control within tolerance; it runs where Chrome runs in CI. It excepts the
-  four-frame hitch, which the frame analysers’ still window misses through the
-  screencast in some runs (vt-i5hr;
-  [the calibration research](../../research/research-2026-12-02-capture-calibration.md)).
+  positive control within tolerance, each hitch to within a frame of its size; it runs
+  where Chrome runs in CI.
 - The macOS integration test runs on a Mac with the in-process host, never with computer
   use, and needs no privacy grant beyond the app’s own window.
 

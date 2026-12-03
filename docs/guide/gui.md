@@ -123,7 +123,8 @@ pointer when the observed moves follow the path vidtk sent.
   No check fails on these numbers, and a retake replaces them with the take.
   Times count from the first input that is not a pointer move.
   A pause while the page is still, or between two inputs such as keys, is not a missed
-  frame.
+  frame; a stall long enough to look like one is, while the motion goes on across it and
+  the page’s own frames, where the take has them, do not show it still.
 - A caption replaced before `captions.min_seconds` fails `captions`: lengthen that
   step’s `hold`.
 - `hygiene` fails visible text naming this machine, its user, or its paths.
@@ -162,11 +163,11 @@ Each dimension gets a grade from its score, and the overall score weighs them as
 The report starts with what a profile of this camera can measure: latency to within so
 many milliseconds, stalls of so many frames or more, missed frames and drop rates above
 the camera’s own, and whether one-frame flashes and layout shifts show.
-Its first line sums that up, such as “Good (97): trust stalls of 6+ frames, 1-frame
-flashes and layout shifts; latency to ±19 ms; not stalls under 6 frames.”
+Its first line sums that up, such as “Good (97): trust stalls of 17+ frames, 1-frame
+flashes and layout shifts; latency to ±21 ms; not stalls under 17 frames.”
 For any dimension below good it names the likely cause from the runs’ evidence (a busy
-machine, frames missed while the driver sent input, frames out of order, a known limit
-of the frame analysers) and what to try.
+machine, frames missed while the driver sent input, frames out of order, a hitch the
+frame analysers miscounted) and what to try.
 
 The command exits 0 whenever it writes a profile.
 `--min-quality good` (or a score such as `90`, or `delivery=95` for one dimension) makes
