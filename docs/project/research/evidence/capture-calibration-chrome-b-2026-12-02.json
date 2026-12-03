@@ -12,13 +12,13 @@
   "repeats": 3,
   "expected_interval_ms": 16.7,
   "refresh_hz": 59.9,
-  "summary": "Good (97): trust stalls of 6+ frames, 1-frame flashes and layout shifts; latency to ±19 ms; not stalls under 6 frames.",
+  "summary": "Excellent (100): trust stalls of 6+ frames, 1-frame flashes and layout shifts; latency to ±19 ms; not stalls under 6 frames.",
   "quality": {
-    "score": 97.2,
-    "gap": 2.8,
-    "grade": "good",
-    "runs": [96.6, 97.7, 97.2],
-    "spread": 1.1,
+    "score": 99.6,
+    "gap": 0.4,
+    "grade": "excellent",
+    "runs": [99.6, 97.7, 99.9],
+    "spread": 2.2,
     "dimensions": {
       "delivery": {
         "score": 99.4,
@@ -48,13 +48,13 @@
         "value": "intervals off by 0.08 frames on average"
       },
       "controls": {
-        "score": 90,
-        "gap": 10,
-        "grade": "fair",
+        "score": 100,
+        "gap": 0,
+        "grade": "excellent",
         "weight": 25,
-        "runs": [88.3, 100, 90],
-        "spread": 11.7,
-        "value": "11 of 15 measured near their size"
+        "runs": [100, 100, 100],
+        "spread": 0,
+        "value": "15 of 15 measured near their size"
       },
       "fidelity": {
         "score": 100,
@@ -75,13 +75,13 @@
         "value": "late page frames 0.0% with the camera, 0.0% without"
       },
       "stability": {
-        "score": 98.9,
-        "gap": 1.1,
+        "score": 97.8,
+        "gap": 2.2,
         "grade": "good",
         "weight": 5,
         "runs": [],
         "spread": null,
-        "value": "overall scores within 1.1 points over 3 runs"
+        "value": "overall scores within 2.2 points over 3 runs"
       }
     }
   },
@@ -104,11 +104,11 @@
       },
       {
         "slots": 32,
-        "missed": 6
+        "missed": 5
       },
       {
         "slots": 64,
-        "missed": 6
+        "missed": 5
       },
       {
         "slots": 128,
@@ -119,9 +119,9 @@
         "missed": 6
       }
     ],
-    "dropped_pct": 10,
-    "hitch_ms_per_s": 11.3,
-    "stall_size_error_frames": 1,
+    "dropped_pct": 8.3,
+    "hitch_ms_per_s": 9,
+    "stall_size_error_frames": 0,
     "transition_ms": 0.1,
     "flash": {
       "measured": 3,
@@ -132,23 +132,7 @@
       "runs": 3
     }
   },
-  "causes": [
-    {
-      "dimension": "controls",
-      "cause": "hitch1 (run 1): the analysers counted a 1-frame hitch as 2, though the camera's frames show it at its size (a known limit, vt-hhor)",
-      "remedy": "read a stall’s size as up to a frame long"
-    },
-    {
-      "dimension": "controls",
-      "cause": "hitch2 (run 1): the analysers counted a 2-frame hitch as 3, though the camera's frames show it at its size (a known limit, vt-hhor)",
-      "remedy": "read a stall’s size as up to a frame long"
-    },
-    {
-      "dimension": "controls",
-      "cause": "hitch4 (run 3): the analysers counted a 4-frame hitch as 5, though the camera's frames show it at its size (a known limit, vt-hhor)",
-      "remedy": "read a stall’s size as up to a frame long"
-    }
-  ],
+  "causes": [],
   "measures": {
     "refresh_ms": {
       "runs": [16.7, 16.7, 16.7],
@@ -206,18 +190,18 @@
       "spread": 0
     },
     "camera_stall_frames": {
-      "runs": [5, 3, 3],
+      "runs": [5, 3, 2],
       "median": 3,
-      "spread": 2
+      "spread": 3
     },
     "camera_dropped_pct": {
-      "runs": [8.3, 10, 5],
+      "runs": [8.3, 8.3, 5],
       "median": 8.3,
-      "spread": 5
+      "spread": 3.3
     },
     "camera_hitch_ms_per_s": {
-      "runs": [11.3, 9, 5.3],
-      "median": 9,
+      "runs": [9, 6.8, 3],
+      "median": 6.8,
       "spread": 6
     },
     "input_to_first_frame_median_ms": {
@@ -378,7 +362,7 @@
           }
         ],
         "worst_window_dropped_pct": 8.3,
-        "hitch_ms_per_s": 11.3
+        "hitch_ms_per_s": 9
       },
       "out_of_order": {
         "arrival": 0,
@@ -513,8 +497,8 @@
           "frame": 734,
           "filmed": true,
           "expected": 1,
-          "measured": 2,
-          "score": 0.6666666666666666,
+          "measured": 1,
+          "score": 1,
           "camera_measured": 1,
           "unit": "frames",
           "note": "a stall of 44.8 ms; the page saw 33.3 ms between its frames"
@@ -526,8 +510,8 @@
           "frame": 800,
           "filmed": true,
           "expected": 2,
-          "measured": 3,
-          "score": 0.75,
+          "measured": 2,
+          "score": 1,
           "camera_measured": 2,
           "unit": "frames",
           "note": "a stall of 58.8 ms; the page saw 50 ms between its frames"
@@ -705,27 +689,27 @@
           },
           {
             "slots": 16,
-            "missed": 5
+            "missed": 4
           },
           {
             "slots": 32,
-            "missed": 6
+            "missed": 5
           },
           {
             "slots": 64,
-            "missed": 6
+            "missed": 5
           },
           {
             "slots": 128,
-            "missed": 6
+            "missed": 5
           },
           {
             "slots": 256,
-            "missed": 6
+            "missed": 5
           }
         ],
-        "worst_window_dropped_pct": 10,
-        "hitch_ms_per_s": 9
+        "worst_window_dropped_pct": 8.3,
+        "hitch_ms_per_s": 6.8
       },
       "out_of_order": {
         "arrival": 1,
@@ -1040,7 +1024,7 @@
         "mean_error_frames": 0.08
       },
       "floor": {
-        "longest_stall_frames": 3,
+        "longest_stall_frames": 2,
         "missed_in_window": [
           {
             "slots": 4,
@@ -1072,7 +1056,7 @@
           }
         ],
         "worst_window_dropped_pct": 5,
-        "hitch_ms_per_s": 5.3
+        "hitch_ms_per_s": 3
       },
       "out_of_order": {
         "arrival": 0,
@@ -1207,8 +1191,8 @@
           "frame": 731,
           "filmed": true,
           "expected": 1,
-          "measured": 2,
-          "score": 0.6666666666666666,
+          "measured": 1,
+          "score": 1,
           "camera_measured": 1,
           "unit": "frames",
           "note": "a stall of 42.4 ms; the page saw 33.3 ms between its frames"
@@ -1233,8 +1217,8 @@
           "frame": 898,
           "filmed": true,
           "expected": 4,
-          "measured": 5,
-          "score": 0.8333333333333334,
+          "measured": 4,
+          "score": 1,
           "camera_measured": 4,
           "unit": "frames",
           "note": "a stall of 98.1 ms; the page saw 83.3 ms between its frames"
