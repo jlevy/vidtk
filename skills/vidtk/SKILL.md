@@ -22,7 +22,7 @@ If the pinned version is on npm, you can run it without a checkout:
 
 ```sh
 if command -v vidtk >/dev/null 2>&1; then vidtk doctor
-else npx --yes vidtk-cli@0.1.2 doctor; fi
+else npx --yes vidtk-cli@0.2.0 doctor; fi
 ```
 
 `vidtk doctor` names each program the pipeline needs, whether it is there, and how to
