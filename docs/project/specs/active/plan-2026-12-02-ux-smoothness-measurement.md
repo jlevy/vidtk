@@ -1,27 +1,23 @@
-# Plan: Measuring UX Smoothness from Video
+# Plan for Measuring UX Continuity
 
 **Date:** 2026-12-02
 
 **Author:** Claude (agent), for the vidtk maintainer
 
-**Status:** Draft, for review; nothing here is implemented
+**Status:** Proposed.
+The measurement phases are tracked in separate pull requests.
 
 ## Overview
 
-vidtk already films scripted runs of web apps, native windows, and terminals, and it
-records when each step was sent, when the screen first changed, and when it settled.
-This plan turns that into a measurement tool: one that says, from the frames it
-captured, whether a transition was prompt and smooth, whether anything jumped, flashed,
-or stalled, and whether a new version of an app is as responsive as the old one.
+Use the same script to record a demo and inspect its transitions.
+The first phase reports the time to visible change, settling, and gaps between captured
+changes. It also flags flashes and blank frames in GUI takes.
 
-It works in two stages.
-First, vidtk measures its own camera against a calibration page whose motion is known
-exactly, so every later number comes with the camera’s resolution and noise floor beside
-it. Then it measures the app, step by step, against budgets the scenario declares, and
-compares two builds with paired statistics.
-
-The same scenario that films a demo measures the app, so a project gets both from one
-script.
+A second phase uses a test page with known motion and deliberate defects to see what
+each capture backend can resolve.
+Treat gaps with insufficient evidence as uncertain.
+Per-step budgets and comparisons between app builds need repeatable calibration results
+before they can gate CI.
 
 ## Goals
 
@@ -69,7 +65,7 @@ script.
     It was meant to be deterministic and in practice is not.
   - macOS `camera-window` uses ScreenCaptureKit through the in-process host.
     It keeps only complete frames and reports delivered, repeated, and idle frames and
-    the largest gap. This backend lives on the `phase-2-macos` branch, not yet on main.
+    the largest gap. See the [macOS host guide](../../../macos-host.md).
   - Terminal takes record bytes, not paint.
 - **Per step**, `StepResult` records `first_change_ms`, `ready_ms`, `still_ms`, and the
   frame count. The track (`track.jsonl`) holds every frame, input, wait, and busy record;
@@ -115,13 +111,9 @@ script.
 | GUIWatcher, MobileGUIPerf | Research that finds lag in Android screencasts | Research code, Android only |
 | CLS and INP definitions | Standard scoring for layout shift and input latency | Need in-page observers, which WebKit lacks |
 
-No tool does what this plan proposes: scripted interactions across a Chrome tab, a
-native WebKit window, and a terminal; measured from the frames a calibrated camera
-captured; budgeted per step; compared between builds; and filmed into a demo by the same
-run. vidtk is close already, since it owns the scenario, the cameras, and the track.
-The pieces worth borrowing are the FCAT colour bar and TestUFO patterns for calibration,
+The proposed design uses FCAT colour bars and TestUFO patterns for calibration,
 Chromium’s dropped-frame windows and Apple’s hitch ratio for pacing, the CLS formula for
-shifts, INP for input latency, and browsertime’s paired statistics for comparison.
+shifts, and browsertime’s paired statistics for comparison.
 
 ## Design
 
@@ -162,14 +154,13 @@ since the core is what makes builds and engines comparable.
 no dependencies, draws on every animation frame:
 
 - **A frame-ID barcode:** a Gray-coded strip of the frame counter and of
-  `performance.now()`, readable from any captured frame, so the analyser knows exactly
-  which app frames the camera saw, skipped, or repeated.
+  `performance.now()` lets the analyser identify frames when the strip decodes.
 - **An FCAT-style colour bar** that cycles through a fixed colour sequence, so a missing
   colour is a dropped frame and a split bar is a torn or partial frame.
 - **Constant-velocity motion:** bars sliding at known pixels per frame and lines
   rotating at known degrees per frame, so judder shows as uneven displacement.
 - **Full-screen transitions** of known duration and easing: a fade, a slide, and a wipe,
-  each started by a scripted step, so latency and settle time have exact answers.
+  each started by a scripted step, with the page’s own timings as a reference.
 - **Markers:** a key-colour flash on each input, so input-to-change latency has a known
   zero.
 - **Positive controls:** on cue, the page injects a hitch of 1, 2, and 4 frames by
@@ -212,7 +203,7 @@ plus a margin.
 
 | Metric | Definition | Source |
 | --- | --- | --- |
-| Input to first change | Input sent to the first captured frame that differs in the step’s region; the INP analogue | Core |
+| Input to first change | Time from the input to the first captured frame that differs in the step’s region | Core |
 | Settle time | Input to the first frame after which nothing changes for the still window | Core (exists as `ready_ms`, `still_ms`) |
 | Pacing | Display-change intervals while the region moves; dropped-frame percentage over the worst 1 s window and p95; longest stall | Core, cross-checked by Web tracing |
 | Hitch ratio | Milliseconds of stall per second of motion, Apple’s measure | Core |
@@ -308,8 +299,8 @@ Each phase is a stacked pull request with its own beads.
 
 - [ ] `stage/calibrate.html` with the barcode, colour bar, motion, transitions, markers,
   and positive controls.
-- [ ] `vidtk calibrate` for Chrome screencast and the terminal; macOS once its backend
-  lands on main.
+- [ ] `vidtk calibrate` for Chrome screencast and the terminal.
+  Validate support for the macOS capture backends separately.
 - [ ] Measure the profiles on an idle and a loaded Mac and on a Linux CI runner; set the
   floors and default repeat counts from those measurements, recorded beside the
   constants.
