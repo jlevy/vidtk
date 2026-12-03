@@ -76,9 +76,9 @@ script.
   the receipt (`receipt.json`) holds camera statistics and the machine’s load.
 - **Settling** (`src/core/helper.ts`) treats a page as still when no DOM mutation,
   resize, or running animation happened over `wait.still_frames` frames.
-- **Cadence** (`src/core/cadence.ts`) computes, for named steps, frames delivered, the
-  largest gap, and missed frames at 60 Hz.
-  Nothing calls it outside its tests.
+- **Cadence** (`src/core/cadence.ts`, replaced in Phase A by `src/measure/`) computed,
+  for named steps, frames delivered, the largest gap, and missed frames at 60 Hz.
+  Nothing called it outside its tests.
 - **Checks** (`src/verify/gui.ts`) judge the take as a recording: waits resolved, input
   landed, holds long enough, no loading state on screen, captions placed.
   None judges the app’s speed or smoothness.
@@ -298,11 +298,12 @@ Each phase is a stacked pull request with its own beads.
 
 ### Phase A: The Analyser Core on Existing Takes
 
-- [ ] A frame-analysis module over the track’s frames: change detection per region,
-  input-to-change, settle, stalls, and display-change intervals.
-- [ ] Wire `stepCadence` into the report as an advisory section.
-- [ ] Synthetic-frame fixtures with injected defects and clean controls.
-- [ ] `metrics.json` written beside existing takes; no new checks yet.
+- [x] A frame-analysis module over the track’s frames (`src/measure/`): change detection
+  per region, input-to-change, settle, stalls, and display-change intervals.
+- [x] Replace `stepCadence` with the analyser’s pacing, reported by `vidtk audit` as
+  advisory.
+- [x] Synthetic-frame fixtures with injected defects and clean controls.
+- [x] `metrics.json` written beside a take by `vidtk audit`; no new checks yet.
 
 ### Phase B: Calibration and Capture Profiles
 
@@ -374,8 +375,8 @@ Each phase is a stacked pull request with its own beads.
 
 - [cli-animate plan](plan-2026-10-04-cli-animate.md), the terminal recorder vidtk grew
   from
-- `src/core/cadence.ts`, `src/core/helper.ts`, `src/verify/gui.ts`,
-  `src/core/settings.ts`: the code this plan extends
+- `src/measure/`, `src/core/helper.ts`, `src/verify/gui.ts`, `src/core/settings.ts`: the
+  code this plan extends
 - WebPageTest visual metrics: <https://github.com/WPO-Foundation/visualmetrics>
 - browsertime: <https://github.com/sitespeedio/browsertime>
 - Chromium dropped-frame metrics:
