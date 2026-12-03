@@ -408,9 +408,9 @@ describe('release publishing', () => {
   });
 
   it('publishes with provenance and an explicit dist-tag', () => {
-    assert.deepEqual(publishArgs('r/vidtk-0.1.0.tgz', 'latest'), [
+    assert.deepEqual(publishArgs('r/vidtk-cli-0.1.0.tgz', 'latest'), [
       'publish',
-      'r/vidtk-0.1.0.tgz',
+      'r/vidtk-cli-0.1.0.tgz',
       '--access',
       'public',
       '--tag',
@@ -447,7 +447,7 @@ describe('release publishing', () => {
 });
 
 describe('release artifacts', () => {
-  const tarball = artifact('vidtk-1.2.0.tgz', new TextEncoder().encode('bytes'));
+  const tarball = artifact('vidtk-cli-1.2.0.tgz', new TextEncoder().encode('bytes'));
 
   it('records size, SHA-256, and npm’s integrity, and writes SHA256SUMS', () => {
     assert.equal(tarball.size, 5);
@@ -460,7 +460,7 @@ describe('release artifacts', () => {
       run: 'r',
       artifacts: [tarball],
     };
-    assert.equal(checksums(manifest), `${tarball.sha256}  vidtk-1.2.0.tgz\n`);
+    assert.equal(checksums(manifest), `${tarball.sha256}  vidtk-cli-1.2.0.tgz\n`);
   });
 
   it('classifies the registry as absent, identical, or conflicting, and refuses to guess', () => {
@@ -479,7 +479,7 @@ describe('release artifacts', () => {
 
 describe('release retries', () => {
   const repo = 'jlevy/vidtk';
-  const tar = artifact('vidtk-1.2.0.tgz', Buffer.from('packed bytes'));
+  const tar = artifact('vidtk-cli-1.2.0.tgz', Buffer.from('packed bytes'));
   const manifest = {
     version: '1.2.0',
     tag: 'v1.2.0',
@@ -520,7 +520,7 @@ describe('release retries', () => {
     const workflow = { ref, repository, path: '.github/workflows/release.yml' };
     const source = { uri: `git+${repository}@${ref}`, digest: { gitCommit: SHA } };
     const sha512 = Buffer.from(tar.integrity.slice('sha512-'.length), 'base64').toString('hex');
-    const subject = { name: `pkg:npm/vidtk@${manifest.version}`, digest: { sha512 } };
+    const subject = { name: `pkg:npm/vidtk-cli@${manifest.version}`, digest: { sha512 } };
     const statement = {
       predicateType: slsa,
       subject: [subject],
@@ -532,7 +532,7 @@ describe('release retries', () => {
       JSON.stringify({
         verified: [
           {
-            name: 'vidtk',
+            name: 'vidtk-cli',
             version: manifest.version,
             attestationBundles: [
               {

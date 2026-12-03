@@ -1,7 +1,7 @@
 # Publishing
 
-The [Release workflow](../.github/workflows/release.yml) publishes `vidtk` to npm when a
-protected `v*` tag is pushed at a commit on `main`.
+The [Release workflow](../.github/workflows/release.yml) publishes `vidtk-cli` to npm
+when a protected `v*` tag is pushed at a commit on `main`.
 [The release program](../scripts/release.ts) implements the checks at each stage.
 
 1. **Plan:** resolve the commit, version, and tag; the tag must equal `v` plus
@@ -57,8 +57,8 @@ vt-tx6t, and vt-u6qx).
    Rehearse that commit and retain the validated tarball and manifest.
 2. If the npm name still returns 404, reserve it from the maintainer’s npm session using
    `npm stage publish` with npm 11.15.0 or newer and Node 22.14.0 or newer.
-   Stage a minimal public package named `vidtk` at a separate version such as
-   `0.0.0-bootstrap.0` with `--tag bootstrap --provenance=false`. Keep it unapproved.
+   Stage a minimal public package named `vidtk-cli` at a separate version such as
+   `0.0.1-bootstrap.0` with `--tag bootstrap --provenance=false`. Keep it unapproved.
    npm creates a public `0.0.0-stage` placeholder.
    The staged tarball stays private and its version stays reserved until it is approved
    or rejected. [npm staged publishing](https://docs.npmjs.com/staged-publishing/)
@@ -107,7 +107,7 @@ and skips the two publishing jobs.
    Write the section’s introduction; the workflow refuses a version with no section.
 
 2. Run `npm version <version> --no-git-tag-version --ignore-scripts` to update
-   `package.json` and `package-lock.json`. Update the `vidtk@<version>` pins in
+   `package.json` and `package-lock.json`. Update the `vidtk-cli@<version>` pins in
    `skills/vidtk/SKILL.md` and `README.md`. A test requires the skill’s pin to equal the
    package version.
 
@@ -120,8 +120,8 @@ and skips the two publishing jobs.
    ```
 
 5. The workflow ends by checking the registry and an install itself.
-   To look by hand: `npm view vidtk@<version> dist.attestations` and
-   `npx --yes vidtk@<version> --version`.
+   To look by hand: `npm view vidtk-cli@<version> dist.attestations` and
+   `npx --yes vidtk-cli@<version> --version`.
 
 ## Release Checklist
 
@@ -153,9 +153,9 @@ public assets.
 - **The registry holds other bytes for the version** (the workflow says conflicting):
   stop. Never replace a published version; find out how those bytes got there, then
   release a new patch version.
-- **A defective release:** deprecate it (`npm deprecate vidtk@<version> "<reason>"`),
-  add a notice to its GitHub Release, keep its bytes and evidence, and publish a fixed
-  patch version.
+- **A defective release:** deprecate it
+  (`npm deprecate vidtk-cli@<version> "<reason>"`), add a notice to its GitHub Release,
+  keep its bytes and evidence, and publish a fixed patch version.
 - **A compromised credential or workflow:** remove the trusted publisher on npmjs.com
   and the `npm` environment’s access, find the affected runs and versions from their
   manifests and npm’s provenance, deprecate those versions, and tell users in a security

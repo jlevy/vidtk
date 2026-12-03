@@ -15,8 +15,8 @@
  * - `github-release <dir>`: create the GitHub Release with the artifacts when absent,
  *   accept an identical one, and fail on a different one.
  *
- * It imports only Node, ./lib/process.js, ./release-notes.js, and src/core/fsutil.js, which
- * `package` copies beside the artifacts so the publish jobs run it without an install.
+ * The `package` step copies this program and its local imports beside the artifacts
+ * so the publish jobs run without installing dependencies.
  */
 
 import { createHash, X509Certificate } from 'node:crypto';
@@ -26,9 +26,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { writeFileAtomic, writeJsonAtomic } from '../src/core/fsutil.js';
+import { NPM_PACKAGE_NAME } from '../src/core/package-identity.js';
 import { fail, output, run } from './lib/process.js';
 import { githubNotes, releaseNotes } from './release-notes.js';
 
+const REGISTRY_PACKAGE = `https://registry.npmjs.org/${NPM_PACKAGE_NAME}`;
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 
@@ -199,6 +201,7 @@ export const TOOL_FILES = [
   'scripts/release-notes.js',
   'scripts/lib/process.js',
   'src/core/fsutil.js',
+  'src/core/package-identity.js',
 ];
 
 function readManifest(dir: string): Manifest {
@@ -216,7 +219,10 @@ function verifiedTarball(dir: string): { manifest: Manifest; tarball: Artifact }
   ) {
     throw new Error('the manifest has an invalid release identity');
   }
-  if (manifest.artifacts.length !== 1 || tarball?.file !== `vidtk-${manifest.version}.tgz`) {
+  if (
+    manifest.artifacts.length !== 1 ||
+    tarball?.file !== `${NPM_PACKAGE_NAME}-${manifest.version}.tgz`
+  ) {
     throw new Error('the manifest must name exactly the release version’s tarball');
   }
   const actual = artifact(tarball.file, readFileSync(join(dir, tarball.file)));
@@ -273,8 +279,10 @@ function packageStep(dir: string): void {
   const [packed] = JSON.parse(output('npm', ['pack', '--json', '--pack-destination', dir])) as {
     filename: string;
   }[];
-  if (packed?.filename !== `vidtk-${version}.tgz`) {
-    throw new Error(`npm pack wrote ${packed?.filename ?? 'nothing'}, not vidtk-${version}.tgz`);
+  if (packed?.filename !== `${NPM_PACKAGE_NAME}-${version}.tgz`) {
+    throw new Error(
+      `npm pack wrote ${packed?.filename ?? 'nothing'}, not ${NPM_PACKAGE_NAME}-${version}.tgz`,
+    );
   }
   const manifest: Manifest = {
     version,
@@ -301,7 +309,7 @@ function packageStep(dir: string): void {
 }
 
 async function fetchState(tarball: Artifact, version: string): Promise<RegistryState> {
-  const response = await fetch(`https://registry.npmjs.org/vidtk/${version}`, {
+  const response = await fetch(`${REGISTRY_PACKAGE}/${version}`, {
     signal: AbortSignal.timeout(30_000),
   });
   const body: unknown = response.status === 200 ? await response.json() : undefined;
@@ -314,7 +322,7 @@ interface PackageHistory {
 }
 
 async function packageHistory(): Promise<PackageHistory> {
-  const response = await fetch('https://registry.npmjs.org/vidtk', {
+  const response = await fetch(REGISTRY_PACKAGE, {
     signal: AbortSignal.timeout(30_000),
   });
   if (response.status === 404) {
@@ -409,11 +417,15 @@ export function verifyPublisher(report: string, manifest: Manifest, repository: 
   const audit = JSON.parse(report) as {
     verified?: { name: string; version: string; attestationBundles: SignedBundle[] }[];
   };
-  const target = audit.verified?.find((p) => p.name === 'vidtk' && p.version === manifest.version);
+  const target = audit.verified?.find(
+    (p) => p.name === NPM_PACKAGE_NAME && p.version === manifest.version,
+  );
   const slsa = 'https://slsa.dev/provenance/v1';
   const attestations = target?.attestationBundles.filter((a) => a.predicateType === slsa) ?? [];
   if (attestations.length !== 1) {
-    throw new Error(`missing or ambiguous verified SLSA provenance for vidtk@${manifest.version}`);
+    throw new Error(
+      `missing or ambiguous verified SLSA provenance for ${NPM_PACKAGE_NAME}@${manifest.version}`,
+    );
   }
   const { dsseEnvelope, verificationMaterial } = attestations[0]!.bundle;
   const statement = JSON.parse(
@@ -427,7 +439,7 @@ export function verifyPublisher(report: string, manifest: Manifest, repository: 
     !targetIntegrity.startsWith('sha512-') ||
     !statement.subject?.some(
       (subject) =>
-        subject.name === `pkg:npm/vidtk@${manifest.version}` &&
+        subject.name === `pkg:npm/${NPM_PACKAGE_NAME}@${manifest.version}` &&
         subject.digest.sha512 === expectedDigest,
     )
   ) {
@@ -464,10 +476,10 @@ const POLL_EVERY_MS = 30_000;
 async function publishNpm(dir: string): Promise<void> {
   const { manifest, tarball } = verifiedTarball(dir);
   const state = await fetchState(tarball, manifest.version);
-  process.stdout.write(`npm: vidtk@${manifest.version} is ${state}\n`);
+  process.stdout.write(`npm: ${NPM_PACKAGE_NAME}@${manifest.version} is ${state}\n`);
   if (state === 'conflicting') {
     throw new Error(
-      `npm already has vidtk@${manifest.version} with other bytes; never replace them`,
+      `npm already has ${NPM_PACKAGE_NAME}@${manifest.version} with other bytes; never replace them`,
     );
   }
   const retry = state === 'identical';
@@ -482,7 +494,7 @@ async function publishNpm(dir: string): Promise<void> {
   for (let poll = 1; ; poll++) {
     const now = await fetchState(tarball, manifest.version);
     if (now === 'conflicting') {
-      throw new Error(`npm serves conflicting bytes for vidtk@${manifest.version}`);
+      throw new Error(`npm serves conflicting bytes for ${NPM_PACKAGE_NAME}@${manifest.version}`);
     }
     if (
       now === 'identical' &&
@@ -492,7 +504,7 @@ async function publishNpm(dir: string): Promise<void> {
     }
     if (poll === POLLS) {
       throw new Error(
-        `npm has not verified vidtk@${manifest.version} and dist-tag ${tag} after ${POLLS} polls`,
+        `npm has not verified ${NPM_PACKAGE_NAME}@${manifest.version} and dist-tag ${tag} after ${POLLS} polls`,
       );
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_EVERY_MS));
@@ -506,7 +518,7 @@ async function publishNpm(dir: string): Promise<void> {
       '--ignore-scripts',
       '--no-audit',
       '--no-fund',
-      `vidtk@${manifest.version}`,
+      `${NPM_PACKAGE_NAME}@${manifest.version}`,
     ]);
     const report = output('npm', ['audit', 'signatures', '--json', '--include-attestations'], {
       cwd: prefix,
@@ -519,7 +531,9 @@ async function publishNpm(dir: string): Promise<void> {
   } finally {
     rmSync(prefix, { recursive: true, force: true });
   }
-  process.stdout.write(`npm: vidtk@${manifest.version} is published, served, and runs\n`);
+  process.stdout.write(
+    `npm: ${NPM_PACKAGE_NAME}@${manifest.version} is published, served, and runs\n`,
+  );
 }
 
 interface GitHubAsset {
