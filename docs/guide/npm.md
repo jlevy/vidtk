@@ -1,10 +1,9 @@
 # npm Package Page
 
-The README on a package’s npmjs.com page.
-npm renders it with GitHub’s Markdown API, so a README embed written for github.com
-shows there too, but only its `<img>`: the GIF, or the still.
-When the README is the same file as the repository’s, use the `github-readme` profile,
-which makes these files and the WebP; this profile is for a README that only npm shows.
+npm renders the README in the published package.
+Its renderer shows the fallback `<img>` in a GitHub README embed.
+Use the `npm` profile for a package-page demo or `github-readme` if the same file also
+appears on GitHub.
 
 ## What to Make
 
@@ -12,7 +11,7 @@ which makes these files and the WebP; this profile is for a README that only npm
 vidtk make demo.yaml --channel npm
 ```
 
-The profile’s values, each of which a flag or the scenario overrides:
+Override these settings in the scenario or on the command line.
 
 {{values}}
 

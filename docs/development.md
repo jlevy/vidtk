@@ -32,11 +32,9 @@ directory such as `--out out/demo`. Build again when the Git link changes.
 
 ## The Gate
 
-One command in each mode:
-
-- `npm run fix` rewrites what can be fixed: Prettier, flowmark-rs, and ESLint’s fixes.
-- `npm run verify` is the handoff gate; it changes nothing, and CI runs every part of it
-  (`check-workflows` fails if a part has no CI step).
+Use `npm run fix` to apply Prettier, flowmark-rs, and ESLint fixes.
+Run `npm run verify` before handing off a change.
+CI runs each check in the table.
 
 | Part of `npm run verify` | Checks |
 | --- | --- |
@@ -179,22 +177,20 @@ them stops holding:
 - **Internal code:** DO NOT MAINTAIN. One package; every caller updates in the change.
 - **Library APIs:** N/A. vidtk exposes no library: `exports` names only `package.json`.
 - **Command line:** DO NOT MAINTAIN during 0.x. Users pin a version
-  (`npx vidtk@<version>`), so a changed command, flag, or exit code ships as a breaking
-  change in a new version, with a changelog fragment and `!` in the commit subject.
+  (`npx vidtk-cli@<version>`), so a changed command, flag, or exit code ships as a
+  breaking change in a new version, with a changelog fragment and `!` in the commit
+  subject.
 - **Server APIs, plugin APIs, persisted client state, database schemas:** N/A.
 - **File formats:** VERSION + FAIL FAST once released.
-  Scenarios, receipts, and delivery-set manifests are written by one version and read by
-  another; no released version has written one yet (0.1.0 is unpublished), so today they
-  change freely.
+  Scenarios, receipts, and delivery-set manifests can outlive the version that wrote
+  them. Bump the format version for an incompatible change and report unsupported
+  versions before reading or overwriting the file.
 - **The agent skill:** DO NOT MAINTAIN. It is pinned to the package version it ships
   with (`tests/skill.test.ts`).
 
-Revisit these after the first release to npm.
-
 ## Divergences From the Guidelines
 
-Each is a strict improvement: it keeps everything the guideline’s rule protects and adds
-a property, and a check enforces it.
+The table records where vidtk uses a stricter rule and which check enforces it.
 
 | Guideline and rule | vidtk | Why it is stricter | Enforced by |
 | --- | --- | --- | --- |

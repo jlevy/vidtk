@@ -27,7 +27,7 @@ const snapshot = (root: string): string[] =>
 describe('skill bundle', () => {
   it('pins the zero-install fallback to this package’s own version', () => {
     const skill = bundleFiles().get('SKILL.md')!;
-    const pins = [...skill.matchAll(/vidtk@([\w.-]+)/g)].map((m) => m[1]);
+    const pins = [...skill.matchAll(/vidtk-cli@([\w.-]+)/g)].map((m) => m[1]);
     assert.ok(pins.length > 0, 'the skill names a pinned fallback');
     assert.deepEqual([...new Set(pins)], [VERSION]);
     assert.ok(!skill.includes('Bash(npx'), 'the skill pre-approves no package runner');

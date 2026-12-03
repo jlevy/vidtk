@@ -1,8 +1,7 @@
 # Documentation Site
 
-A demo on a documentation page you host, such as a MkDocs, Docusaurus, Sphinx, or plain
-HTML site: a short inline video that plays muted and loops, with a poster, or an
-animated WebP where the site takes only Markdown images.
+Embed a looping video and a poster on a documentation page.
+If your site accepts only Markdown images, use the animated WebP.
 
 ## What to Make
 
@@ -10,7 +9,7 @@ animated WebP where the site takes only Markdown images.
 vidtk make demo.yaml --channel docs-site
 ```
 
-The profile’s values, each of which a flag or the scenario overrides:
+Override these settings in the scenario or on the command line.
 
 {{values}}
 

@@ -8,8 +8,20 @@
  */
 
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, it } from 'vitest';
@@ -26,6 +38,20 @@ const TOUR = join(import.meta.dirname, '..', 'examples', 'chrome', 'tour.yaml');
 
 const vidtk = (args: string[]): { status: number | null; stdout: string; stderr: string } =>
   spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 ** 2 });
+
+/** A port nothing listens on, from the system. */
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  await new Promise<void>((resolve) =>
+    server.close(() => {
+      resolve();
+    }),
+  );
+  assert.ok(typeof address === 'object' && address !== null);
+  return address.port;
+}
 
 describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'vidtk-gui-e2e-'));
@@ -178,4 +204,100 @@ describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
       ['webp', 'gif', 'still', 'video', 'manifest'],
     );
   });
+  it(
+    'ends a take whose frames cannot be written in an error, with Chrome, its profile, and the server stopped',
+    { timeout: 120_000 },
+    async () => {
+      // The example on a port of its own, so its server is told apart from any other.
+      const example = join(dir, 'unwritable');
+      cpSync(join(import.meta.dirname, '..', 'examples', 'chrome'), example, { recursive: true });
+      const port = await freePort();
+      const tour = join(example, 'tour.yaml');
+      const serverScript = `serve-${randomUUID()}.mjs`;
+      renameSync(join(example, 'serve.mjs'), join(example, serverScript));
+      const scenario = readFileSync(tour, 'utf8')
+        .replaceAll('47321', String(port))
+        .replace('node serve.mjs ', `node ${serverScript} `);
+      writeFileSync(tour, scenario);
+      // Chrome's profile goes under this TMPDIR, so the test knows which Chrome is the take's.
+      const temporary = join(dir, 'unwritable-tmp');
+      mkdirSync(temporary);
+      const takes = join(dir, 'unwritable-takes');
+      mkdirSync(takes);
+      const child = spawn(process.execPath, [CLI, 'take', tour, '-o', join(takes, 'tour.take')], {
+        env: { ...process.env, TMPDIR: temporary },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (chunk: Buffer) => {
+        stdout += chunk.toString();
+      });
+      child.stderr.on('data', (chunk: Buffer) => {
+        stderr += chunk.toString();
+      });
+      // Closed, not only exited, so every line it wrote has been read.
+      const exited = new Promise<number | null>((resolve) => child.once('close', resolve));
+      const profiles = (): string[] =>
+        readdirSync(temporary).filter((name) => name.startsWith('vidtk-chrome-'));
+      const processes = (text: string): number[] =>
+        execFileSync('ps', ['-A', '-o', 'pid=,command='], { encoding: 'utf8' })
+          .split('\n')
+          .filter((line) => line.includes(text))
+          .map((line) => Number.parseInt(line.trim(), 10));
+      const stopFixtureProcesses = (marker: string): void => {
+        for (const pid of processes(marker)) {
+          if (!processes(marker).includes(pid)) {
+            continue;
+          }
+          try {
+            process.kill(pid, 'SIGKILL');
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+              throw error;
+            }
+          }
+        }
+      };
+      const chromeProfilePrefix = join(temporary, 'vidtk-chrome-');
+      let sawChrome = false;
+      let blockedFrames = false;
+      try {
+        let code: number | null | undefined;
+        void exited.then((status) => {
+          code = status;
+        });
+        const deadline = Date.now() + 90_000;
+        while (code === undefined && Date.now() < deadline) {
+          sawChrome ||= processes(chromeProfilePrefix).length > 0;
+          if (!blockedFrames) {
+            const frames = readdirSync(takes)
+              .map((name) => join(takes, name, 'frames'))
+              .find((path) => existsSync(path) && readdirSync(path).length > 0);
+            if (frames !== undefined) {
+              renameSync(frames, `${frames}.saved`);
+              writeFileSync(frames, '');
+              blockedFrames = true;
+            }
+          }
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        assert.notEqual(code, undefined, 'the take did not exit before the deadline');
+        assert.ok(blockedFrames, 'the take wrote no frame before it ended');
+        assert.ok(sawChrome, 'no Chrome was seen with the take’s profile');
+        assert.equal(code, 1, `${stdout}\n${stderr}`);
+        // The take ran to its end and reports the camera's failure, as any failed take.
+        assert.match(stdout, /take failed/);
+        assert.match(stdout, /camera: .*(EEXIST|ENOTDIR|ENOENT)/);
+        assert.doesNotMatch(stderr, /^\s+at /m, 'vidtk crashed instead of failing the take');
+        assert.deepEqual(processes(chromeProfilePrefix), [], 'the take’s Chrome outlived it');
+        assert.deepEqual(profiles(), [], 'the take’s Chrome profile was left behind');
+        assert.deepEqual(processes(serverScript), [], 'the scenario’s server outlived the take');
+      } finally {
+        child.kill('SIGKILL');
+        stopFixtureProcesses(chromeProfilePrefix);
+        stopFixtureProcesses(serverScript);
+      }
+    },
+  );
 });

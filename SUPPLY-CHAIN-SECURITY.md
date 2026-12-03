@@ -15,14 +15,9 @@ was extracted.
   `supply-chain-policy.json`. An exported `NPM_CONFIG_BEFORE` or other release-age
   variable overrides `.npmrc`; unset them before changing the lockfile, and let the
   check confirm the result.
-- **First-party packages** (published by this project’s author, such as `tryscript`) are
-  exempt from the age rule by name, not by version (`min-release-age-exclude` in
-  `.npmrc` and `firstParty` in `supply-chain-policy.json`): the cool-off exists so
-  somebody else notices a compromised upstream release first, which does not apply to
-  our own. Integrity and registry signatures are still checked for them, and the age gate
-  fails on an exemption that names no locked package.
-  The maintainer’s approval of each exemption, with the publisher identity it trusts, is
-  pending (vt-j129) and will be recorded here.
+- **First-party packages.** The committed lock has no cool-off exemptions.
+  Record any approved first-party exemption in both `.npmrc` and
+  `supply-chain-policy.json`. Integrity and registry signatures still apply.
 - **Lockfile.** CI installs with `npm ci`; commit `package-lock.json` with every
   manifest change and review its diff like code.
 - **No lifecycle scripts.** `ignore-scripts=true` in `.npmrc` and in CI. vidtk itself

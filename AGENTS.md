@@ -1,8 +1,8 @@
 # Agent Instructions
 
 vidtk (video toolkit) makes demo videos of software from scripts.
-It is one TypeScript npm package, `vidtk`, run with no install through
-`npx vidtk@<version>`. Read the [README](README.md) first, then the
+It is one TypeScript npm package, `vidtk-cli`, run with no install through
+`npx vidtk-cli@<version>`. Read the [README](README.md) first, then the
 [development guide](docs/development.md) and the
 [supply-chain policy](SUPPLY-CHAIN-SECURITY.md).
 
@@ -19,8 +19,7 @@ npm run verify          # the handoff gate
 Before handoff, also run `npm run e2e` when the change touches taking, rendering, or the
 embed (it needs asciinema, ffmpeg, and Chrome), review the diff, and add a
 [changelog fragment](changelog.d/README.md) for each user-visible change.
-Never publish to npm by hand after the first release: [publishing](docs/publishing.md)
-describes the tag workflow.
+Publish to npm through the [tag workflow](docs/publishing.md).
 
 ## Ground Rules
 

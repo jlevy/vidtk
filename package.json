@@ -1,6 +1,6 @@
 {
-  "name": "vidtk",
-  "version": "0.1.0",
+  "name": "vidtk-cli",
+  "version": "0.1.2",
   "description": "Make verified demo and documentation videos of software in every format each channel needs: READMEs, docs, package pages, landing pages, social, chat, release notes, and slides",
   "keywords": [
     "demo",

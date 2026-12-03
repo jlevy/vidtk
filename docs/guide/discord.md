@@ -1,7 +1,7 @@
 # Discord
 
-A demo attached to a Discord message, within a free account’s upload limit.
-Animated WebP animates in Discord, and is much smaller than a GIF.
+Attach an animated WebP for an inline preview and an MP4 for full-resolution playback.
+The profile targets the free account upload limit.
 
 ## What to Make
 
@@ -9,20 +9,19 @@ Animated WebP animates in Discord, and is much smaller than a GIF.
 vidtk make demo.yaml --channel discord
 ```
 
-The profile’s values, each of which a flag or the scenario overrides:
+Override these settings in the scenario or on the command line.
 
 {{values}}
 
 - **The WebP animates in the message**: Discord plays animated WebP in attachments and
   embeds on every platform.
 - **The MP4** is for full resolution.
-- Both stay within a free account’s upload limit, so anyone can post them; with Nitro or
-  a boosted server, raise the budgets.
+- Check the file sizes before uploading.
+  If your Nitro plan or server allows larger files, you can raise the budgets.
 
 ## Host and Embed
 
 Drag the files into a message, or post them with a webhook or bot and your own token.
-vidtk calls no host, so there is no command to print here.
 
 ## Platform Limits
 

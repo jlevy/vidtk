@@ -457,7 +457,8 @@ async function recordGuiTake(
           mark = await driver.mark();
           await driver.scroll(target.point, step.scroll.by);
         }
-        // Every action is followed by a wait: the one the step names, or `settled`.
+        // Hover only waits when the step names a wait. Actions that send input wait
+        // for `settled` by default.
         const waitName = step.wait ?? (mark === null ? null : 'settled');
         let result: StepResult = {
           step: index,

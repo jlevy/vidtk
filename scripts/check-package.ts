@@ -16,6 +16,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
+import { NPM_PACKAGE_NAME } from '../src/core/package-identity.js';
 import { PACKAGE_ROOT } from '../src/core/paths.js';
 import { gitEnvironment } from '../src/core/tools.js';
 import { fail, output, run } from './lib/process.js';
@@ -112,7 +113,9 @@ function main(args: string[]): void {
       tarball,
     ]);
     for (const bin of Object.values(manifest.bin)) {
-      const first = readFileSync(join(prefix, 'node_modules', 'vidtk', bin), 'utf8').split('\n')[0];
+      const first = readFileSync(join(prefix, 'node_modules', NPM_PACKAGE_NAME, bin), 'utf8').split(
+        '\n',
+      )[0];
       if (first !== '#!/usr/bin/env node') {
         throw new Error(`the bin ${bin} starts with ${JSON.stringify(first)}, not a Node shebang`);
       }
@@ -135,10 +138,10 @@ function main(args: string[]): void {
           cwd: prefix,
         },
       ).trim();
-    if (probe('vidtk/package.json') !== 'ok') {
-      throw new Error('vidtk/package.json is not importable from an install');
+    if (probe(`${NPM_PACKAGE_NAME}/package.json`) !== 'ok') {
+      throw new Error(`${NPM_PACKAGE_NAME}/package.json is not importable from an install`);
     }
-    const hidden = probe('vidtk/dist/src/core/paths.js');
+    const hidden = probe(`${NPM_PACKAGE_NAME}/dist/src/core/paths.js`);
     if (hidden !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') {
       throw new Error(
         `a module path is importable from an install (${hidden}); exports must hide it`,
