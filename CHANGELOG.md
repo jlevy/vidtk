@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.2.0
+
+Check how a web app or macOS window responds to input with a recording made under the
+same capture settings.
+The frame measurements are advisory.
+
+### Features
+
+- Run `vidtk calibrate <scenario>` to check whether the scenario’s capture setup can
+  observe known motion and a blank frame.
+  Use the report with `vidtk audit --calibration` to check the app take’s capture setup
+  and see its raw frame measurements.
+- `vidtk audit` measures each step of a GUI take from its frames: the time from the
+  step’s first input to the first change and to the settle, frames missed while content
+  moved, one-frame flashes, and blank frames.
+  It prints them under each step and writes them into the take directory as
+  `metrics.json`, which a retake replaces.
+  The numbers are advisory, and no check fails on them; a take whose frames cannot be
+  measured is still audited.
+  Activity that resumes after an unexplained long gap leaves settle unconfirmed and
+  pacing incomplete; its gap durations are recorded as `unexplained_gaps_ms`.
+
+### Guidelines and content
+
+- The bundled vidtk skill explains how to calibrate a capture, audit an interaction, and
+  inspect suspect frames or compare two recordings.
+
 ## 0.1.2
 
 The first release of vidtk, an open-source tool for making software demos from a script.
