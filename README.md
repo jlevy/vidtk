@@ -66,6 +66,10 @@ In this recording, vidtk runs from npm, prints the YAML scenario, and records it
 commands into another video.
 
 <!-- vidtk:record-a-demo -->
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-1/record-a-demo-720dab754d90.png"><source srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-1/record-a-demo-720dab754d90.webp" type="image/webp"><img src="https://github.com/jlevy/vidtk/releases/download/demo-terminal-1/record-a-demo-720dab754d90.gif" alt="A terminal runs vidtk from npm, shows the YAML scenario, and makes an MP4."></picture>
+
+[Watch the demo as an MP4 video](https://github.com/jlevy/vidtk/releases/download/demo-terminal-1/record-a-demo-720dab754d90.mp4)
+
 <!-- /vidtk:record-a-demo -->
 
 Save the scenario shown in the video as `commands.yaml` in the project where you
@@ -117,6 +121,9 @@ it.
 ```sh
 npx vidtk make record-a-demo.yaml --out out/readme --channel github-readme
 ```
+
+To film a fresh install, put both files in an empty directory and pass the path to
+`record-a-demo.yaml` from your existing project.
 
 Both files are in the
 [terminal examples](https://github.com/jlevy/vidtk/tree/main/examples/terminal).

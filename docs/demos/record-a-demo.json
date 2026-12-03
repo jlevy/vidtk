@@ -1,0 +1,27 @@
+{
+  "assets": {
+    "gif": {
+      "name": "record-a-demo-720dab754d90.gif",
+      "sha256": "9edc2c22d19f2f30bacb6cd43efae6f81b5720bc104688a961fc4e6a3f5bd0a9",
+      "size": 112476
+    },
+    "still": {
+      "name": "record-a-demo-720dab754d90.png",
+      "sha256": "3763decc07cfe2df14faadf345c217fd18cd3c2a62dd5141edc5e80bb7ff3e4b",
+      "size": 87475
+    },
+    "video": {
+      "name": "record-a-demo-720dab754d90.mp4",
+      "sha256": "bc412425a7af46ef231d33eb7028715fc74fc56261de61fbdb07e1e66f710206",
+      "size": 622749
+    },
+    "webp": {
+      "name": "record-a-demo-720dab754d90.webp",
+      "sha256": "4cad2094006c584a934ff16536defa067e9bb1baf9298936e6821453146fc674",
+      "size": 94346
+    }
+  },
+  "base_url": "https://github.com/jlevy/vidtk/releases/download/demo-terminal-1/",
+  "release": "demo-terminal-1",
+  "set": "720dab754d90"
+}
