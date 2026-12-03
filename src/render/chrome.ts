@@ -42,6 +42,8 @@ export const START_BOUND_MS = 60_000;
 
 /** How long Chrome is given to exit after SIGTERM, then again after SIGKILL. */
 const EXIT_WAIT_MS = 5_000;
+const GRACEFUL_CLOSE_MS = 2_000;
+const PROFILE_SETTLE_MS = 200;
 const POLL_MS = 50;
 /** The end of Chrome's stderr kept to explain a failed start. */
 const STDERR_TAIL_CHARS = 3_000;
@@ -171,6 +173,30 @@ async function exitedWithin(exited: Promise<unknown>, ms: number): Promise<void>
   clearTimeout(bound);
 }
 
+/** Signal the private POSIX process group, including helpers after the browser exits. */
+function signalChrome(chrome: ChildProcess, signal: NodeJS.Signals): void {
+  if (chrome.pid === undefined) {
+    return;
+  }
+  if (process.platform === 'win32') {
+    if (chrome.exitCode === null && chrome.signalCode === null) {
+      chrome.kill(signal);
+    }
+    return;
+  }
+  try {
+    process.kill(-chrome.pid, signal);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+      throw error;
+    }
+  }
+}
+
+function removeProfile(profile: string): void {
+  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+}
+
 /** Every Chrome this process started and has not stopped, with its profile directory. */
 const running = new Map<ChildProcess, string>();
 let killOnExit = false;
@@ -183,10 +209,8 @@ let killOnExit = false;
  */
 function killRunning(): void {
   for (const [chrome, profile] of running) {
-    if (chrome.exitCode === null && chrome.signalCode === null) {
-      chrome.kill('SIGKILL');
-    }
-    rmSync(profile, { recursive: true, force: true });
+    signalChrome(chrome, 'SIGKILL');
+    removeProfile(profile);
   }
   running.clear();
 }
@@ -196,17 +220,25 @@ export function runningChromes(): number {
   return running.size;
 }
 
-async function stopChrome(chrome: ChildProcess, exited: Promise<unknown>): Promise<void> {
-  if (chrome.exitCode === null && chrome.signalCode === null) {
-    chrome.kill('SIGTERM');
+async function stopChrome(
+  chrome: ChildProcess,
+  exited: Promise<unknown>,
+  streamsClosed: Promise<unknown>,
+): Promise<void> {
+  const browserRunning = (): boolean =>
+    chrome.pid !== undefined && chrome.exitCode === null && chrome.signalCode === null;
+  signalChrome(chrome, 'SIGTERM');
+  if (browserRunning()) {
     await exitedWithin(exited, EXIT_WAIT_MS);
   }
-  if (chrome.exitCode === null && chrome.signalCode === null) {
-    chrome.kill('SIGKILL');
+  signalChrome(chrome, 'SIGKILL');
+  if (browserRunning()) {
     await exitedWithin(exited, EXIT_WAIT_MS);
   }
-  // A helper that outlived the browser can hold the pipe's other end; a pipe Node still
-  // reads keeps Node from exiting.
+  if (chrome.pid !== undefined) {
+    await exitedWithin(streamsClosed, GRACEFUL_CLOSE_MS);
+  }
+  // A helper outside the group can hold the pipe open beyond the wait.
   chrome.stderr?.destroy();
 }
 
@@ -230,7 +262,7 @@ export async function launchChrome(
       ...args,
       'about:blank',
     ],
-    { stdio: ['ignore', 'ignore', 'pipe'] },
+    { detached: process.platform !== 'win32', stdio: ['ignore', 'ignore', 'pipe'] },
   );
   // Registered before anything can fail, so no path out of this process leaves it running.
   if (!killOnExit) {
@@ -247,10 +279,14 @@ export async function launchChrome(
     tail = `${tail}${chunk.toString()}`.slice(-STDERR_TAIL_CHARS);
   });
   const exited = new Promise((resolve) => chrome.once('exit', resolve));
+  const streamsClosed = new Promise((resolve) => chrome.once('close', resolve));
   const ended = (): boolean => chrome.exitCode !== null || chrome.signalCode !== null;
   const stopProcess = onStop(async () => {
-    await stopChrome(chrome, exited);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await stopChrome(chrome, exited, streamsClosed);
+    removeProfile(profile);
+    // A helper already in a filesystem operation may finish it during shutdown.
+    await pause(PROFILE_SETTLE_MS);
+    removeProfile(profile);
     running.delete(chrome);
   });
   const fail = async (why: string): Promise<never> => {
@@ -397,15 +433,17 @@ export async function launchChrome(
     };
   };
 
-  let closed = false;
-  const close = async (): Promise<void> => {
-    if (closed) {
-      return;
+  const close = onStop(async () => {
+    try {
+      if (!ended() && socket.readyState === WebSocket.OPEN) {
+        await send('Browser.close', {}, GRACEFUL_CLOSE_MS).catch(() => undefined);
+        await exitedWithin(exited, GRACEFUL_CLOSE_MS);
+      }
+    } finally {
+      socket.close();
+      await stopProcess();
     }
-    closed = true;
-    socket.close();
-    await stopProcess();
-  };
+  });
 
   try {
     const { product } = (await send('Browser.getVersion')) as { product: string };
