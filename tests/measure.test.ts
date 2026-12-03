@@ -691,6 +691,26 @@ describe.skipIf(ffmpeg === undefined)('the fixture take, decoded (ffmpeg)', () =
     assert.match(audit.stdout, /^ {5}flash at 23 ms for 16 ms \(1 frame\) in 32,184 736x316$/m);
   });
 
+  it('keeps app observations when the calibration file is unreadable', () => {
+    const take = join(scratch, 'unverified.take');
+    const profile = join(scratch, 'invalid-calibration.json');
+    cpSync(FIXTURE_TAKE, take, { recursive: true });
+    writeFileSync(profile, '{');
+    const audit = spawnSync(
+      process.execPath,
+      [CLI_MAIN, '--json', 'audit', take, '--calibration', profile],
+      { encoding: 'utf8' },
+    );
+    assert.equal(audit.status, 1, audit.stderr);
+    const result = JSON.parse(audit.stdout) as {
+      calibration: { matched: boolean; problems: string[] };
+      metrics: Metrics;
+    };
+    assert.equal(result.calibration.matched, false);
+    assert.match(result.calibration.problems.join(), /cannot read a calibration report/);
+    assert.equal(result.metrics.frames, metrics?.frames);
+  });
+
   it('audits a take whose frames cannot be measured, and says why', () => {
     const take = join(scratch, 'missing-frame.take');
     cpSync(FIXTURE_TAKE, take, { recursive: true });

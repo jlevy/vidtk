@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { GUI_BACKENDS } from '../backends/camera.js';
-import { CliError } from '../core/errors.js';
 import { readTrack } from '../core/track.js';
 import { readTakeReceipt, type TakeReceiptSummary } from '../gui/receipt.js';
 import { measureTake } from './take.js';
@@ -128,14 +127,6 @@ export function inspectCalibration(dir: string): Calibration {
   }
 }
 
-export function readCalibration(file: string): Calibration {
-  try {
-    return CalibrationSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
-  } catch (cause) {
-    throw new CliError(`cannot read calibration from ${file}`, undefined, { cause });
-  }
-}
-
 export function calibrationProblems(
   profile: Calibration,
   receipt: TakeReceiptSummary,
@@ -164,4 +155,16 @@ export function calibrationProblems(
   return (Object.keys(reference) as (keyof typeof reference)[])
     .filter((key) => !isDeepStrictEqual(reference[key], identity[key]))
     .map((key) => `${key} differs from the calibration capture`);
+}
+
+/** An unreadable profile leaves the app's ordinary audit available. */
+export function checkCalibration(file: string, receipt: TakeReceiptSummary, measured: boolean) {
+  let profile: Calibration;
+  try {
+    profile = CalibrationSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+  } catch {
+    return { file, matched: false, problems: [`cannot read a calibration report from ${file}`] };
+  }
+  const problems = calibrationProblems(profile, receipt, measured);
+  return { file, matched: problems.length === 0, problems };
 }

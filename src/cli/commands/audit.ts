@@ -16,7 +16,7 @@ import { writeJsonAtomic } from '../../core/fsutil.js';
 import { whichProgram } from '../../core/tools.js';
 import { ofKind, readTrack, type TrackRecord } from '../../core/track.js';
 import { isTakeDir, takeSettings } from '../../gui/receipt.js';
-import { calibrationProblems, readCalibration } from '../../measure/calibration.js';
+import { checkCalibration } from '../../measure/calibration.js';
 import { metricsSummary, stepMetricLines } from '../../measure/report.js';
 import { METRICS_FILE, type Metrics, measureTake } from '../../measure/take.js';
 import { type AuditReport, auditTrack } from '../../verify/audit.js';
@@ -137,7 +137,6 @@ export function registerAudit(program: Command): void {
       if (!isTakeDir(takeDir)) {
         throw new CliError(`${takeDir} is not a GUI take directory`);
       }
-      const profile = opts.calibration === undefined ? null : readCalibration(opts.calibration);
       const { settings, receipt } = takeSettings(takeDir, opts.set.map(parseOverride));
       const ignore = settings.audit.ignore.map((source) => new RegExp(source));
       const records = readTrack(join(takeDir, 'track.jsonl'));
@@ -156,14 +155,10 @@ export function registerAudit(program: Command): void {
           out.warn(warning);
         }
       }
-      const problems =
-        profile === null
-          ? []
-          : calibrationProblems(profile, receipt, (measured.metrics?.steps.length ?? 0) > 0);
       const calibration =
-        profile === null
+        opts.calibration === undefined
           ? null
-          : { file: opts.calibration, matched: problems.length === 0, problems };
+          : checkCalibration(opts.calibration, receipt, (measured.metrics?.steps.length ?? 0) > 0);
       const lines = auditLines(out, report, measured);
       if (calibration !== null) {
         lines.splice(
@@ -172,14 +167,14 @@ export function registerAudit(program: Command): void {
           calibration.matched
             ? 'calibration: motion and blank controls observed on a matching capture configuration'
             : 'calibration: unverified',
-          ...problems.map((problem) => `  ${problem}`),
+          ...calibration.problems.map((problem) => `  ${problem}`),
         );
       }
       out.result(
         { ...report, ...measured, warnings, ...(calibration === null ? {} : { calibration }) },
         lines.join('\n'),
       );
-      if (problems.length > 0) {
+      if (calibration?.matched === false) {
         process.exitCode = EXIT_CHECK_FAILED;
       }
     });

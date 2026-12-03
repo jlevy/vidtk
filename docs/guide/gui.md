@@ -154,11 +154,15 @@ platform. Run both captures on the same machine under similar conditions.
 An unmatched report exits 1 and the audit still prints the available app observations.
 A match means those two controls were visible under the tested settings.
 The app’s frame measurements remain advisory.
+An unreadable calibration report also leaves the available observations in the audit
+output.
 
 In `metrics.steps`, look for long first-change or settle times, `unexplained_gaps_ms`,
 `blanks`, and `flashes`. Confirm important findings by scrubbing
-`vidtk serve out/app.take`. An intentional fade can look like a blank and a held frame
-can have several causes.
+`vidtk serve out/app.take`. A blank finding is a nearly uniform whole-frame interval
+with visible content on both sides.
+Inspect the final state and any suspect pane directly.
+An intentional fade can look like a blank and a held frame can have several causes.
 Use a scenario wait that describes the app’s actual readiness when that distinction
 matters.
 
