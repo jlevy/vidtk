@@ -149,8 +149,8 @@ recording. Calibration exits 1 when the capture fails or a control is missing.
 The report retains the reason.
 
 An audit with a calibration report checks the camera mode, requested cadence, animation
-settings, captured dimensions and backing scale, window, engine, configured host, and
-platform. Run both captures on the same machine under similar conditions.
+settings, captured dimensions and backing scale, window, engine, native host executable,
+and platform. Run both captures on the same machine under similar conditions.
 An unmatched report exits 1 and the audit still prints the available app observations.
 A match means those two controls were visible under the tested settings.
 The app’s frame measurements remain advisory.

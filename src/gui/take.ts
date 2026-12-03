@@ -17,6 +17,7 @@
  * permission.
  */
 
+import { createHash } from 'node:crypto';
 import {
   lstatSync,
   mkdirSync,
@@ -27,6 +28,7 @@ import {
   renameSync,
   rmdirSync,
   rmSync,
+  statSync,
 } from 'node:fs';
 import { cpus, loadavg, platform, arch } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
@@ -135,6 +137,7 @@ export interface GuiTakeReceipt {
   frames: { captured: number; kept: number; bytes_before: number; bytes_after: number };
   clock: (ClockSync & { epoch_ms: number | null }) | null;
   engine?: Record<string, unknown>;
+  capture_host?: string;
   duration_seconds: number;
   steps: StepResult[];
   /** Every setting the scenario resolved, each with where its value came from. */
@@ -301,11 +304,28 @@ export async function guiTake(
   }
 }
 
+/** Identify the actual custom executable on this machine without exposing its path. */
+function hostIdentity(file: string): string | undefined {
+  try {
+    const stat = statSync(file);
+    if (stat.isFile()) {
+      return createHash('sha256')
+        .update([stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':'))
+        .digest('hex');
+    }
+  } catch {
+    // A missing identity cannot qualify calibration. The backend reports launch errors.
+  }
+  return undefined;
+}
+
 async function recordGuiTake(
   scenario: GuiScenario,
   options: GuiTakeOptions,
 ): Promise<GuiTakeReceipt> {
   const { backend, out } = options;
+  const executable = backend.name === 'macos' ? options.executable : undefined;
+  const customHost = executable === undefined ? undefined : hostIdentity(executable);
   const state = sourceState(dirname(scenario.file));
   const log = options.log ?? ((): void => undefined);
   const spec = resolveCamera(backend.name, scenario.video.camera);
@@ -607,7 +627,12 @@ async function recordGuiTake(
     scenario.file,
     ...(scenario.mapFile === scenario.file ? [] : [scenario.mapFile]),
   ];
+  const captureHost =
+    executable !== undefined && customHost !== undefined && hostIdentity(executable) === customHost
+      ? { capture_host: customHost }
+      : {};
   const about = {
+    ...captureHost,
     kind: 'vidtk.gui-take' as const,
     track_version: TRACK_VERSION,
     ok: failures.length === 0,

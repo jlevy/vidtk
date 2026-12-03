@@ -20,7 +20,7 @@ const identity = {
   platform: 'test arm64',
   requested_fps: 60,
   main_thread_animations: false,
-  configured_host: null,
+  host: null,
 };
 const receipt: TakeReceiptSummary = {
   kind: 'vidtk.gui-take',
@@ -68,6 +68,29 @@ it('withholds a calibration match when the window, controls, or app capture is i
     /incomplete|complete/,
   );
   assert.match(calibrationProblems(ready, receipt, false).join(), /measurable/);
+});
+
+it('requires the same recorded native host executable even when the paths look alike', () => {
+  const native: TakeReceiptSummary = {
+    ...receipt,
+    backend: 'macos',
+    capture_host: 'a'.repeat(64),
+    tools: { engine: 'WKWebView test' },
+    settings: { ...receipt.settings, 'macos.host': { value: './build/host', source: 'file' } },
+  };
+  const control: Calibration = {
+    ...ready,
+    capture: { ...identity, backend: 'macos', engine: 'WKWebView test', host: 'a'.repeat(64) },
+  };
+  assert.deepEqual(calibrationProblems(control, native, true), []);
+  assert.deepEqual(
+    calibrationProblems(control, { ...native, capture_host: 'b'.repeat(64) }, true),
+    ['host differs from the calibration capture'],
+  );
+  assert.match(
+    calibrationProblems(control, { ...native, capture_host: undefined }, true).join(),
+    /measurable/,
+  );
 });
 
 it('retains the failure reason before reading frames from a failed control take', () => {

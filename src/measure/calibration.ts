@@ -36,7 +36,10 @@ const CaptureSchema = z.object({
   platform: z.string().min(1),
   requested_fps: z.number().int().positive(),
   main_thread_animations: z.boolean(),
-  configured_host: z.string().nullable(),
+  host: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .nullable(),
 });
 const CaptureReceipt = z.object({
   ...captureFields,
@@ -71,7 +74,10 @@ function capture(receipt: TakeReceiptSummary): Calibration['capture'] {
     platform: machine.platform,
     requested_fps: receipt.settings['video.camera.fps']?.value,
     main_thread_animations: receipt.settings['video.camera.main_thread_animations']?.value,
-    configured_host: backend === 'macos' ? (receipt.settings['macos.host']?.value ?? null) : null,
+    host:
+      backend === 'macos' && receipt.settings['macos.host']?.value != null
+        ? receipt.capture_host
+        : (receipt.capture_host ?? null),
   });
   return identity.success ? identity.data : null;
 }
