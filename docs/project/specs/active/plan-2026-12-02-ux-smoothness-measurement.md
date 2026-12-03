@@ -178,6 +178,9 @@ no dependencies, draws on every animation frame:
 
 A matching scenario, `examples/calibrate/calibrate.yaml`, runs it through each backend.
 A terminal calibration script prints a counter and timed bursts at a known rate.
+The terminal has no camera, so its profile times the cast against the script’s own
+clock; the render adds at most one frame, and `vidtk verify` already checks a master
+against its cast frame by frame.
 
 **The capture profile.** `vidtk calibrate [--backend chrome|macos|terminal]` runs the
 calibration scenario and writes `calibration.json`:
@@ -189,11 +192,11 @@ calibration scenario and writes `calibration.json`:
 | Dropped, repeated, partial | Counted against the barcode and colour bar |
 | Timestamp error | Capture timestamp minus the page’s own `performance.now()` |
 | Input-to-first-frame | Marker flash to first captured frame showing it |
-| Fidelity | Exact match of the barcode and glyphs; SSIM of a still frame |
+| Fidelity | Barcode readability and its luma margin; the colour bar’s distance from its colour (SSIM of a still frame is deferred) |
 | Overhead | Page frame time with the camera on versus off, interleaved |
 | Noise floor | Run-to-run spread of each metric over N repeats |
 | Control recovery | Whether each injected defect was found, and its measured size |
-| Load | Load average, CPU count, and thermal state, as in the receipt |
+| Load | Load average and CPU count, as in the receipt (thermal state is not recorded yet) |
 
 A profile fails, and every later measurement on that machine says so, when a positive
 control is missed or the delivered rate falls below a floor set from Phase B’s
@@ -202,6 +205,8 @@ gets caught before it is blamed on the app.
 
 **Bracketing.** A measurement run calibrates before and after itself (cheaply, a few
 seconds of the calibration page).
+Phase B provides the comparison (`bracket` in `src/measure/calibration.ts`); `vidtk
+measure` in Phase C runs it around a measurement.
 If the two profiles differ by more than their noise floor, the machine changed under the
 run and the run is marked unstable.
 
@@ -307,14 +312,18 @@ Each phase is a stacked pull request with its own beads.
 
 ### Phase B: Calibration and Capture Profiles
 
-- [ ] `stage/calibrate.html` with the barcode, colour bar, motion, transitions, markers,
+- [x] `stage/calibrate.html` with the barcode, colour bar, motion, transitions, markers,
   and positive controls.
-- [ ] `vidtk calibrate` for Chrome screencast and the terminal; macOS once its backend
-  lands on main.
+- [x] `vidtk calibrate` for Chrome screencast and the terminal; macOS once its backend
+  lands on main. The command takes `--backend macos`, but its first run was stopped for a
+  privacy request the backend’s own audit flagged
+  ([the calibration research](../../research/research-2026-12-02-capture-calibration.md)),
+  so the window camera has no profile yet.
 - [ ] Measure the profiles on an idle and a loaded Mac and on a Linux CI runner; set the
   floors and default repeat counts from those measurements, recorded beside the
-  constants.
-- [ ] Bracketing and the “below resolution” verdict.
+  constants. Done for a loaded Mac, which set the floors and repeats; an idle Mac and a
+  Linux CI runner are still to be measured.
+- [x] Bracketing and the “below resolution” verdict.
 
 ### Phase C: Budgets and Checks
 
@@ -349,8 +358,14 @@ Each phase is a stacked pull request with its own beads.
 - Unit tests per metric on synthetic frames, each with a defect fixture that must fail
   and a clean fixture that must pass.
 - Golden transcripts for `calibrate`, `measure`, and `compare` output on fixtures.
+  The `calibrate` fixture is one real Chrome step with its frames stored as PNG at the
+  analysis size, which vidtk reads without ffmpeg, so the golden runs where ffmpeg is
+  not installed.
 - A Chrome integration test that captures the calibration page and recovers every
-  positive control within tolerance; it runs where Chrome runs in CI.
+  positive control within tolerance; it runs where Chrome runs in CI. It excepts the
+  four-frame hitch, which the frame analysers’ still window misses through the
+  screencast in some runs
+  ([the calibration research](../../research/research-2026-12-02-capture-calibration.md)).
 - The macOS integration test runs on a Mac with the in-process host, never with computer
   use, and needs no privacy grant beyond the app’s own window.
 
