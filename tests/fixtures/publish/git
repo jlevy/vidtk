@@ -1,0 +1,17 @@
+#!/bin/sh
+# Git for the golden sessions, run as src/publish/git.ts runs it: without the GIT_*
+# variables a hook or a parent repository exported, so a session's repository is its own.
+# A fixed identity and no signing keep commits independent of the machine's Git config
+# (tests/harness/git.ts does the same for the unit tests). This directory is first on the
+# sessions' PATH, so this runs the next git on PATH.
+for name in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do
+  unset "$name"
+done
+IFS=:
+for dir in $PATH; do
+  if [ -x "$dir/git" ] && ! [ "$dir/git" -ef "$0" ]; then
+    exec "$dir/git" -c user.name=vidtk -c user.email=vidtk@example.com -c commit.gpgsign=false "$@"
+  fi
+done
+echo 'git not found on PATH' >&2
+exit 127

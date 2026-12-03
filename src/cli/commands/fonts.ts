@@ -1,7 +1,7 @@
-/** `cli-animate fonts`: fetch the pinned terminal font and verify it by hash. */
+/** `vidtk fonts`: fetch the pinned terminal font and verify it by hash. */
 
 import type { Command } from 'commander';
-import { FACES, fetchFonts } from '../../fonts.js';
+import { FACES, fetchFonts } from '../../render/fonts.js';
 import { context } from '../lib/context.js';
 
 export function registerFonts(program: Command): void {

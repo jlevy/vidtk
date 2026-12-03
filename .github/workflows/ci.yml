@@ -1,0 +1,240 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# vidtk restores and saves no Actions cache: every job installs from the lockfile.
+cache-mode: none
+
+# A newer push to a pull request cancels the run for its previous commit; every other run
+# is a group of its own, so a run on main is never cancelled or replaced. The namespace is
+# this file's own (check-workflows enforces both).
+concurrency:
+  group: ci-yml-validation-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NPM_CONFIG_IGNORE_SCRIPTS: 'true'
+  NPM_CONFIG_FUND: 'false'
+
+# Each job answers one question, and together they run every part of `npm run verify`
+# (check-workflows enforces that). Timeouts are three times the slowest healthy run of
+# the job's slowest leg, rounded up to the next 5 minutes, with a floor of 10: from 104
+# successful jobs in the 16 completed runs between 2026-12-02 07:35 and 20:51 UTC, timed
+# from start to completion (queue time excluded). The sample is one day; the values are
+# provisional until a 30-day window replaces them.
+jobs:
+  quality:
+    name: Format, lint, types, workflows, commits
+    runs-on: ubuntu-latest
+    # Slowest healthy run 1.7 minutes (15 jobs), when it also ran the dependency policy.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+        with:
+          version: '0.11.26'
+          checksum: '6426a73c3837e6e2483ee344cbc00f36394d179afcba6183cb77437e67db4af0'
+          enable-cache: false
+      - run: npm ci
+      - run: npm run ci:quality
+      # The pull request's own commits; commits from before the convention are not rewritten.
+      - name: Conventional Commit subjects
+        if: github.event_name == 'pull_request'
+        env:
+          RANGE: ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
+        run: npm run check:commits -- "$RANGE"
+
+  dependency-policy:
+    name: Dependency policy (cool-off, signatures, advisories)
+    runs-on: ubuntu-latest
+    # New job; the same checks took under 1.7 minutes inside the quality job.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run ci:deps
+
+  test:
+    name: Unit and golden tests (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    # Slowest healthy leg macOS, 1.7 minutes (41 jobs over three legs).
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, node: 22.12.0 }
+          - { os: ubuntu-latest, node: 24 }
+          - { os: macos-latest, node: 24 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run test:coverage
+      - run: npm run test:golden
+
+  package:
+    name: Packed package (file list, installed bin)
+    runs-on: ubuntu-latest
+    # New job: a build, a pack, and an install of the tarball; provisional.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run check:package
+
+  e2e:
+    name: End to end and zero install (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # Slowest healthy leg Ubuntu, 10.9 minutes (22 jobs over two legs), 9 of them in one
+    # apt-get install of ffmpeg; the next slowest run took 3.1.
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - name: Install asciinema and ffmpeg
+        run: |
+          npm run ci:install-tools -- "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: End-to-end test (take, render, verify)
+        run: npm run e2e
+      - name: Zero install from the packed tarball
+        run: npm run ci:zero-install
+
+  gui-e2e:
+    name: GUI end to end and zero install in Chrome (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # Slowest healthy leg macOS, 8.6 minutes, from the 4 successful jobs on #6's branch by
+    # 2026-12-02 (provisional: a small sample).
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      # The runner images ship Google Chrome, which vidtk finds in its usual place.
+      - name: Install ffmpeg
+        run: npm run ci:install-tools -- "$RUNNER_TEMP/bin" --ffmpeg-only
+      - name: GUI end-to-end test (make the Chrome example; every check passes)
+        run: npm run e2e:gui
+      - name: GUI zero install from the packed tarball
+        run: npm run ci:zero-install -- --gui
+
+  same-frames:
+    name: Same frames as before the transport change (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # Slowest healthy leg macOS, 5.5 minutes (23 jobs over two legs); with the GUI step on
+    # #6's branch, 5.4.
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - name: Install ffmpeg
+        run: npm run ci:install-tools -- "$RUNNER_TEMP/bin" --ffmpeg-only
+      - run: npm run ci:same-frames -- "$RUNNER_TEMP/same-frames"
+      # On macOS only: on GitHub's ubuntu runners Chrome draws the same GUI take differently
+      # from one draw to the next (vidtk's stage against itself: up to 15 pixels a frame at
+      # the window's corners, by 2, and once 4 pixels by 12, on 2026-12-02), so a
+      # comparison of two stages there measures Chrome, not the stages. On macOS two draws
+      # differ in at most one pixel, by 1.
+      - name: GUI same frames as gui-demo's stage
+        if: runner.os == 'macOS'
+        run: npm run ci:same-frames-gui -- "$RUNNER_TEMP/same-frames-gui"
+      - name: Keep both renders for a failed comparison
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: same-frames-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/same-frames/*.mp4
+            ${{ runner.temp }}/same-frames/*.json
+            ${{ runner.temp }}/same-frames-gui/*.mp4
+            ${{ runner.temp }}/same-frames-gui/*.json
+          retention-days: 7
+
+  macos-host:
+    name: macOS host (build, input, cameras, make)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      # The make step renders in the runner image's Google Chrome and encodes with ffmpeg.
+      - name: Install ffmpeg
+        run: npm run ci:install-tools -- "$RUNNER_TEMP/bin" --ffmpeg-only
+      - name: Toolchain and display
+        run: |
+          sw_vers
+          swift --version
+          system_profiler SPDisplaysDataType
+      # Builds the host from a read-only copy of its sources into an empty cache, drives a
+      # static page through the shared driver's transport, and films it with both cameras;
+      # then makes the Chrome example on the macos backend in a framed window, where every
+      # check must pass and the privacy check must find no request of the take's.
+      - name: Build the host, drive a page, and make the example
+        run: npm run e2e:macos

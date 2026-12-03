@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import { baseInterval, DEFAULT_PROFILE, digraphFactor, keyIntervals, keyOf, REFERENCE_TEXT, Rng } from '../src/typing.js';
+import { describe, it } from 'vitest';
+import {
+  baseInterval,
+  DEFAULT_PROFILE,
+  digraphFactor,
+  keyIntervals,
+  keyOf,
+  REFERENCE_TEXT,
+  Rng,
+} from '../src/core/typing.js';
 
 const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
 
@@ -42,35 +50,42 @@ describe('digraph factors', () => {
 
 describe('keyIntervals', () => {
   it('reproduces a take from its seed and differs across seeds', () => {
-    const text = 'fdu ~/src --analyze code';
+    const text = 'ls -la ~/src --color';
     assert.deepEqual(keyIntervals(text, new Rng(7)), keyIntervals(text, new Rng(7)));
     assert.notDeepEqual(keyIntervals(text, new Rng(7)), keyIntervals(text, new Rng(8)));
   });
 
   it('returns one floored interval per character', () => {
-    const text = 'git status && cargo build';
+    const text = 'git status && npm run build';
     const intervals = keyIntervals(text, new Rng(3));
-    assert.equal(intervals.length, [...text].length);
+    assert.equal(intervals.length, Array.from(text).length);
     assert.ok(intervals.every((s) => s >= DEFAULT_PROFILE.floorS));
   });
 
   it('types the reference text near the target speed', () => {
     for (const wpm of [90, 160, 220, 260]) {
       const profile = { ...DEFAULT_PROFILE, wpm };
-      const runs = Array.from({ length: 40 }, (_, seed) => mean(keyIntervals(REFERENCE_TEXT, new Rng(seed), profile)));
+      const runs = Array.from({ length: 40 }, (_, seed) =>
+        mean(keyIntervals(REFERENCE_TEXT, new Rng(seed), profile)),
+      );
       const achieved = 60 / (mean(runs) * 5);
-      assert.ok(Math.abs(achieved / wpm - 1) < 0.06, `target ${wpm} WPM, achieved ${achieved.toFixed(1)}`);
+      assert.ok(
+        Math.abs(achieved / wpm - 1) < 0.06,
+        `target ${wpm} WPM, achieved ${achieved.toFixed(1)}`,
+      );
     }
   });
 
   it('types words in fast bursts with longer, irregular pauses between them', () => {
-    const text = 'fdu ~/src --analyze code --view languages --limit 6 --depth 2 --cache off';
+    const text = 'grep -rn TODO ~/src --include=*.ts --max-count 6 --color always | head -n 20';
     const inWord: number[] = [];
     const gaps: number[] = [];
     for (let seed = 0; seed < 60; seed++) {
       const intervals = keyIntervals(text, new Rng(seed));
-      [...text].forEach((ch, i) => {
-        if (i === 0) return;
+      Array.from(text).forEach((ch, i) => {
+        if (i === 0) {
+          return;
+        }
         (text[i - 1] === ' ' && ch !== ' ' ? gaps : inWord).push(intervals[i]!);
       });
     }
@@ -81,6 +96,9 @@ describe('keyIntervals', () => {
   });
 
   it('scales the base inversely with speed', () => {
-    assert.ok(baseInterval({ ...DEFAULT_PROFILE, wpm: 60 }) > baseInterval({ ...DEFAULT_PROFILE, wpm: 120 }));
+    assert.ok(
+      baseInterval({ ...DEFAULT_PROFILE, wpm: 60 }) >
+        baseInterval({ ...DEFAULT_PROFILE, wpm: 120 }),
+    );
   });
 });

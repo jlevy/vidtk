@@ -1,0 +1,211 @@
+name: Release
+
+# The release state machine (`tbd guidelines release-engineering-rules`): plan, gate,
+# package, validate, then publish to npm and create the GitHub Release. A `v*` tag on a
+# commit of main publishes that version through npm trusted publishing (OIDC): no npm
+# token exists anywhere. The package is built once, validated as packed on Linux and
+# macOS, and the publish job uploads exactly the bytes the manifest froze.
+#
+# Run it by hand (workflow_dispatch) with an explicit commit and version to rehearse every
+# step but the two publishing jobs, with no credentials. The decisions are in
+# scripts/release.ts; docs/publishing.md has the procedure and the one-time setup.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: The commit to rehearse (40 hex digits)
+        required: true
+      version:
+        description: Its package.json version
+        required: true
+
+permissions:
+  contents: read
+
+# A cached dependency could change the bytes a release promotes.
+cache-mode: none
+
+# One queue for every publication of vidtk to npm: a pending release waits for the one
+# running and is never cancelled or replaced.
+concurrency:
+  group: release-yml-npm-vidtk
+  cancel-in-progress: false
+  queue: max
+
+env:
+  NPM_CONFIG_IGNORE_SCRIPTS: 'true'
+  NPM_CONFIG_FUND: 'false'
+
+# Timeouts are provisional, from the matching CI jobs (ci.yml): the release has not run.
+jobs:
+  plan:
+    name: Plan (commit, version, tag)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.plan.outputs.commit }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      rehearsal: ${{ steps.plan.outputs.rehearsal }}
+    steps:
+      - name: Require a protected release tag
+        if: github.event_name == 'push' && !github.ref_protected
+        run: |
+          echo "A release requires a protected v* tag. See docs/publishing.md." >&2
+          exit 1
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build
+      - id: plan
+        env:
+          INPUT_COMMIT: ${{ inputs.commit }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: node dist/scripts/release.js plan >> "$GITHUB_OUTPUT"
+
+  gate:
+    name: Full gate (npm run verify) on the commit
+    needs: plan
+    runs-on: ubuntu-latest
+    # As CI's quality, dependency-policy, test, and package jobs together.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plan.outputs.commit }}
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+        with:
+          version: '0.11.26'
+          checksum: '6426a73c3837e6e2483ee344cbc00f36394d179afcba6183cb77437e67db4af0'
+          enable-cache: false
+      - run: npm ci
+      - run: npm run verify
+
+  package:
+    name: Pack once and freeze the manifest
+    needs: [plan, gate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plan.outputs.commit }}
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build
+      - env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+        run: node dist/scripts/release.js package "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+
+  validate:
+    name: Validate the packed tarball (${{ matrix.os }})
+    needs: [plan, package]
+    runs-on: ${{ matrix.os }}
+    # As CI's e2e and gui-e2e jobs together: slowest healthy legs 10.9 and 8.6 minutes.
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          ref: ${{ needs.plan.outputs.commit }}
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+      - name: Install asciinema and ffmpeg
+        run: |
+          npm run ci:install-tools -- "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: node dist/scripts/release.js verify-artifact "$RUNNER_TEMP/release"
+      - run: npm run e2e
+      - run: npm run e2e:gui
+      - run: npm run check:package -- --tarball "$RUNNER_TEMP/release/vidtk-${{ needs.plan.outputs.version }}.tgz"
+      - run: npm run ci:zero-install -- --tarball "$RUNNER_TEMP/release/vidtk-${{ needs.plan.outputs.version }}.tgz"
+      - run: npm run ci:zero-install -- --tarball "$RUNNER_TEMP/release/vidtk-${{ needs.plan.outputs.version }}.tgz" --gui
+
+  publish-npm:
+    name: Publish to npm and verify
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      startsWith(github.ref_name, 'v') && github.ref_protected &&
+      needs.plan.outputs.rehearsal == 'false'
+    needs: [plan, validate]
+    runs-on: ubuntu-latest
+    # The publish, then at most 5 minutes polling the registry (scripts/release.ts), then
+    # an install from it.
+    timeout-minutes: 15
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release
+          path: release
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or newer; Node 24 ships it.
+      - run: npm --version
+      - run: node release/tool/scripts/release.js publish-npm release
+
+  github-release:
+    name: GitHub Release
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      startsWith(github.ref_name, 'v') && github.ref_protected &&
+      needs.plan.outputs.rehearsal == 'false'
+    needs: [plan, publish-npm]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: release
+          path: release
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node release/tool/scripts/release.js github-release release

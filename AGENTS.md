@@ -2,23 +2,47 @@
 
 vidtk (video toolkit) makes demo videos of software from scripts.
 It is one TypeScript npm package, `vidtk`, run with no install through
-`npx vidtk@<version>`.
-Read the [README](README.md) first, then the [development guide](docs/development.md)
-once it exists.
+`npx vidtk@<version>`. Read the [README](README.md) first, then the
+[development guide](docs/development.md) and the
+[supply-chain policy](SUPPLY-CHAIN-SECURITY.md).
+
+## Build and Test
+
+```sh
+npm ci
+npm run hooks-install   # once per clone
+npm run fix             # rewrite formatting and apply lint fixes
+npm run verify          # the handoff gate
+```
+
+`npm run verify` is the handoff gate: if it passes, CI should.
+Before handoff, also run `npm run e2e` when the change touches taking, rendering, or the
+embed (it needs asciinema, ffmpeg, and Chrome), review the diff, and add a
+[changelog fragment](changelog.d/README.md) for each user-visible change.
+Never publish to npm by hand after the first release: [publishing](docs/publishing.md)
+describes the tag workflow.
 
 ## Ground Rules
 
 - Never write into the installed package at run time.
   Everything fetched or built on first use goes in the user cache directory, so vidtk
-  runs the same from an `npx` cache, a global install, or a project's `node_modules`.
+  runs the same from an `npx` cache, a global install, or a project’s `node_modules`.
 - Preserve the 14-day cool-off for third-party npm packages, install from the committed
   `package-lock.json`, and keep lifecycle scripts disabled.
-  First-party packages are exempt from the cool-off by identity, not by version.
+  Only the maintainer approves an exception or a first-party exemption
+  ([supply-chain policy](SUPPLY-CHAIN-SECURITY.md)).
 - Pin every GitHub Action to a full commit SHA with its version in a comment.
 - Results go to standard output and progress to standard error; exit 0 for success, 1
-  for a failed check, and 2 for a usage or environment error.
+  for a failed check or an unexpected error, and 2 for a usage or environment error.
+- Commit subjects are Conventional Commits with the agentic types
+  ([conventions](docs/development.md#conventions)).
 - Prefer a construction that makes a mistake impossible to a test that catches it, and
   test invariants, not restatements of the source.
+- vidtk’s agent policy grants are not recorded yet (vt-1k9t); `tbd policy show` reports
+  the effective ones.
+- Diverge from a tbd guideline only for a strict improvement, recorded in
+  [Divergences From the Guidelines](docs/development.md#divergences-from-the-guidelines)
+  with the check that enforces it.
 
 <!-- BEGIN TBD INTEGRATION format=f101 surface=agents-md -->
 ## tbd
@@ -53,3 +77,7 @@ actions rather than telling them to run commands.
   so other replicas can see the claim.
 
 <!-- END TBD INTEGRATION -->
+
+<!-- This document follows common-doc-guidelines.md.
+See github.com/jlevy/practical-prose and review guidelines before editing.
+-->

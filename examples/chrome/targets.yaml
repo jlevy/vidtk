@@ -1,0 +1,17 @@
+# The example site's target map: the names tour.yaml uses, as selectors and readiness
+# conditions. A change to the site is fixed here, once, for every scenario that films it.
+opened: [ready]
+targets:
+  nav: { selector: 'nav a', text: '$1' }
+  search: '#search'
+  notes: '#notes'
+  detail: '#detail'
+waits:
+  ready: { present: ['#app[data-ready]'] }
+  tip: { text: [['.tooltip', '$1']] }
+  page: { text: [['section:not([hidden]) > h1', '$1']] }
+  results: { present: ['#results li'] }
+  opened: { present: ['#detail h2'], absent: ['#results:not([hidden])'] }
+# Boxes whose movement counts as a change: a scroll inside the list moves no DOM node,
+# so its first row's box is what shows the list moving.
+regions: { main: 'main', list: '#notes li:first-child' }

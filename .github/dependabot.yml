@@ -1,0 +1,14 @@
+version: 2
+updates:
+  # Action SHAs and their version comments move together in one grouped weekly PR,
+  # reviewed like any other dependency change. The 14-day cooldown is the cool-off
+  # (SUPPLY-CHAIN-SECURITY.md) for code CI runs; security updates are not delayed.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      actions:
+        patterns: ['*']
