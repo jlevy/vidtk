@@ -11,6 +11,7 @@ import { registerAudit } from './commands/audit.js';
 import { registerChannels } from './commands/channels.js';
 import { registerCheck } from './commands/check.js';
 import { registerDeliver } from './commands/deliver.js';
+import { registerCalibrate } from './commands/calibrate.js';
 import { registerDoctor } from './commands/doctor.js';
 import { registerDrive } from './commands/drive.js';
 import { registerEmbed } from './commands/embed.js';
@@ -69,6 +70,7 @@ export function program(): Command {
   registerGuide(cli);
   cli.commandsGroup('Viewing:');
   registerServe(cli);
+  registerCalibrate(cli);
   registerAudit(cli);
   cli.commandsGroup('Publishing:');
   registerPrepare(cli);

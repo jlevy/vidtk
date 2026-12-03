@@ -135,7 +135,23 @@ function main(args: string[]): void {
     if (gui) {
       cpSync(join(PACKAGE_ROOT, 'examples', 'chrome'), join(work, 'example'), { recursive: true });
       run(vidtk, ['make', 'example/tour.yaml', '--out', 'out', '--set', 'video.scale=1'], options);
+      run(
+        vidtk,
+        ['calibrate', 'example/tour.yaml', '--out', 'out/calibration', '--set', 'video.scale=1'],
+        options,
+      );
+      run(
+        vidtk,
+        ['audit', 'out/tour.take', '--calibration', 'out/calibration/calibration.json'],
+        options,
+      );
+      run(vidtk, ['calibrate', '--from', 'out/calibration', '--json'], options);
+      run(vidtk, ['skill', 'install', '--user'], options);
+      requireFiles(home, ['.agents/skills/vidtk/SKILL.md']);
       requireFiles(join(work, 'out'), [
+        'calibration/calibration.json',
+        'calibration/control.take/receipt.json',
+        'tour.take/metrics.json',
         'tour.take/track.jsonl',
         'tour.take/receipt.json',
         'tour.master.mp4',

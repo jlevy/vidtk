@@ -129,6 +129,43 @@ pointer when the observed moves follow the path vidtk sent.
   path.
 - `vidtk verify out/demo.take out/demo.master.mp4` reruns every check on a kept take.
 
+## Check UI Smoothness
+
+Use a build that offers `vidtk calibrate --help` and the same scenario for calibration
+and the app take. Calibration exercises the scenario’s camera, backend, and window
+settings on a bundled page with known motion and an intentional blank.
+The app’s setup, server, and steps run during `take`.
+
+```sh
+vidtk calibrate app.yaml --out out/ui-controls
+vidtk take app.yaml -o out/app.take
+vidtk audit out/app.take --calibration out/ui-controls/calibration.json --json
+```
+
+Choose a fresh directory for the controls.
+The report and retained `control.take` are written there.
+Use `vidtk calibrate --from out/ui-controls` to analyze that take again without
+recording. Calibration exits 1 when the capture fails or a control is missing.
+The report retains the reason.
+
+An audit with a calibration report checks the camera mode, requested cadence, animation
+settings, captured dimensions and backing scale, window, engine, native host executable,
+and platform. Run both captures on the same machine under similar conditions.
+An unmatched report exits 1 and the audit still prints the available app observations.
+A match means those two controls were visible under the tested settings.
+The app’s frame measurements remain advisory.
+An unreadable calibration report also leaves the available observations in the audit
+output.
+
+In `metrics.steps`, look for long first-change or settle times, `unexplained_gaps_ms`,
+`blanks`, and `flashes`. Confirm important findings by scrubbing
+`vidtk serve out/app.take`. A blank finding is a nearly uniform whole-frame interval
+with visible content on both sides.
+Inspect the final state and any suspect pane directly.
+An intentional fade can look like a blank and a held frame can have several causes.
+Use a scenario wait that describes the app’s actual readiness when that distinction
+matters.
+
 [`examples/chrome/`](https://github.com/jlevy/vidtk/tree/main/examples/chrome) in the
 vidtk repository is a complete example with a static site.
 

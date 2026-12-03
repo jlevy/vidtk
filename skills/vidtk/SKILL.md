@@ -1,25 +1,21 @@
 ---
 name: vidtk
 description: >-
-  Make verified demo and documentation videos of software, in the formats each channel
-  needs: a README GIF or WebP, a docs-site or landing-page video, a package page, a
-  social video for X, LinkedIn, YouTube, or Bluesky, a Slack or Discord clip, release
-  notes, or slides. Use when asked for a demo video, documentation video, docs video,
-  screencast, terminal recording, web app walkthrough, README GIF, or social video, or
-  to show how fast a command or a page really responds.
+  Record scripted demos and inspect UI behavior from real captures. Use for terminal,
+  web, and native macOS demos, or to check GUI transitions, pacing, blank frames,
+  flashes, and loading states.
 ---
 # vidtk
 
-vidtk runs a scripted demo for real, records it, renders a lossless master, checks the
-master frame by frame against the recording, and only then derives each delivery.
-This version films terminal programs (command-line tools and TUIs) and web GUIs driven
-in headless Chrome or in a native macOS window.
-The CLI documents itself, so read it rather than guessing.
+Use `vidtk make` to record, render, and verify a demo in one command.
+Use `take`, `audit`, `serve`, and `render` as separate steps when investigating UI
+behavior. vidtk records real terminal programs, web GUIs in headless Chrome, and native
+macOS WKWebView windows.
 
 ## Run It
 
 Use an installed `vidtk` when there is one.
-From a vidtk checkout, run `npm ci` and `npm run build`, then use
+From a vidtk checkout, run `npm ci --ignore-scripts` and `npm run build`, then use
 `node dist/src/cli/bin.cjs` in place of `vidtk`. For a submodule checkout, build inside
 the submodule and use the path to its entry point from the consuming repository.
 If the pinned version is on npm, you can run it without a checkout:
@@ -31,6 +27,51 @@ else npx --yes vidtk-cli@0.1.2 doctor; fi
 
 `vidtk doctor` names each program the pipeline needs, whether it is there, and how to
 install what is missing.
+
+## Check UI Smoothness
+
+Run `vidtk calibrate --help` first.
+If your pinned npm release lacks the command, build the checkout or submodule and use
+its entry point.
+Write a GUI scenario for the actual interaction, including the readiness
+condition and enough time to see it settle.
+Use the same backend, camera, window size, and scale for the controls and app take.
+
+```sh
+vidtk calibrate app.yaml --out out/ui-controls
+vidtk take app.yaml -o out/app.take
+vidtk audit out/app.take --calibration out/ui-controls/calibration.json --json
+```
+
+- Start with a fresh output directory.
+  The calibration runs a bundled page and checks that motion and an intentional blank
+  reached the frame analyzer.
+  It leaves a take and a report.
+  `vidtk calibrate --from out/ui-controls` rechecks that capture offline.
+- `calibration.matched: true` means the two controls were visible with matching capture
+  settings. If it is false, read the reasons and repeat the controls when settings
+  differ. A failed or incomplete take can still provide evidence to inspect.
+- Read `metrics.steps` for first change, unconfirmed settle, gaps, blanks, and flashes.
+  In `vidtk serve out/app.take`, seek to `(anchor_ms + at_ms) / 1000` seconds for a
+  reported blank or flash.
+  Report the step, time, observation, and whether it was intended.
+  Review the surrounding frames for short or localized artifacts, and keep unexplained
+  gaps visible in the report.
+  Use `video.backend: chrome` for web apps and `video.backend: macos` for a native
+  WKWebView window or a compatible custom host.
+  See `vidtk guide gui` for scenario syntax and the audit fields.
+
+### Compare UI Changes
+
+Run the same scenario against both builds and keep each take and audit under a different
+name. Keep the backend, viewport, camera, test data, and cache state the same.
+Compare script readiness separately from what the camera observes.
+
+Inspect the same interaction in both replays.
+For a preference review, render the two takes, trim the excerpts around the same input,
+and show them side by side in a small HTML page or a single video.
+Share the route and timing you compared, any capture limitations, and the clips or take
+paths. A UI inspection can end with the audit and replay evidence.
 
 ## Find Your Way
 
@@ -76,7 +117,7 @@ Add `--json` to any command for machine-readable results.
 Exit 1 means a check failed or something unexpected went wrong (rerun with `--verbose`
 for the cause); 2, a usage or environment error.
 
-## Done When
+## Before Sharing a Video
 
 - `make` exits 0: every picture change in the master lands on its event’s frame (for a
   GUI scenario, every GUI check passes), and each delivery exists with a `.json` receipt

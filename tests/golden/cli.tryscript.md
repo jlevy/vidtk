@@ -7,9 +7,9 @@ path:
 ---
 # vidtk command line
 
-The contract every command keeps: grouped help, exit 0 for success, 1 for a failed
-check or an unexpected error, and 2 for a usage or environment error, with errors on stderr (as JSON with
-`--json`) and stdout left clean.
+The contract every command keeps: grouped help, exit 0 for success, 1 for a failed check
+or an unexpected error, and 2 for a usage or environment error, with errors on stderr
+(as JSON with `--json`) and stdout left clean.
 
 # Test: help groups the commands and hides the in-PTY driver
 
@@ -52,6 +52,8 @@ Channels:
 Viewing:
   serve [options] <input>            serve the replay page for a cast, or the
                                      stage for a GUI take, on localhost
+  calibrate [options] [scenario]     check whether a GUI capture observes known
+                                     motion and blank-frame controls
   audit [options] <take>             list what a GUI take waited on, by step:
                                      busy states, repeated requests, and what
                                      its frames show
@@ -254,6 +256,14 @@ error: unknown command 'bogus'
 $ vidtk render --fps x a.cast 2>&1
 error: option '--fps <n>' argument 'x' is invalid. expected a positive integer, got x
 (add --help for usage)
+? 2
+```
+
+# Test: calibration requires a fresh capture destination or a retained control
+
+```console
+$ vidtk --json calibrate app.yaml 2>&1 >/dev/null
+{"error":"use calibrate <scenario> --out <fresh-dir> or calibrate --from <dir>"}
 ? 2
 ```
 
