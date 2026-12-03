@@ -6,10 +6,12 @@
  */
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, describe, it } from 'vitest';
 import { CliError } from '../src/core/errors.js';
 import { onStop, stopAll } from '../src/gui/lifecycle.js';
@@ -154,6 +156,47 @@ describe('the server', () => {
 });
 
 describe('stops', () => {
+  it('waits for take cleanup on CLI interruption', { timeout: 20_000 }, async () => {
+    const port = await freePort();
+    const url = `http://127.0.0.1:${port}/`;
+    writeFileSync(
+      join(root, 'starting.cjs'),
+      `require('node:http').createServer((request, response) => {
+        response.writeHead(503).end();
+        if (request.url === '/stop') process.exit(0);
+      }).listen(${port}, '127.0.0.1');`,
+    );
+    const { file } = scenario(`server: { run: '${NODE} starting.cjs', ready: '${url}' }`);
+    const cli = join(import.meta.dirname, '..', 'dist', 'src', 'cli', 'main.js');
+    const out = join(root, 'interrupt.take');
+    const child = spawn(process.execPath, [cli, '--json', 'take', file, '--output', out], {
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    const closed = new Promise<number | null>((resolve) => child.once('close', resolve));
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString();
+    });
+    try {
+      let response: Response | undefined;
+      for (let attempt = 0; attempt < 100 && response === undefined; attempt += 1) {
+        response = await fetch(url, { signal: AbortSignal.timeout(500) }).catch(() => undefined);
+        await delay(50);
+      }
+      assert.equal(response?.status, 503, stderr);
+      await response.body?.cancel();
+      assert.ok(child.kill('SIGINT'));
+      assert.equal(await closed, 130, stderr);
+      await assert.rejects(fetch(url, { signal: AbortSignal.timeout(500) }));
+      assert.ok(readdirSync(root).every((name) => !name.includes('interrupt.take')));
+    } finally {
+      child.kill('SIGKILL');
+      // A failed assertion must not leave even the pre-fix detached fixture running.
+      await fetch(`${url}stop`, { signal: AbortSignal.timeout(500) }).catch(() => undefined);
+      await closed;
+    }
+  });
+
   it('run newest first, each once, and one that throws does not keep the rest', async () => {
     const order: string[] = [];
     const reports: string[] = [];

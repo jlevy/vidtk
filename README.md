@@ -63,6 +63,9 @@ vidtk needs Node 22.12 or newer and these system tools; `vidtk doctor` checks th
 - for the macOS window backend, macOS 14.4 or later and Swift 6 or later from Xcode
   (`xcode-select --install`), which builds vidtk’s host into the cache on first use
 
+After installing `ffmpeg-full` with Homebrew, put `$(brew --prefix ffmpeg-full)/bin`
+first on `PATH` when running vidtk.
+
 Build and run from a checkout:
 
 ```sh

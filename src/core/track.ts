@@ -56,6 +56,7 @@ const KINDS = {
     }),
     // Absent on a take made before it was recorded: those drew their overlays.
     overlays: z.boolean().optional(),
+    busy_selectors: z.array(z.string()).optional(),
     captions: z.looseObject({ min_seconds: z.number().optional() }).optional(),
   }),
   step: z.looseObject({

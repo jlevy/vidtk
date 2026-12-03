@@ -36,6 +36,8 @@ import { compositePath, type CompositeEntry } from '../render/gui.js';
 export interface Check {
   name: string;
   ok: boolean;
+  /** An inapplicable check does not fail the take or count as a pass. */
+  applicable?: false;
   summary: string;
   details: string[];
 }
@@ -214,6 +216,26 @@ export function checkLoading(records: readonly TrackRecord[], busySeconds: numbe
     summary: `${details.length} busy states shown in ${end.toFixed(1)} s filmed`,
     details,
   };
+}
+
+export function checkBusyStates(records: readonly TrackRecord[], busySeconds: number): Check[] {
+  const selectors = ofKind(records, 'take')[0]?.busy_selectors;
+  const observed =
+    selectors === undefined && ofKind(records, 'busy').some(({ busy }) => busy.length > 0);
+  if ((selectors?.length ?? 0) > 0 || observed) {
+    return [checkHolds(records, busySeconds), checkLoading(records, busySeconds)];
+  }
+  const summary =
+    selectors === undefined
+      ? 'the take does not record which busy selectors it used'
+      : 'no busy selectors were configured in the target map';
+  return ['holds', 'loading'].map((name) => ({
+    name,
+    ok: true,
+    applicable: false,
+    summary,
+    details: [],
+  }));
 }
 
 export function checkFrames(data: StageData, master: string, fps: number, frames: number): Check {
@@ -685,8 +707,7 @@ export function verifyGuiTake(takeDir: string, options: GuiVerifyOptions): GuiVe
   const checks = [
     checkWaits(records),
     checkInput(records),
-    checkHolds(records, settings.verify.busy_seconds),
-    checkLoading(records, settings.verify.busy_seconds),
+    ...checkBusyStates(records, settings.verify.busy_seconds),
     checkFrames(data, options.master, rendered.capture.fps, rendered.capture.frames),
     checkCursor(records, data, composite, rendered.capture.fps, settings.verify.cursor_slack),
     checkCaptions(data, composite, compose.captionSeconds ?? captionMinSeconds(take)),

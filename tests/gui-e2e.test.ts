@@ -100,13 +100,17 @@ describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
     assert.deepEqual(composeStage(take).frames[1]?.damage, { x: 0, y: 0, w: 4.8, h: 4.8 });
   });
 
-  it('makes the example tour, and every check passes', { timeout: 900_000 }, () => {
+  it('makes and verifies the example tour', { timeout: 900_000 }, () => {
     const out = join(dir, 'out');
     const made = vidtk(['make', TOUR, '--out', out, '--gif', '--webp', '--still', '--json']);
     assert.equal(made.status, 0, `${made.stderr}\n${made.stdout.slice(0, 4000)}`);
     const result = JSON.parse(made.stdout) as { verify: GuiVerifyResult };
     const failed = result.verify.checks.filter((check) => !check.ok);
     assert.deepEqual(failed, [], JSON.stringify(failed, null, 2));
+    assert.deepEqual(
+      result.verify.checks.filter((check) => check.applicable === false).map((check) => check.name),
+      ['holds', 'loading'],
+    );
     assert.deepEqual(
       result.verify.checks.map((check) => check.name),
       [

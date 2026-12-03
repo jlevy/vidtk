@@ -103,8 +103,11 @@ checks, and exits 1 if any fails, with each failure’s detail:
 | `hygiene` | no visible text names this machine, its user, or its paths, outside `hygiene.allow` |
 | `delivery` | the web MP4 has the level and colour tags its profile sets, when one was delivered |
 
-A still, when one is delivered, adds a tenth: its PNG is the size the stage draws and
-keeps its alpha.
+A delivered still adds a tenth check for PNG size and alpha.
+`holds` and `loading` require `busy` selectors in the target map, such as
+`busy: ['.loading-spinner']`. They report a skipped result when the map has no busy
+selectors. For an older take, these checks can still use busy states recorded in the
+track.
 
 ## When a Check Fails
 

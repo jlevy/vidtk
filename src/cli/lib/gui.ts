@@ -78,10 +78,17 @@ export function engineOption(
   return executable === undefined ? {} : { executable };
 }
 
+export function checkSummary(result: GuiVerifyResult): string {
+  const applicable = result.checks.filter((check) => check.applicable !== false);
+  const passed = applicable.filter((check) => check.ok).length;
+  const skipped = result.checks.length - applicable.length;
+  return `${passed} of ${applicable.length} checks passed${skipped === 0 ? '' : `, ${skipped} skipped`}`;
+}
+
 /** The checks' verdict as people read it: one line a check, its details under it. */
 export function checkLines(out: Output, result: GuiVerifyResult): string[] {
   const lines = result.checks.flatMap((check) => [
-    `${check.ok ? out.colors.success('ok  ') : out.colors.error('FAIL')} ${check.name.padEnd(9)} ${check.summary}`,
+    `${check.applicable === false ? 'skip' : check.ok ? out.colors.success('ok  ') : out.colors.error('FAIL')} ${check.name.padEnd(9)} ${check.summary}`,
     ...check.details.map((detail) => `       ${detail}`),
   ]);
   const timed = result.latencies.filter((each) => each.ready_ms != null);

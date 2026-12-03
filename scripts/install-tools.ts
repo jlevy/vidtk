@@ -10,10 +10,11 @@
  */
 
 import { createHash } from 'node:crypto';
-import { chmodSync } from 'node:fs';
+import { chmodSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { writeFileAtomic } from '../src/core/fsutil.js';
-import { fail, run } from './lib/process.js';
+import { requireEncoderFor } from '../src/core/tools.js';
+import { fail, output, run } from './lib/process.js';
 
 const ASCIINEMA_VERSION = 'v3.2.1';
 
@@ -57,15 +58,24 @@ async function installAsciinema(bin: string): Promise<void> {
 }
 
 function installFfmpeg(): void {
+  let ffmpeg = 'ffmpeg';
   if (process.platform === 'linux') {
     run('sudo', ['apt-get', 'update', '-q']);
     run('sudo', ['apt-get', 'install', '-y', '-q', 'ffmpeg']);
   } else if (process.platform === 'darwin') {
-    run('brew', ['install', 'ffmpeg']);
+    run('brew', ['install', 'ffmpeg-full']);
+    // Homebrew leaves the full formula outside its default PATH.
+    const bin = join(output('brew', ['--prefix', 'ffmpeg-full']).trim(), 'bin');
+    ffmpeg = join(bin, 'ffmpeg');
+    const actionsPath = process.env.GITHUB_PATH;
+    if (actionsPath !== undefined) {
+      writeFileAtomic(actionsPath, `${readFileSync(actionsPath, 'utf8')}${bin}\n`);
+    }
   } else {
     throw new Error(`no ffmpeg install for ${process.platform}`);
   }
-  run('ffmpeg', ['-hide_banner', '-version']);
+  run(ffmpeg, ['-hide_banner', '-version']);
+  requireEncoderFor(ffmpeg, 'webp');
 }
 
 async function main(args: string[]): Promise<void> {

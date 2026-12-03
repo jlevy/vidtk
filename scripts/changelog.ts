@@ -131,7 +131,7 @@ export function readFragments(dir: string): Fragment[] {
     .map((name) => ({
       name,
       type: name.split('.').at(-2) ?? '',
-      body: readFileSync(join(dir, name), 'utf8'),
+      body: splitChangelogFooter(readFileSync(join(dir, name), 'utf8')).body,
     }));
 }
 

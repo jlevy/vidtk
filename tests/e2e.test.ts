@@ -185,7 +185,16 @@ describe.skipIf(!enabled)('take, render, verify (VIDTK_E2E=1)', () => {
           null,
           sources.map((s) => (s.key === `video.${name}.max_bytes` ? { ...s, value: 100 } : s)),
         );
-        assert.equal(receipt.stream.codec, { gif: 'gif', webp: 'webp', still: 'png' }[name]);
+        // ffprobe identifies animated WebP separately in newer FFmpeg builds.
+        const codecs: Record<typeof name, string[]> = {
+          gif: ['gif'],
+          webp: ['webp', 'webp_anim'],
+          still: ['png'],
+        };
+        assert.ok(
+          codecs[name].includes(receipt.stream.codec ?? ''),
+          `${name} reported unexpected codec ${String(receipt.stream.codec)}`,
+        );
         if (name !== 'still') {
           assert.match(receipt.size.advice ?? '', new RegExp(`lower video\\.${name}\\.fps first`));
         }
