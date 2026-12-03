@@ -12,9 +12,6 @@
  *   identical, or conflicting; publish only when absent, under an explicit dist-tag, fail
  *   on a conflict, then poll the registry until it serves these bytes and run the
  *   installed bin.
- * - `bootstrap <dir>`: the maintainer's one-time first publish, by hand, of a
- *   rehearsal's artifact, without provenance (which needs a CI provider), so the tag's
- *   run later finds the same bytes on npm and goes on to the GitHub Release.
  * - `github-release <dir>`: create the GitHub Release with the artifacts when absent,
  *   accept an identical one, and fail on a different one.
  *
@@ -22,11 +19,12 @@
  * `package` copies beside the artifacts so the publish jobs run it without an install.
  */
 
-import { createHash } from 'node:crypto';
+import { createHash, X509Certificate } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { writeFileAtomic, writeJsonAtomic } from '../src/core/fsutil.js';
 import { fail, output, run } from './lib/process.js';
 import { githubNotes, releaseNotes } from './release-notes.js';
@@ -135,7 +133,25 @@ export function compareVersions(a: string, b: string): number {
     // A release outranks its own prereleases.
     return preA === undefined ? (preB === undefined ? 0 : 1) : -1;
   }
-  return preA < preB ? -1 : preA > preB ? 1 : 0;
+  const left = preA.split('.');
+  const right = preB.split('.');
+  for (let i = 0; i < Math.min(left.length, right.length); i++) {
+    const x = left[i]!;
+    const y = right[i]!;
+    if (x === y) {
+      continue;
+    }
+    const numericX = /^\d+$/.test(x);
+    const numericY = /^\d+$/.test(y);
+    if (numericX && numericY) {
+      return BigInt(x) < BigInt(y) ? -1 : 1;
+    }
+    if (numericX !== numericY) {
+      return numericX ? -1 : 1;
+    }
+    return x < y ? -1 : 1;
+  }
+  return left.length - right.length;
 }
 
 /**
@@ -157,16 +173,8 @@ export function distTag(version: string, latest: string | undefined): string {
 }
 
 /** `npm publish`'s arguments for a tarball; provenance needs a CI provider's OIDC. */
-export function publishArgs(tarball: string, tag: string, provenance: boolean): string[] {
-  return [
-    'publish',
-    tarball,
-    '--access',
-    'public',
-    '--tag',
-    tag,
-    provenance ? '--provenance' : '--provenance=false',
-  ];
+export function publishArgs(tarball: string, tag: string): string[] {
+  return ['publish', tarball, '--access', 'public', '--tag', tag, '--provenance'];
 }
 
 export type RegistryState = 'absent' | 'identical' | 'conflicting';
@@ -200,13 +208,23 @@ function readManifest(dir: string): Manifest {
 /** The manifest's one tarball, after checking its bytes. */
 function verifiedTarball(dir: string): { manifest: Manifest; tarball: Artifact } {
   const manifest = readManifest(dir);
-  const tarball = manifest.artifacts.find((a) => a.file.endsWith('.tgz'));
-  if (tarball === undefined) {
-    throw new Error('the manifest names no tarball');
+  const [tarball] = manifest.artifacts;
+  if (
+    !SEMVER.test(manifest.version) ||
+    manifest.tag !== `v${manifest.version}` ||
+    !COMMIT.test(manifest.commit)
+  ) {
+    throw new Error('the manifest has an invalid release identity');
+  }
+  if (manifest.artifacts.length !== 1 || tarball?.file !== `vidtk-${manifest.version}.tgz`) {
+    throw new Error('the manifest must name exactly the release version’s tarball');
   }
   const actual = artifact(tarball.file, readFileSync(join(dir, tarball.file)));
-  if (actual.sha256 !== tarball.sha256 || actual.size !== tarball.size) {
-    throw new Error(`${tarball.file} is not the bytes the manifest froze`);
+  if (
+    !isDeepStrictEqual(actual, tarball) ||
+    readFileSync(join(dir, 'SHA256SUMS'), 'utf8') !== checksums(manifest)
+  ) {
+    throw new Error(`${tarball.file} or SHA256SUMS differs from the frozen manifest`);
   }
   return { manifest, tarball };
 }
@@ -290,18 +308,136 @@ async function fetchState(tarball: Artifact, version: string): Promise<RegistryS
   return registryState(response.status, body, tarball);
 }
 
-/** The registry's `latest` dist-tag for vidtk, or undefined before its first publish. */
-async function fetchLatest(): Promise<string | undefined> {
-  const response = await fetch('https://registry.npmjs.org/-/package/vidtk/dist-tags', {
+interface PackageHistory {
+  'dist-tags': Record<string, string>;
+  time: Record<string, string>;
+}
+
+async function packageHistory(): Promise<PackageHistory> {
+  const response = await fetch('https://registry.npmjs.org/vidtk', {
     signal: AbortSignal.timeout(30_000),
   });
   if (response.status === 404) {
-    return undefined;
+    return { 'dist-tags': {}, time: {} };
   }
   if (response.status !== 200) {
-    throw new Error(`the registry answered ${response.status} for vidtk's dist-tags`);
+    throw new Error(`npm package history returned ${response.status}`);
   }
-  return ((await response.json()) as { latest?: string }).latest;
+  const history = (await response.json()) as Partial<PackageHistory>;
+  const tags = history['dist-tags'];
+  if (
+    !tags ||
+    typeof tags !== 'object' ||
+    Array.isArray(tags) ||
+    !history.time ||
+    typeof history.time !== 'object' ||
+    Array.isArray(history.time) ||
+    Object.values(tags).some((v) => typeof v !== 'string' || !SEMVER.test(v))
+  ) {
+    throw new Error('invalid npm package history or dist-tags');
+  }
+  return { 'dist-tags': tags, time: history.time };
+}
+
+/** Recover the original channel even after latest or an older line has advanced. */
+export function previousDistTag(version: string, history: PackageHistory): string {
+  if (version.includes('-')) {
+    return 'next';
+  }
+  const published = Date.parse(history.time[version] ?? '');
+  if (!Number.isFinite(published)) {
+    throw new Error(`missing npm publication time for ${version}`);
+  }
+  const olderLine = Object.entries(history.time).some(([other, time]) => {
+    if (!SEMVER.test(other) || other.includes('-') || compareVersions(other, version) <= 0) {
+      return false;
+    }
+    const otherPublished = Date.parse(time);
+    if (!Number.isFinite(otherPublished) || otherPublished === published) {
+      throw new Error(`ambiguous npm publication order for ${version} and ${other}`);
+    }
+    return otherPublished < published;
+  });
+  return olderLine ? `release-${version.split('.').slice(0, 2).join('.')}` : 'latest';
+}
+
+export function tagVerified(
+  version: string,
+  tag: string,
+  current: string | undefined,
+  retry: boolean,
+): boolean {
+  if (current === version) {
+    return true;
+  }
+  if (!retry || !current || !SEMVER.test(current) || compareVersions(current, version) <= 0) {
+    return false;
+  }
+  if (tag === 'next') {
+    return current.includes('-');
+  }
+  if (current.includes('-')) {
+    return false;
+  }
+  return tag === 'latest' || tag === `release-${current.split('.').slice(0, 2).join('.')}`;
+}
+
+interface SignedBundle {
+  predicateType: string;
+  bundle: {
+    dsseEnvelope: { payload: string };
+    verificationMaterial: {
+      certificate?: { rawBytes: string };
+      x509CertificateChain?: { certificates: { rawBytes: string }[] };
+    };
+  };
+}
+
+interface ProvenanceStatement {
+  predicateType: string;
+  predicate: {
+    buildDefinition: {
+      externalParameters: { workflow: { repository: string; path: string; ref: string } };
+      resolvedDependencies: { uri: string; digest: { gitCommit: string } }[];
+    };
+  };
+}
+
+/** npm verified the Sigstore signature and its subject's package, version, and SHA-512. */
+export function verifyPublisher(report: string, manifest: Manifest, repository: string): void {
+  const audit = JSON.parse(report) as {
+    verified?: { name: string; version: string; attestationBundles: SignedBundle[] }[];
+  };
+  const target = audit.verified?.find((p) => p.name === 'vidtk' && p.version === manifest.version);
+  const slsa = 'https://slsa.dev/provenance/v1';
+  const attestations = target?.attestationBundles.filter((a) => a.predicateType === slsa) ?? [];
+  if (attestations.length !== 1) {
+    throw new Error(`missing or ambiguous verified SLSA provenance for vidtk@${manifest.version}`);
+  }
+  const { dsseEnvelope, verificationMaterial } = attestations[0]!.bundle;
+  const statement = JSON.parse(
+    Buffer.from(dsseEnvelope.payload, 'base64').toString('utf8'),
+  ) as ProvenanceStatement;
+  const definition = statement.predicate.buildDefinition;
+  const path = '.github/workflows/release.yml';
+  const ref = `refs/tags/${manifest.tag}`;
+  const raw =
+    verificationMaterial.certificate?.rawBytes ??
+    verificationMaterial.x509CertificateChain?.certificates[0]?.rawBytes;
+  if (
+    !raw ||
+    new X509Certificate(Buffer.from(raw, 'base64')).subjectAltName !==
+      `URI:${repository}/${path}@${ref}` ||
+    statement.predicateType !== slsa ||
+    !isDeepStrictEqual(definition.externalParameters.workflow, { repository, path, ref }) ||
+    !definition.resolvedDependencies.some(
+      (dep) => dep.uri === `git+${repository}@${ref}` && dep.digest.gitCommit === manifest.commit,
+    )
+  ) {
+    throw new Error(
+      `the verified provenance does not identify the release workflow, tag, and commit for ${manifest.tag}`,
+    );
+  }
 }
 
 const POLLS = 10;
@@ -316,17 +452,30 @@ async function publishNpm(dir: string): Promise<void> {
       `npm already has vidtk@${manifest.version} with other bytes; never replace them`,
     );
   }
-  if (state === 'absent') {
-    const tag = distTag(manifest.version, await fetchLatest());
-    run('npm', publishArgs(join(dir, tarball.file), tag, true));
+  const retry = state === 'identical';
+  const history = await packageHistory();
+  const tag = retry
+    ? previousDistTag(manifest.version, history)
+    : distTag(manifest.version, history['dist-tags'].latest);
+  if (!retry) {
+    run('npm', publishArgs(join(dir, tarball.file), tag));
   }
-  // Bounded: at most POLLS × POLL_EVERY_MS (5 minutes) for the registry to serve it.
+  // At most five minutes for the new version and its dist-tag to become visible.
   for (let poll = 1; ; poll++) {
-    if ((await fetchState(tarball, manifest.version)) === 'identical') {
+    const now = await fetchState(tarball, manifest.version);
+    if (now === 'conflicting') {
+      throw new Error(`npm serves conflicting bytes for vidtk@${manifest.version}`);
+    }
+    if (
+      now === 'identical' &&
+      tagVerified(manifest.version, tag, (await packageHistory())['dist-tags'][tag], retry)
+    ) {
       break;
     }
     if (poll === POLLS) {
-      throw new Error(`npm does not serve vidtk@${manifest.version} after ${POLLS} polls`);
+      throw new Error(
+        `npm has not verified vidtk@${manifest.version} and dist-tag ${tag} after ${POLLS} polls`,
+      );
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_EVERY_MS));
   }
@@ -341,6 +490,10 @@ async function publishNpm(dir: string): Promise<void> {
       '--no-fund',
       `vidtk@${manifest.version}`,
     ]);
+    const report = output('npm', ['audit', 'signatures', '--json', '--include-attestations'], {
+      cwd: prefix,
+    });
+    verifyPublisher(report, manifest, `https://github.com/${env('GITHUB_REPOSITORY')}`);
     const installed = output(join(prefix, 'node_modules', '.bin', 'vidtk'), ['--version']).trim();
     if (installed !== manifest.version) {
       throw new Error(`the installed vidtk reports ${installed}, not ${manifest.version}`);
@@ -351,72 +504,128 @@ async function publishNpm(dir: string): Promise<void> {
   process.stdout.write(`npm: vidtk@${manifest.version} is published, served, and runs\n`);
 }
 
-/**
- * The one-time first publish, by the maintainer, of a rehearsal's verified artifact. It
- * publishes only when npm has no such version, and never anything but the manifest's
- * bytes, so the tag's run that follows finds them identical, skips its own publish, and
- * creates the GitHub Release.
- */
-async function bootstrap(dir: string): Promise<void> {
-  const { manifest, tarball } = verifiedTarball(dir);
-  const state = await fetchState(tarball, manifest.version);
-  if (state === 'conflicting') {
-    throw new Error(`npm already has vidtk@${manifest.version} with other bytes`);
-  }
-  if (state === 'absent') {
-    run('npm', publishArgs(join(dir, tarball.file), distTag(manifest.version, undefined), false));
-  }
-  process.stdout.write(
-    `bootstrap: npm has vidtk@${manifest.version} from ${manifest.commit}; now register the ` +
-      `trusted publisher, then push ${manifest.tag} on that commit\n`,
-  );
+interface GitHubAsset {
+  id: number;
+  name: string;
+  state: string;
+  digest: string;
 }
 
-function githubRelease(dir: string): void {
+/** A read error, bad page, or ambiguous match must never authorize creation. */
+function githubList<T>(path: string, read: typeof output): T[] {
+  const pages: unknown = JSON.parse(read('gh', ['api', '--paginate', '--slurp', path]));
+  if (!Array.isArray(pages) || pages.length === 0 || !pages.every(Array.isArray)) {
+    throw new Error(`unknown GitHub state for ${path}`);
+  }
+  return (pages as T[][]).flat();
+}
+
+export function githubRelease(dir: string, read = output, write = run): void {
   const { manifest, tarball } = verifiedTarball(dir);
-  const sums = readFileSync(join(dir, 'SHA256SUMS'), 'utf8');
-  const existing = mkdtempSync(join(tmpdir(), 'vidtk-release-'));
-  try {
-    let found = true;
-    try {
-      run('gh', [
-        'release',
-        'download',
-        manifest.tag,
-        '--pattern',
-        'SHA256SUMS',
-        '--dir',
-        existing,
-      ]);
-    } catch {
-      found = false;
+  const repo = env('GH_REPO');
+  const endpoint = `repos/${repo}/releases`;
+  const runPrefix = `https://github.com/${repo}/actions/runs/`;
+  const producer = (url: string): boolean =>
+    typeof url === 'string' &&
+    url.startsWith(runPrefix) &&
+    /^[1-9]\d*$/.test(url.slice(runPrefix.length));
+  if (!producer(manifest.run)) {
+    throw new Error('the manifest must identify a producer run in this repository');
+  }
+
+  function verifyExisting(): boolean {
+    const tagPath = encodeURIComponent(`refs/tags/${manifest.tag}`);
+    if (
+      read('gh', ['api', '--jq', '.sha', `repos/${repo}/commits/${tagPath}`]).trim() !==
+      manifest.commit
+    ) {
+      throw new Error(`the remote tag ${manifest.tag} does not resolve to the frozen commit`);
     }
-    if (found) {
-      if (readFileSync(join(existing, 'SHA256SUMS'), 'utf8') !== sums) {
+    // A write-capable token's list includes drafts that the published-tag lookup can miss.
+    const releases = githubList<{
+      id: number;
+      tag_name: string;
+      draft?: boolean;
+      prerelease: boolean;
+    }>(`${endpoint}?per_page=100`, read);
+    if (releases.some((release) => typeof release.tag_name !== 'string')) {
+      throw new Error('unknown GitHub release tag in list');
+    }
+    const matches = releases.filter((release) => release.tag_name === manifest.tag);
+    if (matches.length === 0) {
+      return false;
+    }
+    const [release] = matches;
+    if (
+      matches.length !== 1 ||
+      !release ||
+      !Number.isSafeInteger(release.id) ||
+      release.draft !== false ||
+      release.prerelease !== manifest.version.includes('-')
+    ) {
+      throw new Error(
+        `inspect the GitHub Release for ${manifest.tag}; for a draft, compare all staged files with the frozen artifacts, upload only verified missing files, and publish the complete draft before retrying`,
+      );
+    }
+    const assets = githubList<GitHubAsset>(`${endpoint}/${release.id}/assets?per_page=100`, read);
+    const names = [tarball.file, 'manifest.json', 'SHA256SUMS'].sort();
+    if (
+      !isDeepStrictEqual(assets.map((a) => a.name).sort(), names) ||
+      assets.some((a) => a.state !== 'uploaded' || !Number.isSafeInteger(a.id))
+    ) {
+      throw new Error(
+        `the GitHub Release ${manifest.tag} has missing, extra, or incomplete assets`,
+      );
+    }
+    for (const asset of assets) {
+      let expected: string;
+      if (asset.name === 'manifest.json') {
+        const content = read('gh', [
+          'api',
+          '-H',
+          'Accept: application/octet-stream',
+          `${endpoint}/assets/${asset.id}`,
+        ]);
+        const remote = JSON.parse(content) as Manifest;
+        if (!producer(remote.run) || !isDeepStrictEqual(remote, { ...manifest, run: remote.run })) {
+          throw new Error(`the GitHub Release ${manifest.tag} has a conflicting manifest`);
+        }
+        expected = createHash('sha256').update(content).digest('hex');
+      } else {
+        expected =
+          asset.name === tarball.file
+            ? tarball.sha256
+            : createHash('sha256').update(checksums(manifest)).digest('hex');
+      }
+      if (asset.digest !== `sha256:${expected}`) {
         throw new Error(
-          `the GitHub Release ${manifest.tag} holds other artifacts; never replace them`,
+          `the GitHub Release ${manifest.tag} has a conflicting or missing digest for ${asset.name}`,
         );
       }
-      process.stdout.write(`github: ${manifest.tag} already holds these artifacts\n`);
-      return;
     }
-  } finally {
-    rmSync(existing, { recursive: true, force: true });
+    return true;
   }
-  run('gh', [
-    'release',
-    'create',
-    manifest.tag,
-    '--verify-tag',
-    '--title',
-    `vidtk ${manifest.version}`,
-    '--notes-file',
-    join(dir, 'release-notes.md'),
-    ...(manifest.version.includes('-') ? ['--prerelease'] : []),
-    join(dir, tarball.file),
-    join(dir, 'manifest.json'),
-    join(dir, 'SHA256SUMS'),
-  ]);
+
+  if (!verifyExisting()) {
+    write('gh', [
+      'release',
+      'create',
+      manifest.tag,
+      '--verify-tag',
+      '--title',
+      `vidtk ${manifest.version}`,
+      '--notes-file',
+      join(dir, 'release-notes.md'),
+      ...(manifest.version.includes('-') ? ['--prerelease'] : []),
+      join(dir, tarball.file),
+      join(dir, 'manifest.json'),
+      join(dir, 'SHA256SUMS'),
+    ]);
+    if (!verifyExisting()) {
+      throw new Error(`GitHub does not list the new Release ${manifest.tag}`);
+    }
+  }
+  process.stdout.write(`github: verified ${manifest.tag} and all three assets\n`);
 }
 
 async function main([step, dir]: string[]): Promise<void> {
@@ -424,7 +633,7 @@ async function main([step, dir]: string[]): Promise<void> {
     planStep();
   } else if (dir === undefined) {
     throw new Error(
-      'usage: release plan | package|verify-artifact|publish-npm|github-release|bootstrap <dir>',
+      'usage: release plan | package|verify-artifact|publish-npm|github-release <dir>',
     );
   } else if (step === 'package') {
     packageStep(dir);
@@ -435,8 +644,6 @@ async function main([step, dir]: string[]): Promise<void> {
     await publishNpm(dir);
   } else if (step === 'github-release') {
     githubRelease(dir);
-  } else if (step === 'bootstrap') {
-    await bootstrap(dir);
   } else {
     throw new Error(`unknown step ${step ?? '(none)'}`);
   }
