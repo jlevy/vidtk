@@ -85,8 +85,11 @@ Notes link and waits for its page heading.
 
 The [GUI guide](docs/guide/gui.md) shows the matching selectors and how to add captions,
 zoom in on a control, or inspect a failed check.
-Run `vidtk audit out/demo.take` to report busy states and screen changes by step.
-The audit writes advisory frame measurements to `metrics.json` in the take.
+To check UI smoothness, run `vidtk calibrate` on the scenario, then audit a real take
+with its calibration report.
+The audit reports blank frames, flashes, and timing by step.
+The bundled `vidtk skill` gives agents the command sequence and how to read the results.
+See the [GUI guide](docs/guide/gui.md#check-ui-smoothness).
 
 ### Native macOS
 

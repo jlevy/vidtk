@@ -1,12 +1,9 @@
 ---
 name: vidtk
 description: >-
-  Make verified demo and documentation videos of software, in the formats each channel
-  needs: a README GIF or WebP, a docs-site or landing-page video, a package page, a
-  social video for X, LinkedIn, YouTube, or Bluesky, a Slack or Discord clip, release
-  notes, or slides. Use when asked for a demo video, documentation video, docs video,
-  screencast, terminal recording, web app walkthrough, README GIF, or social video, or
-  to show how fast a command or a page really responds.
+  Record scripted demos and inspect UI behavior from real captures. Use for terminal,
+  web, and native macOS demos, or to check GUI transitions, pacing, blank frames,
+  flashes, and loading states.
 ---
 # vidtk
 
@@ -19,7 +16,7 @@ The CLI documents itself, so read it rather than guessing.
 ## Run It
 
 Use an installed `vidtk` when there is one.
-From a vidtk checkout, run `npm ci` and `npm run build`, then use
+From a vidtk checkout, run `npm ci --ignore-scripts` and `npm run build`, then use
 `node dist/src/cli/bin.cjs` in place of `vidtk`. For a submodule checkout, build inside
 the submodule and use the path to its entry point from the consuming repository.
 If the pinned version is on npm, you can run it without a checkout:
@@ -31,6 +28,43 @@ else npx --yes vidtk-cli@0.1.2 doctor; fi
 
 `vidtk doctor` names each program the pipeline needs, whether it is there, and how to
 install what is missing.
+
+## Check UI Smoothness
+
+Run `vidtk calibrate --help` first.
+If your pinned npm release lacks the command, build the checkout or submodule and use
+its entry point.
+Write a GUI scenario for the actual interaction, including the readiness
+condition and enough time to see it settle.
+Use the same backend, camera, window size, and scale for the controls and app take.
+
+```sh
+vidtk calibrate app.yaml --out out/ui-controls
+vidtk take app.yaml -o out/app.take
+vidtk audit out/app.take --calibration out/ui-controls/calibration.json --json
+```
+
+- Start with a fresh output directory.
+  The calibration runs a bundled page and checks that motion and an intentional blank
+  reached the frame analyzer.
+  It leaves a take and a report.
+  `vidtk calibrate --from out/ui-controls` rechecks that capture offline.
+- Check that `calibration.matched` is true before calling the capture setup verified.
+  If it is false, read the reasons.
+  Repeat the control with the app’s settings when they differ.
+  A failed or incomplete capture can still provide evidence to inspect.
+- Read `metrics.steps` for first change, unconfirmed settle, gaps, blanks, and flashes.
+  Use `vidtk serve out/app.take` to scrub the relevant frames.
+  Report the step, time, observation, and whether the transition was intended.
+  Keep unexplained gaps and missing measurements visible in your report.
+- Use the same scenario and settings when comparing app builds.
+  Captured frames give visual evidence for that run.
+  Keep app readiness checks and performance telemetry in the loop when a decision
+  depends on them.
+
+Use `video.backend: chrome` for web apps and `video.backend: macos` for a native
+WKWebView window or a compatible custom host.
+See `vidtk guide gui` for scenario syntax and the audit fields.
 
 ## Find Your Way
 

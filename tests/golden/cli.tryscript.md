@@ -52,6 +52,8 @@ Channels:
 Viewing:
   serve [options] <input>            serve the replay page for a cast, or the
                                      stage for a GUI take, on localhost
+  calibrate [options] [scenario]     check whether a GUI capture observes known
+                                     motion and blank-frame controls
   audit [options] <take>             list what a GUI take waited on, by step:
                                      busy states, repeated requests, and what
                                      its frames show
