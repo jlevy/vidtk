@@ -1,13 +1,12 @@
 /**
- * src/core/pointer.ts, src/core/cadence.ts, and src/core/keys.ts: a seed reproduces a
- * pointer path and a different seed gives a different one; a camera's cadence through a
- * transition; and the keys the driver can press. Ported from gui-demo's
- * `tests/determinism.test.mjs` and `tests/cadence.test.mjs`.
+ * src/core/pointer.ts and src/core/keys.ts: a seed reproduces a pointer path and a
+ * different seed gives a different one, and the keys the driver can press. Ported from
+ * gui-demo's `tests/determinism.test.mjs`; its `tests/cadence.test.mjs` became the pacing
+ * tests in `tests/measure.test.ts`.
  */
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'vitest';
-import { SLIDE_WINDOW_S, stepCadence } from '../src/core/cadence.js';
 import {
   KEY_NAMES,
   keyForCharacter,
@@ -17,7 +16,6 @@ import {
   TYPABLE_CHARACTERS,
 } from '../src/core/keys.js';
 import { difficultyBits, pointerMove, progress } from '../src/core/pointer.js';
-import { type TrackRecord, trackRecord } from '../src/core/track.js';
 import { Rng } from '../src/core/typing.js';
 
 describe('pointerMove', () => {
@@ -84,65 +82,6 @@ describe('pointer helpers', () => {
       assert.ok(progress(u) >= last);
       last = progress(u);
     }
-  });
-});
-
-describe('stepCadence', () => {
-  let line = 0;
-  const record = (value: Record<string, unknown>): TrackRecord =>
-    trackRecord(value, `line ${String(line++)}`);
-  const begin = (label: string, t: number, step: number): TrackRecord =>
-    record({ t, kind: 'step', phase: 'begin', step, label });
-  const frame = (t: number): TrackRecord => record({ t, kind: 'frame', file: `${String(t)}.png` });
-
-  it('reports each step, counting only frames inside its window', () => {
-    const records = [
-      begin('hide', 1, 0),
-      frame(0.9), // before the window
-      frame(1.05),
-      frame(1.1),
-      begin('show', 5, 1),
-      frame(5.05),
-      frame(5 + SLIDE_WINDOW_S + 0.5), // after the window
-    ];
-    const [hide, show] = stepCadence(records);
-    assert.equal(hide?.step, 'hide');
-    assert.equal(hide.frames, 2);
-    assert.equal(show?.step, 'show');
-    assert.equal(show.frames, 1);
-  });
-
-  it('a camera that sent nothing missed every frame of the window', () => {
-    const [hide] = stepCadence([begin('hide', 1, 0), begin('show', 5, 1)]);
-    assert.equal(hide?.frames, 0);
-    assert.equal(hide.fps, 0);
-    assert.ok(hide.missed_frames > 0);
-    assert.equal(hide.largest_gap_ms, Math.round(SLIDE_WINDOW_S * 1000000) / 1000);
-  });
-
-  it('a frame every output frame misses none and has no large gap', () => {
-    const frames: TrackRecord[] = [];
-    for (let t = 1; t <= 1 + SLIDE_WINDOW_S; t += 1 / 60) {
-      frames.push(frame(t));
-    }
-    const [hide] = stepCadence([begin('hide', 1, 0), begin('show', 9, 1), ...frames]);
-    assert.equal(hide?.missed_frames, 0);
-    assert.ok(hide.largest_gap_ms < 20);
-  });
-
-  it('a stall shows as missed frames and a large gap', () => {
-    const [hide] = stepCadence([begin('hide', 1, 0), begin('show', 9, 1), frame(1.0), frame(1.1)]);
-    assert.ok((hide?.missed_frames ?? 0) >= 4);
-    assert.ok((hide?.largest_gap_ms ?? 0) >= 100);
-  });
-
-  it('judges any steps, over any window', () => {
-    const [open] = stepCadence([begin('open', 1, 0), frame(1.2), frame(1.4)], ['open'], 0.5);
-    assert.equal(open?.frames, 2);
-  });
-
-  it('names the missing step', () => {
-    assert.throws(() => stepCadence([begin('hide', 1, 0)]), /no step labelled show/);
   });
 });
 
