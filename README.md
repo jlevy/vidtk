@@ -85,6 +85,8 @@ Notes link and waits for its page heading.
 
 The [GUI guide](docs/guide/gui.md) shows the matching selectors and how to add captions,
 zoom in on a control, or inspect a failed check.
+Run `vidtk audit out/demo.take` to report busy states and screen changes by step.
+The audit writes advisory frame measurements to `metrics.json` in the take.
 
 ### Native macOS
 
@@ -203,6 +205,8 @@ The design of the terminal pipeline is in
 [its plan](docs/project/specs/active/plan-2026-10-04-cli-animate.md), and the survey of
 about 45 tools behind it in
 [the research brief](docs/project/research/research-2026-10-04-terminal-demo-recordings.md).
+[The UX continuity plan](docs/project/specs/active/plan-2026-12-02-ux-smoothness-measurement.md)
+proposes measuring transitions from scripted recordings.
 
 vidtk began as [fdu](https://github.com/jlevy/fdu)’s `packages/cli-animate`, whose
 history this repository keeps.

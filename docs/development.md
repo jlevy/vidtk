@@ -113,6 +113,11 @@ should alter what the GUI stage draws must say so and regenerate the pins from a
 gui-demo export with `node dist/scripts/pin-gui-demo.js <gui-demo dir>`; one that should
 not must leave them passing.
 
+The frame analysers in `src/measure/` are proved on synthetic sequences made in code
+(`scripts/measure-fixtures.ts`), each defect beside a clean control, so their tests and
+golden (`tests/golden/measure.tryscript.md`) need no ffmpeg; the real fixture take’s
+pins in `tests/measure.test.ts` run only where ffmpeg is installed.
+
 Regenerate the JSON Schemas after a scenario or settings change with
 `node dist/src/cli/bin.cjs schema > schemas/scenario.schema.json` (and `--targets` for
 `schemas/targets.schema.json`); `tests/schema.test.ts` fails until they are current.
@@ -133,6 +138,7 @@ src/backends/terminal/  asciinema take, the in-PTY driver, asciicast handling
 src/backends/macos/     the macOS host: its build, protocol client, and window and snapshot cameras
 src/render/             DevTools session, stage server, fonts, capture and delivery
 src/verify/             the frame check, the GUI checks, and the GUI loading audit
+src/measure/            frame metrics: the analysis core (no I/O), ffmpeg decoding, and metrics.json
 src/publish/            delivery sets: prepare, the host read-back, the README embed and check, pruning
 src/cli/                commands (one module each) and output helpers
 stage/terminal.html     the replay page, in play and capture modes

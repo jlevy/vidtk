@@ -35,6 +35,7 @@ import { readTrack } from '../src/core/track.js';
 import { stopAll } from '../src/gui/lifecycle.js';
 import { readTakeReceipt, takeBase, takeSettings } from '../src/gui/receipt.js';
 import { guiTake } from '../src/gui/take.js';
+import { METRICS_FILE } from '../src/measure/take.js';
 import { loadAnyScenario } from '../src/scenario/load.js';
 import { guiCompose, guiRenderSettingFor, startGuiStageServer } from '../src/render/gui.js';
 import { checkDelivery, checkStill } from '../src/verify/gui.js';
@@ -85,6 +86,28 @@ describe('replacing a GUI take', () => {
       failures: string[];
     };
     assert.deepEqual(receipt.failures, ['engine unavailable']);
+  });
+
+  it('retakes into a take vidtk audit measured, and keeps its metrics with it on failure', async () => {
+    // `vidtk audit` writes metrics.json into the take, and the guide's next step is a retake.
+    const dir = join(root, 'audited.take');
+    mkdirSync(join(dir, 'frames'), { recursive: true });
+    for (const file of ['receipt.json', 'track.jsonl']) {
+      copyFileSync(join(TAKE, file), join(dir, file));
+    }
+    const metrics = '{"kind":"vidtk.metrics"}\n';
+    writeFileSync(join(dir, METRICS_FILE), metrics);
+    // Refused, it would say it cannot replace the directory; accepted, the failed attempt
+    // leaves the previous take in place, its metrics beside the track they measured. A
+    // retake that succeeds replaces the whole directory, metrics included.
+    await assert.rejects(record(dir), /engine unavailable[\s\S]*kept the previous take/);
+    assert.equal(readFileSync(join(dir, METRICS_FILE), 'utf8'), metrics);
+    assert.deepEqual(readdirSync(dir).sort(), [
+      'frames',
+      METRICS_FILE,
+      'receipt.json',
+      'track.jsonl',
+    ]);
   });
 
   it('preserves a file added to the destination while the camera is opening', async () => {
