@@ -2,9 +2,12 @@
  * `vidtk audit`: what a person would have seen wait in a GUI take, step by step: the busy
  * states the page showed and the requests it made again (src/verify/audit.ts), and what
  * the take's frames show of each step's latency and smoothness (src/measure/). The frame
- * metrics are written beside the take as `metrics.json`; they are advisory, and no check
- * fails on them. Measuring decodes the frames with ffmpeg; without it, the audit lists the
- * rest and says the frames were not measured.
+ * metrics are written into the take directory as `metrics.json`, which a retake replaces
+ * with the rest of the take; they are advisory, and no check fails on them. Measuring
+ * decodes the frames with ffmpeg; without it, or when the frames cannot be measured, the
+ * audit lists the rest, says why the frames were not measured, and exits 0. With a
+ * camera's profile from `vidtk calibrate`, pacing is judged at the refresh the camera saw,
+ * and a metric within the camera's resolution reads as below resolution.
  */
 
 import { join } from 'node:path';
@@ -13,10 +16,10 @@ import { CliError } from '../../core/errors.js';
 import { parseOverride } from '../../core/settings.js';
 import { writeJsonAtomic } from '../../core/fsutil.js';
 import { whichProgram } from '../../core/tools.js';
-import { ofKind, readTrack } from '../../core/track.js';
+import { ofKind, readTrack, type TrackRecord } from '../../core/track.js';
 import { isTakeDir, takeSettings } from '../../gui/receipt.js';
 import { readProfile } from '../../calibrate/measure.js';
-import { DEFAULT_PARAMETERS } from '../../measure/analyse.js';
+import { DEFAULT_PARAMETERS, type MeasureParameters } from '../../measure/analyse.js';
 import type { ProfileSummary } from '../../measure/calibration.js';
 import { metricsSummary, stepMetricLines } from '../../measure/report.js';
 import { METRICS_FILE, type Metrics, measureTake } from '../../measure/take.js';
@@ -42,23 +45,52 @@ const UNMEASURED = {
   ffmpeg: 'frames: not measured, since ffmpeg is not on PATH',
 } as const;
 
+/** What measuring a take's frames came to: metrics, or the line that says why there are none. */
+type Measured = { metrics: Metrics; unmeasured: null } | { metrics: null; unmeasured: string };
+
+/**
+ * Measure a take's frames, or say why not. The metrics are advisory, so a take that cannot
+ * be measured (a frame file gone, ffmpeg failing or overrunning its bound) is reported in
+ * the frames' line, and the rest of the audit stands.
+ */
+function measure(
+  takeDir: string,
+  records: readonly TrackRecord[],
+  parameters: MeasureParameters,
+): Measured {
+  if (ofKind(records, 'frame').length === 0) {
+    return { metrics: null, unmeasured: UNMEASURED.none };
+  }
+  if (whichProgram('ffmpeg') === undefined) {
+    return { metrics: null, unmeasured: UNMEASURED.ffmpeg };
+  }
+  try {
+    const metrics = measureTake(takeDir, records, parameters);
+    return metrics === null
+      ? { metrics: null, unmeasured: UNMEASURED.none }
+      : { metrics, unmeasured: null };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return { metrics: null, unmeasured: `frames: not measured: ${reason}` };
+  }
+}
+
 function auditLines(
   out: Output,
   report: AuditReport,
-  metrics: Metrics | keyof typeof UNMEASURED,
-  profile: ProfileSummary | null = null,
+  measured: Measured,
+  profile: ProfileSummary | null,
 ): string[] {
   const { totals } = report;
+  const { metrics } = measured;
   const lines = [
     `${report.title ?? 'a take'} on ${report.backend ?? '?'}, ${String(report.duration_seconds ?? '?')} s`,
     `${String(totals.busy_steps)} steps showed a busy state; ${String(totals.reads)} reads, ` +
       `${String(totals.again)} of them again`,
-    typeof metrics === 'string' ? UNMEASURED[metrics] : metricsSummary(metrics),
+    metrics === null ? measured.unmeasured : metricsSummary(metrics),
     ...report.failures.map((failure) => `${out.colors.error('FAILED')} ${failure}`),
   ];
-  const measured = new Map(
-    typeof metrics === 'string' ? [] : metrics.steps.map((step) => [step.step, step]),
-  );
+  const steps = new Map(metrics === null ? [] : metrics.steps.map((step) => [step.step, step]));
   for (const step of report.steps) {
     const busy = Object.entries(step.busy_ms).map(
       ([selector, ms]) => `${selector} ${String(ms)} ms`,
@@ -67,7 +99,7 @@ function auditLines(
     lines.push(
       `${String(step.step + 1).padStart(2)} ${step.label}${ready}  reads ${String(step.reads)}`,
     );
-    const frames = measured.get(step.step);
+    const frames = steps.get(step.step);
     if (frames !== undefined) {
       lines.push(
         ...stepMetricLines(frames, undefined, profile?.resolution, profile?.expected_interval_ms),
@@ -133,27 +165,31 @@ export function registerAudit(program: Command): void {
           `${opts.calibration ?? ''} profiles the ${profile.backend} backend, not this take's ${report.backend ?? '?'}`,
         );
       }
-      const metrics: Metrics | keyof typeof UNMEASURED =
-        ofKind(records, 'frame').length === 0
-          ? 'none'
-          : whichProgram('ffmpeg') === undefined
-            ? 'ffmpeg'
-            : (measureTake(
-                takeDir,
-                records,
-                profile === null
-                  ? DEFAULT_PARAMETERS
-                  : { ...DEFAULT_PARAMETERS, expected_interval_ms: profile.expected_interval_ms },
-              ) ?? 'none');
-      if (typeof metrics !== 'string') {
+      const measured = measure(
+        takeDir,
+        records,
+        profile === null
+          ? DEFAULT_PARAMETERS
+          : { ...DEFAULT_PARAMETERS, expected_interval_ms: profile.expected_interval_ms },
+      );
+      const warnings: string[] = [];
+      if (measured.metrics !== null) {
         const file = join(takeDir, METRICS_FILE);
-        writeJsonAtomic(file, metrics);
-        out.note(`wrote ${file}`);
+        try {
+          writeJsonAtomic(file, measured.metrics);
+          out.note(`wrote ${file}`);
+        } catch (error) {
+          // A take on read-only storage is still audited; only its metrics stay unsaved.
+          const warning = `could not write ${file}: ${error instanceof Error ? error.message : String(error)}`;
+          warnings.push(warning);
+          out.warn(warning);
+        }
       }
       out.result(
         {
           ...report,
-          metrics: typeof metrics === 'string' ? null : metrics,
+          ...measured,
+          warnings,
           ...(profile === null
             ? {}
             : {
@@ -164,7 +200,7 @@ export function registerAudit(program: Command): void {
                 },
               }),
         },
-        auditLines(out, report, metrics, profile).join('\n'),
+        auditLines(out, report, measured, profile).join('\n'),
       );
     });
 }

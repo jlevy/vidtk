@@ -212,7 +212,8 @@ the requests it made again, filmed or not; `audit.ignore` names requests that ar
 reads, such as an event stream.
 It also measures each step’s frames, from the input to the first change and to the
 settle, with frames missed while content moved, one-frame flashes, and blank frames, and
-writes them beside the take as `metrics.json`; the numbers are advisory.
+writes them into the take as `out/demo.take/metrics.json`, which a retake replaces; the
+numbers are advisory.
 `vidtk guide gui` covers the scenario, the target map, and each check in full.
 
 ## Channels

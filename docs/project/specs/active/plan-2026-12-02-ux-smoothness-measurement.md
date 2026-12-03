@@ -4,7 +4,8 @@
 
 **Author:** Claude (agent), for the vidtk maintainer
 
-**Status:** Draft, for review; nothing here is implemented
+**Status:** Phase A is implemented (`src/measure/`, reported by `vidtk audit`); the rest
+is a draft, for review
 
 ## Overview
 
@@ -308,7 +309,7 @@ Each phase is a stacked pull request with its own beads.
 - [x] Replace `stepCadence` with the analyser’s pacing, reported by `vidtk audit` as
   advisory.
 - [x] Synthetic-frame fixtures with injected defects and clean controls.
-- [x] `metrics.json` written beside a take by `vidtk audit`; no new checks yet.
+- [x] `metrics.json` written into a take by `vidtk audit`; no new checks yet.
 
 ### Phase B: Calibration and Capture Profiles
 

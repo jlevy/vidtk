@@ -28,12 +28,18 @@ import type { FrameSequence } from './analyse.js';
 export const CELL_CSS_PX = 4;
 
 /**
- * The most decoded bytes held at once. A take's kept frames are decoded together, a byte a
- * cell: a 150 s take that changed 60 times a second in a 1200×820 CSS px window would
- * need 553 MB at 4 CSS px a cell, so a take past this bound is measured at double the
- * cell size, and again, until it fits; the parameters record the size used.
+ * The most decoded bytes a take's frames may come to. They are decoded together, a byte a
+ * cell, and `spawnSync` holds ffmpeg's output twice at its peak, as the chunks it read and
+ * the Buffer it joins them into: reading 128 MiB through it raised the peak resident size
+ * by 289 MiB, and 256 MiB by 578 MiB (Node 24 on macOS, `head -c` of /dev/zero). A 150 s
+ * take that changed 60 times a second in a 1200×820 CSS px window would need 553 MB at 4
+ * CSS px a cell and 139 MB at 8, so a take past this bound is measured at double the cell
+ * size, and again, until it fits; `grid.cell_css` in the metrics records the size used.
+ * At a larger cell the flash tiles keep their size in CSS px (`parametersForCell`,
+ * src/measure/take.ts), while `CHANGE_DELTA` and `CHANGE_MIN_CELLS` stay as measured at 4
+ * CSS px a cell (src/measure/analyse.ts says what that misses).
  */
-export const MAX_DECODED_BYTES = 256 * 1024 * 1024;
+export const MAX_DECODED_BYTES = 128 * 1024 * 1024;
 
 /** A frame to decode: its file under the take's `frames/`, its time, and the camera's number for it. */
 export interface FrameFile {
@@ -95,21 +101,30 @@ export function decodeFrames(
         stdio: ['ignore', 'pipe', 'pipe'],
       },
     );
-    if (result.status !== 0) {
-      const stderr = result.stderr.toString().trim();
+    // A program that cannot be spawned, or that overran the buffer, can leave both streams
+    // null despite the declared type (src/core/tools.ts).
+    const stderr = (result.stderr as Buffer | null)?.toString() ?? '';
+    // ffmpeg's errors, one line: it exits 0 after a concat input it could not open.
+    const said = stderr
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '')
+      .join('; ');
+    if (result.error !== undefined || result.status !== 0) {
       const why =
         result.error?.message ??
-        (stderr !== ''
-          ? stderr
+        (said !== ''
+          ? said
           : result.signal === null
             ? `it exited ${String(result.status)}`
             : `it was stopped by ${result.signal}`);
       throw new Error(`ffmpeg could not decode the frames to measure: ${why}`);
     }
-    const out = result.stdout;
+    const out = result.stdout as Buffer;
     if (out.length !== bytes) {
       throw new Error(
-        `ffmpeg decoded ${String(out.length / cells)} of ${String(frames.length)} frames to measure`,
+        `ffmpeg decoded ${String(Math.floor(out.length / cells))} of ${String(frames.length)} frames to measure` +
+          (said === '' ? '' : `: ${said}`),
       );
     }
     return {

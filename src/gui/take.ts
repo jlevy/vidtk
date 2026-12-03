@@ -40,6 +40,7 @@ import { writeFileAtomic, writeJsonAtomic } from '../core/fsutil.js';
 import { type Provenance, provenance, sourceName, sourceState } from '../core/provenance.js';
 import type { Source } from '../core/settings.js';
 import { TRACK_VERSION, Track } from '../core/track.js';
+import { METRICS_FILE } from '../measure/take.js';
 import { allowlistedEnv } from '../core/env.js';
 import {
   type GuiScenario,
@@ -164,6 +165,13 @@ export interface GuiTakeOptions {
 /** The take directory's receipt. */
 export const takeReceiptPath = (takeDir: string): string => join(takeDir, 'receipt.json');
 
+/**
+ * The files a take directory may hold besides `frames/`: what a take writes, and the
+ * metrics `vidtk audit` writes into it. A retake replaces the whole directory, so the
+ * metrics of the take it replaces go with it.
+ */
+const TAKE_FILES: readonly string[] = ['receipt.json', 'track.jsonl', 'failure.png', METRICS_FILE];
+
 /** Only directories and files a GUI take produced can be replaced on a retake. */
 function takeDestination(out: string): 'absent' | 'empty' | 'take' {
   const stat = lstatSync(out, { throwIfNoEntry: false });
@@ -199,7 +207,7 @@ function takeDestination(out: string): 'absent' | 'empty' | 'take' {
         continue;
       }
     }
-    if (!entry.isFile() || !['receipt.json', 'track.jsonl', 'failure.png'].includes(entry.name)) {
+    if (!entry.isFile() || !TAKE_FILES.includes(entry.name)) {
       return refuse();
     }
   }
