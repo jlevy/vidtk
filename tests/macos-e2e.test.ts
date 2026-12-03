@@ -441,15 +441,28 @@ describe.skipIf(!enabled)('vidtk make on the macos backend', () => {
       ],
       { encoding: 'utf8', maxBuffer: 64 * 1024 ** 2 },
     );
-    assert.equal(made.status, 0, `${made.stderr}\n${made.stdout.slice(0, 4000)}`);
-    const result = JSON.parse(made.stdout) as {
-      take: GuiTakeReceipt;
-      verify: GuiVerifyResult;
-    };
-    const failed = result.verify.checks.filter((check) => !check.ok);
+    const status = `make exited with ${made.status ?? made.signal ?? made.error?.message ?? 'no status'}`;
+    let result: { take?: GuiTakeReceipt; verify?: GuiVerifyResult } | null;
+    try {
+      result = JSON.parse(made.stdout) as typeof result;
+    } catch {
+      assert.fail(`${status}; no JSON result\n${made.stderr}\n${made.stdout.slice(-4000)}`);
+    }
+    const take = result?.take;
+    assert.ok(
+      take?.ok,
+      `${status}; take failed: ${JSON.stringify(take?.failures)}\n${made.stderr}`,
+    );
+    const verify = result?.verify;
+    assert.ok(
+      verify && Array.isArray(verify.checks),
+      `${status}; no verification checks\n${made.stderr}`,
+    );
+    const failed = verify.checks.filter((check) => !check.ok);
     assert.deepEqual(failed, [], JSON.stringify(failed, null, 2));
-    assert.equal(result.verify.checks.length, 10, 'nine checks and the still');
-    const { take } = result;
+    assert.equal(verify.ok, true, 'the combined verification verdict');
+    assert.equal(made.status, 0, `${status}\n${made.stderr}`);
+    assert.equal(verify.checks.length, 10, 'nine checks and the still');
     assert.equal(take.backend, 'macos');
     assert.equal(
       take.camera.name,
