@@ -5,13 +5,22 @@
  */
 
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { afterAll, describe, it, vi } from 'vitest';
 import { macosBackend } from '../src/backends/macos/backend.js';
 import {
   HOST_SOURCES,
+  buildHost,
   hostBuildDir,
   hostSourceDigest,
   hostSourceFiles,
@@ -196,6 +205,41 @@ describe('the macos backend', () => {
 });
 
 describe('the native Swift toolchain', () => {
+  it.skipIf(process.platform !== 'darwin' || process.getuid?.() === 0)(
+    'reports the compiler failure when its staging directory cannot be removed',
+    async () => {
+      const bin = mkdtempSync(join(root, 'failing-swift-'));
+      const cache = mkdtempSync(join(root, 'build-cache-'));
+      writeFileSync(join(bin, 'xcode-select'), '#!/bin/sh\necho /\n', { mode: 0o755 });
+      // $5 is SwiftPM's --package-path. Leave its source files readable but not removable.
+      writeFileSync(
+        join(bin, 'swift'),
+        `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "Apple Swift version 6.0"; exit 0; fi
+/bin/chmod 0555 "$5"
+echo "fixture compiler failure" >&2
+exit 1
+`,
+        { mode: 0o755 },
+      );
+      const messages: string[] = [];
+      vi.stubEnv('PATH', bin);
+      try {
+        await assert.rejects(
+          buildHost({ env: { VIDTK_CACHE_DIR: cache }, onProgress: (line) => messages.push(line) }),
+          /fixture compiler failure/,
+        );
+        assert.ok(messages.some((line) => line.includes('could not remove')));
+      } finally {
+        vi.unstubAllEnvs();
+        const builds = join(cache, 'macos-host');
+        for (const name of readdirSync(builds)) {
+          chmodSync(join(builds, name, 'src'), 0o755);
+        }
+      }
+    },
+  );
+
   it('rejects an older compiler even when swift --version succeeds', () => {
     const bin = mkdtempSync(join(root, 'toolchain-'));
     writeFileSync(join(bin, 'xcode-select'), '#!/bin/sh\necho /\n', { mode: 0o755 });

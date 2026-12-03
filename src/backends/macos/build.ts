@@ -23,8 +23,8 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
-  rmSync,
 } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { cacheDir } from '../../core/cache.js';
 import { spawn, spawnSync } from '../../core/commands.js';
@@ -251,6 +251,13 @@ export async function buildHost(options: BuildOptions = {}): Promise<string> {
     }
     return binary;
   } finally {
-    rmSync(staging, { recursive: true, force: true });
+    // A compiler finishing after cancellation can race cleanup. Keep the build result
+    // and tell the caller where any files that could not be removed remain.
+    try {
+      await rm(staging, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      options.onProgress?.(`could not remove the Swift build directory ${staging}: ${detail}`);
+    }
   }
 }
