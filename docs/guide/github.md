@@ -129,8 +129,8 @@ ever replaced. With the release as the host:
    In CI, `vidtk check` holds the README to the declaration offline, and
    `vidtk check --remote` reads the set back from its host; give both
    `--settings demo.yaml` when its `publish.*` settings are not the defaults.
-5. **Prune a mutable release.** Once the default branch embeds the new set, list the
-   files no README names, and delete them:
+5. **Prune, later.** To prune a mutable release, wait for the default branch to embed
+   the new set. List the files no README names, then delete them.
    ```sh
    gh release view demos --repo OWNER/REPO --json assets --jq '.assets[].name' > assets.txt
    git show origin/main:README.md \
