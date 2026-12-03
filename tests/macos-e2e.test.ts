@@ -212,9 +212,14 @@ async function film(
       await session.evaluate(
         `document.getElementById('status').style.cssText = 'position:fixed; inset:0; background:${color}'`,
       );
-      await vi.waitFor(() => assert.ok(written() > beforeChange, `no frame for ${color}`), {
-        timeout: 5_000,
-      });
+      await vi.waitFor(
+        () => {
+          assert.ok(written() > beforeChange, `no frame for ${color}`);
+        },
+        {
+          timeout: 5_000,
+        },
+      );
     }
   }
   const capture = await camera.stop();
