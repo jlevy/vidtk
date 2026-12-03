@@ -10,7 +10,7 @@
  * frame before it showing until the next kept frame, which is what the display showed.
  */
 
-import { lstatSync, mkdtempSync, rmSync } from 'node:fs';
+import { closeSync, lstatSync, mkdtempSync, openSync, readSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from '../core/commands.js';
@@ -86,7 +86,10 @@ export function frameDirectory(takeDir: string): string {
   return directory;
 }
 
-/** Resolve a recorded image name without following links or reading outside the take. */
+const PNG_MAGIC = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const JPEG_MAGIC = Buffer.from([255, 216, 255]);
+
+/** Resolve and check an image before ffmpeg probes its contents. */
 export function frameImagePath(directory: string, file: string): string {
   const match = /^[a-z0-9][a-z0-9._-]*\.(?:jpe?g|png)$/iu.exec(file);
   if (match?.[0] !== file) {
@@ -95,6 +98,16 @@ export function frameImagePath(directory: string, file: string): string {
   const path = join(directory, file);
   if (lstatSync(path, { throwIfNoEntry: false })?.isFile() !== true) {
     throw new Error(`the take frame ${file} must be a regular file`);
+  }
+  const magic = file.toLowerCase().endsWith('.png') ? PNG_MAGIC : JPEG_MAGIC;
+  const header = Buffer.alloc(magic.length);
+  const fd = openSync(path, 'r');
+  try {
+    if (readSync(fd, header, 0, header.length, 0) !== magic.length || !magic.equals(header)) {
+      throw new Error(`the take frame ${file} is not a valid PNG or JPEG image`);
+    }
+  } finally {
+    closeSync(fd);
   }
   return path;
 }
