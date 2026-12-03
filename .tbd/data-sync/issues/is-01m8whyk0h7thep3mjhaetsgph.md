@@ -3,15 +3,20 @@ type: is
 id: is-01m8whyk0h7thep3mjhaetsgph
 title: "#6 review M5: holds and loading pass vacuously with no busy selectors"
 kind: bug
-status: open
+status: closed
 priority: 2
-version: 2
+version: 3
 labels:
   - review
 dependencies: []
 parent_id: is-01m8vzq6g4kw2gtkwswjh0sf3x
+review: null
 created_at: 2026-12-02T23:38:02.110Z
-updated_at: 2026-12-03T01:45:18.641Z
+updated_at: 2026-12-03T02:26:36.014Z
+closed_at: 2026-12-03T02:26:36.014Z
+close_reason: Fixed in the reviewed vidtk stack merged at 06de66076af0fb2535713c83aea724dfb95ca279. The interruption, staged-retake, stepped-wait, and verifier coverage regressions passed, and both final PR workflows succeeded.
+resolution: null
+duplicate_of: null
 ---
 verify/gui.ts:150-217; e2e assertion cannot fail. Fix: not applicable; example busy state.
 

@@ -5,17 +5,17 @@ title: Stabilize and verify vidtk main stack and downstream submodules
 kind: task
 status: in_progress
 priority: 1
-version: 5
+version: 6
 delegate: codex-vidtk-stabilization
 labels: []
 dependencies: []
 hold: null
 hold_until: null
 created_at: 2026-12-03T00:33:13.769Z
-updated_at: 2026-12-03T02:02:42.551Z
+updated_at: 2026-12-03T02:26:36.322Z
 started_at: 2026-12-03T00:33:25.887Z
 ---
 
 ## Notes
 
-User authorized full stabilization and stack/dependent merges without a release. Vidtk stack 7: #1, #2, #3, #5, #4, #6, #8, #9. The first six exact heads are green. #8 7af81f7 passed all 12 hosted jobs (47014033195); successor 1aa664d adds a protected-tag publishing guard, verified stationary WebKit pointer replays, and bounded Chrome frame writes (47016403128 in progress). #9 ecaf8bc passed both real CLI signal tests and all focused native checks, but hosted 47014218177 identified 87 sent and 88 trusted native mousemoves. The stationary replay change checks the coordinates rather than permitting surplus movement. Bounded native frame writes are being tested for the forward restack. FDU #249 51aaefa8 provisionally pins ecaf8bc, passed the local real recording and all 38 frame changes, and is running final hosted Mac CI (47015403662). Metabrowser #1016 local 13ff6e42 also pins ecaf8bc; its synthetic merge with main fd1beafda was conflict-free. A native integrated take resolves both original guide/changed-files stalls, with the landing row undergoing an off-camera rehearsal on the recording server to eliminate the remaining refresh. No releases or tags. Main, final same-pin downstream verification, and merges are pending.
+The user authorized full stabilization and dependent merges without creating a release. Vidtk stack 7 (#1, #2, #3, #5, #4, #6, #8, #9) merged into main 06de66076af0fb2535713c83aea724dfb95ca279, whose tree exactly matches shared pin 1f02fa6216bed363e2c84a5cc90a3e5e21933545. Final PR gates 47016403128 and 47016796020 passed all 12 and 13 jobs. FDU #249 merged at 09b11a6fef61079542c4c804ace815b04920056f; its committed gitlink matches 1f02fa6, CI 47017065651 passed 21 applicable jobs, and its clean-tree real recording has 34/34 frame changes. Monitoring main workflows 47019446176 and 47019575404. Metabrowser #1016 clean candidate 1cfb33a5 uses the same pin. Its integrated native take recorded all 16 steps with zero visible busy states over 25.4 seconds, after relocation to the private APFS scratch volume. Full movie verification, its local pre-push test, guided review, and the five-layer stack 988 merge remain pending. No release was cut.
