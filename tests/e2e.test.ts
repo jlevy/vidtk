@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, it } from 'vitest';
 import { parseCast } from '../src/backends/terminal/cast.js';
+import { CLI_MAIN } from '../src/core/paths.js';
 import { take } from '../src/backends/terminal/take.js';
 import { deliver, masterInfo, render, writeRenderReceipt } from '../src/render/capture.js';
 import { resolveSettings } from '../src/core/settings.js';
@@ -103,6 +104,11 @@ describe.skipIf(!enabled)('take, render, verify (VIDTK_E2E=1)', () => {
       });
       const result = verify(cast, master, 30);
       assert.ok(result.ok, JSON.stringify(result));
+      // The command reads the master's own rate: a 30 fps master verifies with no --fps.
+      const cli = spawnSync(process.execPath, [CLI_MAIN, 'verify', cast, master], {
+        encoding: 'utf8',
+      });
+      assert.equal(cli.status, 0, cli.stdout + cli.stderr);
       assert.equal(receipt2.stream.pix_fmt, 'yuv420p');
       assert.equal(receipt2.stream.color_space, 'bt709');
       assert.ok(receipt2.stream.level !== undefined && Number(receipt2.stream.level) <= 5.2);

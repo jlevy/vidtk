@@ -13,8 +13,9 @@ import { join } from 'node:path';
 import { CliError } from '../core/errors.js';
 import { writeFileAtomic } from '../core/fsutil.js';
 import { cacheDir } from '../core/cache.js';
+import { DEFAULTS } from '../core/settings.js';
 
-export const FONT_FAMILY = 'Planetaire Mono Text';
+export const FONT_FAMILY = DEFAULTS.terminal.font_family;
 const VERSION = 'v0.2.0';
 const BASE_URL = `https://raw.githubusercontent.com/jlevy/planetaire/${VERSION}/fonts/web`;
 

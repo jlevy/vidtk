@@ -411,8 +411,16 @@ export async function deliver(
   return args;
 }
 
-/** Whether a setting shaped a render in `profile`: capture and appearance, and its own knobs. */
-export function renderSettingFor(profile: ProfileName, key: string): boolean {
+/**
+ * Whether a setting shaped a render in `profile`: capture and appearance, and its own
+ * knobs. A delivery `derived` from a kept master was shaped only by the scale its master
+ * was read at and its own knobs: the capture's rate, margin, and appearance are in the
+ * master, whatever this command's settings say.
+ */
+export function renderSettingFor(profile: ProfileName, key: string, derived: boolean): boolean {
+  if (derived) {
+    return key === 'video.scale' || key.startsWith(`video.${profile}.`);
+  }
   return (
     /^video\.(fps|scale|margin|hold_end)$/.test(key) ||
     /^terminal\.(font_size|font_family|line_height|theme)/.test(key) ||
@@ -448,7 +456,8 @@ export function writeRenderReceipt(
     encoder_args: encoderArgs,
     settings: Object.fromEntries(
       sources
-        .filter((s) => renderSettingFor(profileName, s.key))
+        // masterInfo reads a kept master back with no margin; a capture always has one.
+        .filter((s) => renderSettingFor(profileName, s.key, captured.margin === null))
         .map((s) => [s.key, { value: s.value, source: s.source }]),
     ),
     stream: probe(videoPath),

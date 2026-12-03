@@ -34,12 +34,12 @@ variants=(
 
 echo "| Delivery | Settings changed from the defaults | Size |"
 echo "| --- | --- | --- |"
-printf '| master | (none: lossless) | %s |\n' "$(du -k "$master" | cut -f1) KB"
+printf '| master | (none: lossless) | %s KB |\n' "$(($(wc -c <"$master" | tr -d ' ') / 1000))"
 for line in "${variants[@]}"; do
   IFS='|' read -r profile file sets <<<"$line"
   args=()
   for s in $sets; do args+=(--set "$s"); done
-  vidtk --quiet deliver "$master" --profile "$profile" -o "$work/$file" "${args[@]}" >/dev/null
+  vidtk --quiet deliver "$master" --profile "$profile" -o "$work/$file" ${args[@]+"${args[@]}"} >/dev/null
   bytes=$(wc -c <"$work/$file" | tr -d ' ')
   printf '| %s | %s | %s KB |\n' "$profile" "${sets:-(defaults)}" "$((bytes / 1000))"
 done

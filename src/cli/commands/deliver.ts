@@ -6,7 +6,7 @@ import { DELIVERY_NAMES, type DeliveryName } from '../../core/profiles.js';
 import { sourceState } from '../../core/provenance.js';
 import { resolveSettings } from '../../core/settings.js';
 import { deliver, masterInfo, writeRenderReceipt } from '../../render/capture.js';
-import { context } from '../lib/context.js';
+import { context, integer } from '../lib/context.js';
 import {
   addSettingsOptions,
   flagOverrides,
@@ -32,7 +32,12 @@ export function registerDeliver(program: Command): void {
         .choices([...DELIVERY_NAMES])
         .default('web'),
     )
-    .option('--cast <cast>', 'the cast the master came from, for the receipt');
+    .option('--cast <cast>', 'the cast the master came from, for the receipt')
+    .addOption(
+      new Option('--scale <n>', 'the scale the master was captured at (video.scale)').argParser(
+        integer,
+      ),
+    );
   addSettingsOptions(command, { file: true, budget: true }).action(
     async (master: string, opts: DeliverOptions, cmd: Command) => {
       const { out } = context(cmd);
