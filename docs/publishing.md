@@ -20,8 +20,10 @@ when a protected `v*` tag is pushed at a commit on `main`.
    The dist-tag is always explicit (`distTag` in `scripts/release.ts`): `next` for a
    prerelease, `latest` for a version above the current `latest`, and
    `release-<major>.<minor>` for a patch to an older line, so `latest` never moves
-   backwards. Then poll until the registry serves these bytes, install the version into
-   an empty directory, and run it.
+   backwards. Wait for the registry to serve the archive, its dist-tag, and the
+   provenance attestation.
+   Install the version into an empty directory, verify the signature and its source,
+   then run the installed command.
 6. **GitHub Release** (the only job with `contents: write`): create it with the tarball,
    the manifest, and `SHA256SUMS` when absent, accept an identical one, and fail on a
    different one.

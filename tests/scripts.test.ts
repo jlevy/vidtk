@@ -26,6 +26,7 @@ import {
   verifyPublisher,
   githubRelease,
   plan,
+  provenanceAvailable,
   publishArgs,
   registryState,
 } from '../scripts/release.js';
@@ -488,6 +489,27 @@ describe('release retries', () => {
     run: `https://github.com/${repo}/actions/runs/2`,
     artifacts: [tar],
   };
+
+  it('waits for SLSA provenance after the package and dist-tag are available', async () => {
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(Response.json({ attestations: [{ predicateType: 'npm-publish' }] }))
+      .mockResolvedValueOnce(
+        Response.json({ attestations: [{ predicateType: 'https://slsa.dev/provenance/v1' }] }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({}));
+    assert.equal(await provenanceAvailable(manifest.version, request), false);
+    assert.equal(await provenanceAvailable(manifest.version, request), false);
+    assert.equal(await provenanceAvailable(manifest.version, request), true);
+    await assert.rejects(provenanceAvailable(manifest.version, request), /HTTP 503/);
+    await assert.rejects(provenanceAvailable(manifest.version, request), /invalid.*response/);
+    assert.equal(
+      request.mock.calls[0]?.[0],
+      'https://registry.npmjs.org/-/npm/v1/attestations/vidtk-cli@1.2.0',
+    );
+  });
 
   it('finds the original dist-tag after newer versions and backports were published', () => {
     const history = {
