@@ -130,6 +130,42 @@ pointer when the observed moves follow the path vidtk sent.
   path.
 - `vidtk verify out/demo.take out/demo.master.mp4` reruns every check on a kept take.
 
+## Calibrating the Camera
+
+A frame metric is only as good as the camera that filmed it.
+`vidtk calibrate --backend chrome` (or `macos`, or `terminal`) films a page of known
+motion, `stage/calibrate.html`, through the backend’s real-time camera.
+Every frame of the page carries its own frame number and draw time as a barcode, a
+colour bar, and an input marker, and the page keeps a record of what it drew.
+vidtk reads every captured frame and compares the two:
+
+- the refresh rate the camera saw, which `audit` judges pacing against;
+- the page frames it delivered, missed, repeated, or caught half-drawn, during constant
+  motion and around inputs;
+- how far each frame’s timestamp is from when the page drew it, and how long an input
+  takes to show;
+- whether the frame analysers find the hitches of 1, 2, and 4 frames, the layout shift,
+  and the flash that the page makes on cue, at the right step and of the right size;
+- the page’s frame times with the camera on and off, for the camera’s own cost.
+
+It repeats this `--repeats` times and writes `out/calibrate/<backend>/calibration.json`.
+The spread between runs is the noise floor, and the profile’s `resolution` says how
+small a latency, stall, or drop rate the camera can tell apart from its own noise.
+The command fails when the analysers miss a control, the camera delivers fewer frames
+than `DELIVERED_FLOOR_PCT`, or fewer frames read than `READABLE_FLOOR_PCT` (both in
+`src/measure/calibration.ts`), with each reason.
+
+`vidtk audit out/demo.take --calibration out/calibrate/chrome/calibration.json` then
+judges pacing at the calibrated refresh rate, and prints a metric no larger than the
+camera’s resolution as “below resolution”.
+To check that a machine did not change during a long measurement, calibrate before and
+after it: `bracket` in `src/measure/calibration.ts` marks the run unstable when the two
+profiles differ by more than their noise floor.
+
+The terminal has no camera, so its calibration times the cast instead: a script writes a
+counter and bursts of lines on a schedule, and the profile compares the cast’s time for
+each line with the time the script wrote it.
+
 [`examples/chrome/`](https://github.com/jlevy/vidtk/tree/main/examples/chrome) in the
 vidtk repository is a complete example with a static site.
 

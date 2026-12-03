@@ -119,6 +119,10 @@ The frame analysers in `src/measure/` are proved on synthetic sequences made in 
 (`scripts/measure-fixtures.ts`), each defect beside a clean control, so their tests and
 golden (`tests/golden/measure.tryscript.md`) need no ffmpeg; the real fixture take’s
 pins in `tests/measure.test.ts` run only where ffmpeg is installed.
+The calibration profile is proved on `tests/fixtures/calibration/`, one real Chrome step
+with its frames stored as PNG at the analysis size, which vidtk reads without ffmpeg;
+`node dist/scripts/calibration-fixture.js <calibration dir> <run> <cue> <out dir>` makes
+it from a `vidtk calibrate` directory.
 
 Regenerate the JSON Schemas after a scenario or settings change with
 `node dist/src/cli/bin.cjs schema > schemas/scenario.schema.json` (and `--targets` for
@@ -140,12 +144,15 @@ src/backends/terminal/  asciinema take, the in-PTY driver, asciicast handling
 src/backends/macos/     the macOS host: its build, protocol client, and window and snapshot cameras
 src/render/             DevTools session, stage server, fonts, capture and delivery
 src/verify/             the frame check, the GUI checks, and the GUI loading audit
-src/measure/            frame metrics: the analysis core (no I/O), ffmpeg decoding, and metrics.json
+src/measure/            frame metrics: the analysis core (no I/O), ffmpeg decoding, and metrics.json;
+                        the calibration stage's decoder and the capture profile
+src/calibrate/          `vidtk calibrate`: the calibration scenarios, filming, measuring, and the terminal's
 src/publish/            delivery sets: prepare, the host read-back, the README embed and check, pruning
 src/cli/                commands (one module each) and output helpers
 stage/terminal.html     the replay page, in play and capture modes
 stage/gui.html          the GUI stage, in play and capture modes
-examples/               a terminal scenario, and a Chrome scenario with its static site
+stage/calibrate*        the calibration stage, and the terminal calibration's script
+examples/               a terminal scenario, a Chrome scenario with its static site, and the calibration
 macos-host/             the Swift host the macOS backend builds on first use (docs/macos-host.md)
 skills/vidtk/           the agent skill
 schemas/                the scenario and target map JSON Schemas (`vidtk schema`), checked current by a test
