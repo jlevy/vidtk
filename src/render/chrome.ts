@@ -173,15 +173,13 @@ async function exitedWithin(exited: Promise<unknown>, ms: number): Promise<void>
   clearTimeout(bound);
 }
 
-/** Signal the private POSIX process group, including helpers after the browser exits. */
+/** Signal the private POSIX group while its browser leader still belongs to us. */
 function signalChrome(chrome: ChildProcess, signal: NodeJS.Signals): void {
-  if (chrome.pid === undefined) {
+  if (chrome.pid === undefined || chrome.exitCode !== null || chrome.signalCode !== null) {
     return;
   }
   if (process.platform === 'win32') {
-    if (chrome.exitCode === null && chrome.signalCode === null) {
-      chrome.kill(signal);
-    }
+    chrome.kill(signal);
     return;
   }
   try {
@@ -240,6 +238,9 @@ async function stopChrome(
   }
   // A helper outside the group can hold the pipe open beyond the wait.
   chrome.stderr?.destroy();
+  if (browserRunning()) {
+    throw new CliError('Chrome did not exit after SIGKILL', 1);
+  }
 }
 
 /**
