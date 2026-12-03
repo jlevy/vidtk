@@ -1,0 +1,58 @@
+# The calibration take: films stage/calibrate.html, a page whose every frame is known
+# exactly (its barcode, colour bar, motion, and cues are documented at the top of the page),
+# through each of its cues, with holds of constant motion between them. An analyser reads
+# the take's frames against what the page says it drew, `window.vidtkCalibration`.
+title: 'vidtk: calibration stage'
+url: http://127.0.0.1:47331/calibrate.html
+video: { backend: chrome }
+server:
+  # The Chrome example's static server, serving the stage directory.
+  run: node ../chrome/serve.mjs ../../stage 47331
+  ready: http://127.0.0.1:47331/calibrate.html
+  timeout: 10
+# The page's fixed layout needs at least 960 by 600.
+window: { width: 1200, height: 820 }
+# Every move of equal length takes equal time, so inputs land on schedule.
+pointer: { jitter: 0 }
+# A second of constant motion after each cue is done: 60 frames at 60 Hz.
+hold: 1
+targets:
+  opened: [ready]
+  targets:
+    cue: '#cue-$1'
+    stage: '#stage'
+  waits:
+    # The page has drawn enough frames to know its refresh interval.
+    ready: { present: ['#status[data-ready]'] }
+    done: { present: ['#status[data-cue="$1"][data-state="done"]'] }
+steps:
+  - chapter: Constant motion
+    hold: 2
+  # The first mouse press on a page cost headless Chrome 152 two frames (two 33 ms rAF gaps,
+  # with or without a camera); later presses and keys cost none. Pressing once here keeps
+  # that out of the cues.
+  - chapter: Input markers
+    click: stage
+  - key: m
+  - chapter: Transitions
+    key: f
+    wait: done(fade)
+  - click: cue(slide)
+    wait: done(slide)
+  - key: w
+    wait: done(wipe)
+  - chapter: Hitches
+    key: '1'
+    wait: done(hitch1)
+  - key: '2'
+    wait: done(hitch2)
+  - click: cue(hitch4)
+    wait: done(hitch4)
+  - chapter: Layout shift and flash
+    key: l
+    wait: done(shift)
+  - key: x
+    wait: done(flash)
+  - chapter: Input markers again
+    click: stage
+  - key: m

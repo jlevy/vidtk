@@ -1,0 +1,986 @@
+{
+  "kind": "vidtk.calibration",
+  "calibration_version": 2,
+  "backend": "chrome",
+  "camera": "screencast-jpeg-q90",
+  "window": {
+    "width": 1200,
+    "height": 820,
+    "scale": 2
+  },
+  "engine": "Chrome/152.0.7977.83",
+  "repeats": 2,
+  "expected_interval_ms": 16.7,
+  "refresh_hz": 59.9,
+  "summary": "Fair (89): trust stalls of 9+ frames, 1-frame flashes and layout shifts; latency to ±22 ms; not stalls under 9 frames.",
+  "quality": {
+    "score": 88.9,
+    "gap": 11.1,
+    "grade": "fair",
+    "runs": [89.3, 97.2],
+    "spread": 7.9,
+    "dimensions": {
+      "delivery": {
+        "score": 97.1,
+        "gap": 2.9,
+        "grade": "good",
+        "weight": 25,
+        "runs": [99, 97.1],
+        "spread": 1.9,
+        "value": "97.1% of the page's frames; 97.1% in holds, 96.9% at steps"
+      },
+      "timing": {
+        "score": 87.1,
+        "gap": 12.9,
+        "grade": "fair",
+        "weight": 15,
+        "runs": [87.1, 87.3],
+        "spread": 0.2,
+        "value": "p95 15.3 ms from the median delay of 23.5 ms"
+      },
+      "pacing": {
+        "score": 99.5,
+        "gap": 0.5,
+        "grade": "excellent",
+        "weight": 15,
+        "runs": [99.7, 99.5],
+        "spread": 0.2,
+        "value": "intervals off by 0.09 frames on average"
+      },
+      "controls": {
+        "score": 68.3,
+        "gap": 31.7,
+        "grade": "poor",
+        "weight": 25,
+        "runs": [68.3, 100],
+        "spread": 31.7,
+        "value": "7 of 10 measured near their size"
+      },
+      "fidelity": {
+        "score": 100,
+        "gap": 0,
+        "grade": "excellent",
+        "weight": 10,
+        "runs": [100, 100],
+        "spread": 0,
+        "value": "100.0% of frames read"
+      },
+      "overhead": {
+        "score": 100,
+        "gap": 0,
+        "grade": "excellent",
+        "weight": 5,
+        "runs": [100, 100],
+        "spread": 0,
+        "value": "late page frames 0.0% with the camera, 0.0% without"
+      },
+      "stability": {
+        "score": 92.1,
+        "gap": 7.9,
+        "grade": "fair",
+        "weight": 5,
+        "runs": [],
+        "spread": null,
+        "value": "overall scores within 7.9 points over 2 runs"
+      }
+    }
+  },
+  "resolution": {
+    "latency_ms": 21.9,
+    "stall_frames": 8,
+    "stall_frames_median": 6,
+    "missed_in_window": [
+      {
+        "slots": 4,
+        "missed": 4
+      },
+      {
+        "slots": 8,
+        "missed": 8
+      },
+      {
+        "slots": 16,
+        "missed": 10
+      },
+      {
+        "slots": 32,
+        "missed": 10
+      },
+      {
+        "slots": 64,
+        "missed": 12
+      },
+      {
+        "slots": 128,
+        "missed": 13
+      },
+      {
+        "slots": 256,
+        "missed": 16
+      }
+    ],
+    "dropped_pct": 20,
+    "hitch_ms_per_s": 30,
+    "stall_size_error_frames": 1,
+    "transition_ms": 0.1,
+    "flash": {
+      "measured": 2,
+      "runs": 2
+    },
+    "shift": {
+      "measured": 2,
+      "runs": 2
+    }
+  },
+  "causes": [
+    {
+      "dimension": "timing",
+      "cause": "frames reached the camera up to 15.3 ms from their usual delay (p95); the machine was busy: load 16.8 on 10 cores",
+      "remedy": "calibrate with less else running"
+    },
+    {
+      "dimension": "controls",
+      "cause": "hitch1 (run 1): the analysers counted a 1-frame hitch as 2, though the camera's frames show it at its size (a known limit, vt-hhor)",
+      "remedy": "read a stall’s size as up to a frame long"
+    },
+    {
+      "dimension": "controls",
+      "cause": "hitch2 (run 1): the analysers counted a 2-frame hitch as 3, though the camera's frames show it at its size (a known limit, vt-hhor)",
+      "remedy": "read a stall’s size as up to a frame long"
+    },
+    {
+      "dimension": "controls",
+      "cause": "hitch4 (run 1): the display held so long the analysers took the page as still and measured no stall (a known limit, vt-i5hr)",
+      "remedy": "read a long stall in a page that is otherwise still with care"
+    },
+    {
+      "dimension": "stability",
+      "cause": "the runs' overall scores spread 7.9 points; the machine was busy: load 16.8 on 10 cores",
+      "remedy": "calibrate with less else running"
+    }
+  ],
+  "measures": {
+    "refresh_ms": {
+      "runs": [16.7, 16.7],
+      "median": 16.7,
+      "spread": 0
+    },
+    "delivered_pct": {
+      "runs": [99, 97.1],
+      "median": 97.1,
+      "spread": 1.9
+    },
+    "hold_delivered_pct": {
+      "runs": [98.5, 97.1],
+      "median": 97.1,
+      "spread": 1.4
+    },
+    "boundary_delivered_pct": {
+      "runs": [100, 96.9],
+      "median": 96.9,
+      "spread": 3.1
+    },
+    "longest_miss_frames": {
+      "runs": [6, 8],
+      "median": 6,
+      "spread": 2
+    },
+    "repeated_frames": {
+      "runs": [0, 0],
+      "median": 0,
+      "spread": 0
+    },
+    "partial_frames": {
+      "runs": [0, 0],
+      "median": 0,
+      "spread": 0
+    },
+    "timestamp_error_median_ms": {
+      "runs": [23.5, 29.1],
+      "median": 23.5,
+      "spread": 5.6
+    },
+    "timing_deviation_p95_ms": {
+      "runs": [16.3, 15.3],
+      "median": 15.3,
+      "spread": 1
+    },
+    "timing_deviation_max_ms": {
+      "runs": [43.8, 46.3],
+      "median": 43.8,
+      "spread": 2.5
+    },
+    "pacing_error_frames": {
+      "runs": [0.09, 0.09],
+      "median": 0.09,
+      "spread": 0
+    },
+    "camera_stall_frames": {
+      "runs": [6, 8],
+      "median": 6,
+      "spread": 2
+    },
+    "camera_dropped_pct": {
+      "runs": [16.7, 20],
+      "median": 16.7,
+      "spread": 3.3
+    },
+    "camera_hitch_ms_per_s": {
+      "runs": [10.5, 30],
+      "median": 10.5,
+      "spread": 19.5
+    },
+    "input_to_first_frame_median_ms": {
+      "runs": [23.4, 28.9],
+      "median": 23.4,
+      "spread": 5.5
+    },
+    "input_to_first_frame_max_ms": {
+      "runs": [40.1, 42.1],
+      "median": 40.1,
+      "spread": 2
+    },
+    "readable_pct": {
+      "runs": [100, 100],
+      "median": 100,
+      "spread": 0
+    },
+    "overhead_camera_on_late_pct": {
+      "runs": [0, 0],
+      "median": 0,
+      "spread": 0
+    },
+    "overhead_camera_off_late_pct": {
+      "runs": [0, 0],
+      "median": 0,
+      "spread": 0
+    },
+    "overhead_camera_on_p95_ms": {
+      "runs": [16.7, 16.7],
+      "median": 16.7,
+      "spread": 0
+    },
+    "overhead_camera_off_p95_ms": {
+      "runs": [16.7, 16.8],
+      "median": 16.7,
+      "spread": 0.1
+    },
+    "out_of_order_frames": {
+      "runs": [1, 3],
+      "median": 1,
+      "spread": 2
+    },
+    "load_per_core": {
+      "runs": [1.2, 1.7],
+      "median": 1.2,
+      "spread": 0.5
+    }
+  },
+  "failed_runs": [],
+  "runs": [
+    {
+      "run": 1,
+      "frames": {
+        "captured": 1314,
+        "readable": 1314,
+        "page_frames": 1327
+      },
+      "refresh": {
+        "page_interval_ms": {
+          "n": 827,
+          "median": 16.7,
+          "p95": 16.7,
+          "max": 16.8
+        },
+        "barcode_interval_ms": 16.7,
+        "hz": 59.9
+      },
+      "delivery": {
+        "seconds": 22.2,
+        "page_frames": 1327,
+        "captured": 1314,
+        "dropped": 13,
+        "delivered_pct": 99,
+        "delivered_fps": 59.1,
+        "longest_miss": 6,
+        "worst_window_dropped_pct": 16.7,
+        "hitch_ms_per_s": 9.8,
+        "repeated": 0,
+        "partial": 0
+      },
+      "holds": {
+        "seconds": 14,
+        "page_frames": 840,
+        "captured": 827,
+        "dropped": 13,
+        "delivered_pct": 98.5,
+        "delivered_fps": 59,
+        "longest_miss": 6,
+        "worst_window_dropped_pct": 16.7,
+        "hitch_ms_per_s": 15.5,
+        "repeated": 0,
+        "partial": 0
+      },
+      "boundaries": {
+        "seconds": 8.2,
+        "page_frames": 487,
+        "captured": 487,
+        "dropped": 0,
+        "delivered_pct": 100,
+        "delivered_fps": 59.3,
+        "longest_miss": 0,
+        "worst_window_dropped_pct": 0,
+        "hitch_ms_per_s": 0,
+        "repeated": 0,
+        "partial": 0
+      },
+      "timestamp_error_ms": {
+        "n": 1311,
+        "median": 23.5,
+        "p95": 39.8,
+        "max": 67.3
+      },
+      "timing": {
+        "frames": 1311,
+        "within_half_frame": 1142,
+        "deviation_ms": {
+          "n": 1311,
+          "median": 0.5,
+          "p95": 16.3,
+          "max": 43.8
+        }
+      },
+      "pacing": {
+        "pairs": 1307,
+        "matched": 1303,
+        "mean_error_frames": 0.09
+      },
+      "floor": {
+        "longest_stall_frames": 6,
+        "missed_in_window": [
+          {
+            "slots": 4,
+            "missed": 4
+          },
+          {
+            "slots": 8,
+            "missed": 6
+          },
+          {
+            "slots": 16,
+            "missed": 10
+          },
+          {
+            "slots": 32,
+            "missed": 10
+          },
+          {
+            "slots": 64,
+            "missed": 10
+          },
+          {
+            "slots": 128,
+            "missed": 10
+          },
+          {
+            "slots": 256,
+            "missed": 10
+          }
+        ],
+        "worst_window_dropped_pct": 16.7,
+        "hitch_ms_per_s": 10.5
+      },
+      "out_of_order": {
+        "arrival": 1,
+        "page": 0
+      },
+      "inputs": [
+        {
+          "type": "pointerdown",
+          "key": null,
+          "marker_frame": 298,
+          "input_to_marker_ms": 14.3,
+          "marker_to_capture_ms": 40.1,
+          "frames_late": 0,
+          "blocked": false
+        },
+        {
+          "type": "keydown",
+          "key": "m",
+          "marker_frame": 363,
+          "input_to_marker_ms": 6.8,
+          "marker_to_capture_ms": 23.1,
+          "frames_late": 0,
+          "blocked": false
+        },
+        {
+          "type": "keydown",
+          "key": "f",
+          "marker_frame": 428,
+          "input_to_marker_ms": 6.5,
+          "marker_to_capture_ms": 23,
+          "frames_late": 0,
+          "blocked": false
+        },
+        {
+          "type": "pointerdown",
+          "key": null,
+          "marker_frame": 550,
+          "input_to_marker_ms": 13.2,
+          "marker_to_capture_ms": 23.6,
+          "frames_late": 0,
+          "blocked": false
+        },
+        {
+          "type": "keydown",
+          "key": "w",
+          "marker_frame": 638,
+          "input_to_marker_ms": 3.6,
+          "marker_to_capture_ms": 23,
+          "frames_late": 0,
+          "blocked": false
+        },
+        {
+          "type": "keydown",
+          "key": "1",
+          "marker_frame": 732,
+          "input_to_marker_ms": 6.3,
+          "marker_to_capture_ms": 56,
+          "frames_late": 0,
+          "blocked": true
+        },
+        {
+          "type": "keydown",
+          "key": "2",
+          "marker_frame": 798,
+          "input_to_marker_ms": 12.2,
+          "marker_to_capture_ms": 72.8,
+          "frames_late": 0,
+          "blocked": true
+        },
+        {
+          "type": "pointerdown",
+          "key": null,
+          "marker_frame": 899,
+          "input_to_marker_ms": 14.2,
+          "marker_to_capture_ms": 104.9,
+          "frames_late": 0,
+          "blocked": true
+        },
+        {
+          "type": "keydown",
+          "key": "l",
+          "marker_frame": 965,
+          "input_to_marker_ms": 7.2,
+          "marker_to_capture_ms": 23.3,
+          "frames_late": 0,
+          "blocked": false
+        },
+        {
+          "type": "keydown",
+          "key": "x",
+          "marker_frame": 1127,
+          "input_to_marker_ms": 12.1,
+          "marker_to_capture_ms": 23.6,
+          "frames_late": 0,
+          "blocked": false
+        },
+        {
+          "type": "pointerdown",
+          "key": null,
+          "marker_frame": 1207,
+          "input_to_marker_ms": 14,
+          "marker_to_capture_ms": 23.5,
+          "frames_late": 0,
+          "blocked": false
+        },
+        {
+          "type": "keydown",
+          "key": "m",
+          "marker_frame": 1272,
+          "input_to_marker_ms": 10.9,
+          "marker_to_capture_ms": 23.4,
+          "frames_late": 0,
+          "blocked": false
+        }
+      ],
+      "input_to_first_frame_ms": {
+        "n": 9,
+        "median": 23.4,
+        "p95": 40.1,
+        "max": 40.1
+      },
+      "fidelity": {
+        "readable_pct": 100,
+        "min_luma_margin": 95,
+        "worst_bar_distance": 1.4
+      },
+      "controls": [
+        {
+          "kind": "hitch",
+          "cue": "hitch1",
+          "step": 6,
+          "frame": 732,
+          "camera_missed": 0,
+          "injected": 1,
+          "expected": 1,
+          "measured": 2,
+          "score": 0.6666666666666666,
+          "camera_measured": 1,
+          "unit": "frames",
+          "note": "a stall of 50.7 ms; the page saw 33.3 ms between its frames"
+        },
+        {
+          "kind": "hitch",
+          "cue": "hitch2",
+          "step": 7,
+          "frame": 798,
+          "camera_missed": 0,
+          "injected": 2,
+          "expected": 2,
+          "measured": 3,
+          "score": 0.75,
+          "camera_measured": 2,
+          "unit": "frames",
+          "note": "a stall of 65.6 ms; the page saw 50 ms between its frames"
+        },
+        {
+          "kind": "hitch",
+          "cue": "hitch4",
+          "step": 8,
+          "frame": 899,
+          "camera_missed": 0,
+          "injected": 4,
+          "expected": 4,
+          "measured": null,
+          "score": 0,
+          "camera_measured": 4,
+          "unit": "frames",
+          "note": "no stall: the display did not change for 100.1 ms, longer than the analysers' still window of 100 ms, which ends their run of motion"
+        },
+        {
+          "kind": "shift",
+          "cue": "shift",
+          "step": 9,
+          "frame": 1001,
+          "camera_missed": 0,
+          "injected": 48,
+          "expected": 48,
+          "measured": 48,
+          "score": 1,
+          "unit": "px",
+          "note": "the shift row changed at the first frame filmed after the shift, by 368 px across"
+        },
+        {
+          "kind": "flash",
+          "cue": "flash",
+          "step": 10,
+          "frame": 1127,
+          "camera_missed": 0,
+          "injected": 1,
+          "expected": 1,
+          "measured": 1,
+          "score": 1,
+          "unit": "frames",
+          "note": "a flash over the stage, shown 16.9 ms"
+        }
+      ],
+      "transitions": [
+        {
+          "cue": "fade",
+          "step": 3,
+          "first_change_error_ms": 0,
+          "settle_error_ms": 0
+        },
+        {
+          "cue": "slide",
+          "step": 4,
+          "first_change_error_ms": 0,
+          "settle_error_ms": 0
+        },
+        {
+          "cue": "wipe",
+          "step": 5,
+          "first_change_error_ms": 0,
+          "settle_error_ms": 0
+        }
+      ],
+      "overhead": {
+        "camera_on": {
+          "n": 827,
+          "median": 16.7,
+          "p95": 16.7,
+          "max": 16.8,
+          "late_pct": 0,
+          "work_median_ms": 0.1
+        },
+        "camera_off": {
+          "n": 299,
+          "median": 16.7,
+          "p95": 16.7,
+          "max": 16.8,
+          "late_pct": 0,
+          "work_median_ms": 0.2
+        }
+      },
+      "page_errors": 0,
+      "load": {
+        "platform": "darwin arm64",
+        "cpus": 10,
+        "loadavg": [12.4, 14.4, 15.57]
+      }
+    },
+    {
+      "run": 2,
+      "frames": {
+        "captured": 1291,
+        "readable": 1291,
+        "page_frames": 1330
+      },
+      "refresh": {
+        "page_interval_ms": {
+          "n": 829,
+          "median": 16.7,
+          "p95": 16.7,
+          "max": 16.8
+        },
+        "barcode_interval_ms": 16.7,
+        "hz": 59.9
+      },
+      "delivery": {
+        "seconds": 22.3,
+        "page_frames": 1330,
+        "captured": 1291,
+        "dropped": 39,
+        "delivered_pct": 97.1,
+        "delivered_fps": 57.9,
+        "longest_miss": 8,
+        "worst_window_dropped_pct": 20,
+        "hitch_ms_per_s": 29.2,
+        "repeated": 0,
+        "partial": 0
+      },
+      "holds": {
+        "seconds": 14,
+        "page_frames": 842,
+        "captured": 818,
+        "dropped": 24,
+        "delivered_pct": 97.1,
+        "delivered_fps": 58.3,
+        "longest_miss": 8,
+        "worst_window_dropped_pct": 16.7,
+        "hitch_ms_per_s": 28.6,
+        "repeated": 0,
+        "partial": 0
+      },
+      "boundaries": {
+        "seconds": 8.3,
+        "page_frames": 488,
+        "captured": 473,
+        "dropped": 15,
+        "delivered_pct": 96.9,
+        "delivered_fps": 57.3,
+        "longest_miss": 5,
+        "worst_window_dropped_pct": 23.7,
+        "hitch_ms_per_s": 30.4,
+        "repeated": 0,
+        "partial": 0
+      },
+      "timestamp_error_ms": {
+        "n": 1288,
+        "median": 29.1,
+        "p95": 44.4,
+        "max": 75.4
+      },
+      "timing": {
+        "frames": 1288,
+        "within_half_frame": 1125,
+        "deviation_ms": {
+          "n": 1288,
+          "median": 0.9,
+          "p95": 15.3,
+          "max": 46.3
+        }
+      },
+      "pacing": {
+        "pairs": 1284,
+        "matched": 1278,
+        "mean_error_frames": 0.09
+      },
+      "floor": {
+        "longest_stall_frames": 8,
+        "missed_in_window": [
+          {
+            "slots": 4,
+            "missed": 4
+          },
+          {
+            "slots": 8,
+            "missed": 8
+          },
+          {
+            "slots": 16,
+            "missed": 10
+          },
+          {
+            "slots": 32,
+            "missed": 10
+          },
+          {
+            "slots": 64,
+            "missed": 12
+          },
+          {
+            "slots": 128,
+            "missed": 13
+          },
+          {
+            "slots": 256,
+            "missed": 16
+          }
+        ],
+        "worst_window_dropped_pct": 20,
+        "hitch_ms_per_s": 30
+      },
+      "out_of_order": {
+        "arrival": 3,
+        "page": 0
+      },
+      "inputs": [
+        {
+          "type": "pointerdown",
+          "key": null,
+          "marker_frame": 297,
+          "input_to_marker_ms": 14.3,
+          "marker_to_capture_ms": 42.1,
+          "frames_late": 0,
+          "blocked": false
+        },
+        {
+          "type": "keydown",
+          "key": "m",
+          "marker_frame": 362,
+          "input_to_marker_ms": 11.1,
+          "marker_to_capture_ms": 30,
+          "frames_late": 0,
+          "blocked": false
+        },
+        {
+          "type": "keydown",
+          "key": "f",
+          "marker_frame": 429,
+          "input_to_marker_ms": 10.5,
+          "marker_to_capture_ms": 28.5,
+          "frames_late": 0,
+          "blocked": false
+        },
+        {
+          "type": "pointerdown",
+          "key": null,
+          "marker_frame": 553,
+          "input_to_marker_ms": 12.5,
+          "marker_to_capture_ms": 26.6,
+          "frames_late": 0,
+          "blocked": false
+        },
+        {
+          "type": "keydown",
+          "key": "w",
+          "marker_frame": 642,
+          "input_to_marker_ms": 9.2,
+          "marker_to_capture_ms": 28.5,
+          "frames_late": 0,
+          "blocked": false
+        },
+        {
+          "type": "keydown",
+          "key": "1",
+          "marker_frame": 736,
+          "input_to_marker_ms": 4.8,
+          "marker_to_capture_ms": 47,
+          "frames_late": 0,
+          "blocked": true
+        },
+        {
+          "type": "keydown",
+          "key": "2",
+          "marker_frame": 802,
+          "input_to_marker_ms": 8.2,
+          "marker_to_capture_ms": 63.4,
+          "frames_late": 0,
+          "blocked": true
+        },
+        {
+          "type": "pointerdown",
+          "key": null,
+          "marker_frame": 903,
+          "input_to_marker_ms": 12.8,
+          "marker_to_capture_ms": 96.6,
+          "frames_late": 0,
+          "blocked": true
+        },
+        {
+          "type": "keydown",
+          "key": "l",
+          "marker_frame": 969,
+          "input_to_marker_ms": 7.1,
+          "marker_to_capture_ms": 28.9,
+          "frames_late": 0,
+          "blocked": false
+        },
+        {
+          "type": "keydown",
+          "key": "x",
+          "marker_frame": 1131,
+          "input_to_marker_ms": 14,
+          "marker_to_capture_ms": 30,
+          "frames_late": 0,
+          "blocked": false
+        },
+        {
+          "type": "pointerdown",
+          "key": null,
+          "marker_frame": 1211,
+          "input_to_marker_ms": 13.8,
+          "marker_to_capture_ms": 29,
+          "frames_late": 0,
+          "blocked": false
+        },
+        {
+          "type": "keydown",
+          "key": "m",
+          "marker_frame": 1276,
+          "input_to_marker_ms": 11.7,
+          "marker_to_capture_ms": 28.5,
+          "frames_late": 0,
+          "blocked": false
+        }
+      ],
+      "input_to_first_frame_ms": {
+        "n": 9,
+        "median": 28.9,
+        "p95": 42.1,
+        "max": 42.1
+      },
+      "fidelity": {
+        "readable_pct": 100,
+        "min_luma_margin": 95,
+        "worst_bar_distance": 1.4
+      },
+      "controls": [
+        {
+          "kind": "hitch",
+          "cue": "hitch1",
+          "step": 6,
+          "frame": 736,
+          "camera_missed": 0,
+          "injected": 1,
+          "expected": 1,
+          "measured": 1,
+          "score": 1,
+          "camera_measured": 1,
+          "unit": "frames",
+          "note": "a stall of 33.5 ms; the page saw 33.4 ms between its frames"
+        },
+        {
+          "kind": "hitch",
+          "cue": "hitch2",
+          "step": 7,
+          "frame": 802,
+          "camera_missed": 0,
+          "injected": 2,
+          "expected": 2,
+          "measured": 2,
+          "score": 1,
+          "camera_measured": 2,
+          "unit": "frames",
+          "note": "a stall of 49.5 ms; the page saw 49.9 ms between its frames"
+        },
+        {
+          "kind": "hitch",
+          "cue": "hitch4",
+          "step": 8,
+          "frame": 903,
+          "camera_missed": 0,
+          "injected": 4,
+          "expected": 4,
+          "measured": 4,
+          "score": 1,
+          "camera_measured": 4,
+          "unit": "frames",
+          "note": "a stall of 86.8 ms; the page saw 83.4 ms between its frames"
+        },
+        {
+          "kind": "shift",
+          "cue": "shift",
+          "step": 9,
+          "frame": 1005,
+          "camera_missed": 0,
+          "injected": 48,
+          "expected": 48,
+          "measured": 48,
+          "score": 1,
+          "unit": "px",
+          "note": "the shift row changed at the first frame filmed after the shift, by 368 px across"
+        },
+        {
+          "kind": "flash",
+          "cue": "flash",
+          "step": 10,
+          "frame": 1131,
+          "camera_missed": 0,
+          "injected": 1,
+          "expected": 1,
+          "measured": 1,
+          "score": 1,
+          "unit": "frames",
+          "note": "a flash over the stage, shown 14.9 ms"
+        }
+      ],
+      "transitions": [
+        {
+          "cue": "fade",
+          "step": 3,
+          "first_change_error_ms": 0,
+          "settle_error_ms": 0
+        },
+        {
+          "cue": "slide",
+          "step": 4,
+          "first_change_error_ms": 0,
+          "settle_error_ms": 0.1
+        },
+        {
+          "cue": "wipe",
+          "step": 5,
+          "first_change_error_ms": 0,
+          "settle_error_ms": 0
+        }
+      ],
+      "overhead": {
+        "camera_on": {
+          "n": 829,
+          "median": 16.7,
+          "p95": 16.7,
+          "max": 16.8,
+          "late_pct": 0,
+          "work_median_ms": 0.1
+        },
+        "camera_off": {
+          "n": 299,
+          "median": 16.7,
+          "p95": 16.8,
+          "max": 16.8,
+          "late_pct": 0,
+          "work_median_ms": 0.2
+        }
+      },
+      "page_errors": 0,
+      "load": {
+        "platform": "darwin arm64",
+        "cpus": 10,
+        "loadavg": [16.84, 15.16, 15.76]
+      }
+    }
+  ]
+}

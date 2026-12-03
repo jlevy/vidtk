@@ -5,7 +5,11 @@
  * metrics are written into the take directory as `metrics.json`, which a retake replaces
  * with the rest of the take; they are advisory, and no check fails on them. Measuring
  * decodes the frames with ffmpeg; without it, or when the frames cannot be measured, the
- * audit lists the rest, says why the frames were not measured, and exits 0.
+ * audit lists the rest, says why the frames were not measured, and exits 0. With a
+ * camera's profile from `vidtk calibrate`, pacing is judged at the refresh the camera saw,
+ * a metric within the camera's resolution reads as below resolution, and the header
+ * gives the profile's quality score with its weak dimensions. A profile of another
+ * backend or camera than the take's is refused: its resolution says nothing about it.
  */
 
 import { join } from 'node:path';
@@ -16,6 +20,9 @@ import { writeJsonAtomic } from '../../core/fsutil.js';
 import { whichProgram } from '../../core/tools.js';
 import { ofKind, readTrack, type TrackRecord } from '../../core/track.js';
 import { isTakeDir, takeSettings } from '../../gui/receipt.js';
+import { readProfile } from '../../calibrate/measure.js';
+import { DEFAULT_PARAMETERS, type MeasureParameters } from '../../measure/analyse.js';
+import { type ProfileSummary, weakDimensions } from '../../measure/quality.js';
 import { metricsSummary, stepMetricLines } from '../../measure/report.js';
 import { METRICS_FILE, type Metrics, measureTake } from '../../measure/take.js';
 import { type AuditReport, auditTrack } from '../../verify/audit.js';
@@ -24,6 +31,7 @@ import type { Output } from '../lib/output.js';
 
 interface AuditOptions {
   set: string[];
+  calibration?: string;
 }
 
 const collect = (value: string, previous: string[]): string[] => [...previous, value];
@@ -47,7 +55,11 @@ type Measured = { metrics: Metrics; unmeasured: null } | { metrics: null; unmeas
  * be measured (a frame file gone, ffmpeg failing or overrunning its bound) is reported in
  * the frames' line, and the rest of the audit stands.
  */
-function measure(takeDir: string, records: readonly TrackRecord[]): Measured {
+function measure(
+  takeDir: string,
+  records: readonly TrackRecord[],
+  parameters: MeasureParameters,
+): Measured {
   if (ofKind(records, 'frame').length === 0) {
     return { metrics: null, unmeasured: UNMEASURED.none };
   }
@@ -55,7 +67,7 @@ function measure(takeDir: string, records: readonly TrackRecord[]): Measured {
     return { metrics: null, unmeasured: UNMEASURED.ffmpeg };
   }
   try {
-    const metrics = measureTake(takeDir, records);
+    const metrics = measureTake(takeDir, records, parameters);
     return metrics === null
       ? { metrics: null, unmeasured: UNMEASURED.none }
       : { metrics, unmeasured: null };
@@ -65,11 +77,28 @@ function measure(takeDir: string, records: readonly TrackRecord[]): Measured {
   }
 }
 
-function auditLines(out: Output, report: AuditReport, measured: Measured): string[] {
+function auditLines(
+  out: Output,
+  report: AuditReport,
+  measured: Measured,
+  profile: ProfileSummary | null,
+): string[] {
   const { totals } = report;
   const { metrics } = measured;
+  const weak =
+    profile === null
+      ? []
+      : weakDimensions(profile.quality).map(
+          (each) => `${each.name} ${String(Math.round(each.score))} ${each.grade}`,
+        );
   const lines = [
     `${report.title ?? 'a take'} on ${report.backend ?? '?'}, ${String(report.duration_seconds ?? '?')} s`,
+    ...(profile === null
+      ? []
+      : [
+          `calibration: ${profile.camera} ${String(Math.round(profile.quality.score ?? 0))} of 100 (${profile.quality.grade ?? 'not scored'})` +
+            (weak.length === 0 ? '' : `; weak: ${weak.join(', ')}`),
+        ]),
     `${String(totals.busy_steps)} steps showed a busy state; ${String(totals.reads)} reads, ` +
       `${String(totals.again)} of them again`,
     metrics === null ? measured.unmeasured : metricsSummary(metrics),
@@ -86,7 +115,9 @@ function auditLines(out: Output, report: AuditReport, measured: Measured): strin
     );
     const frames = steps.get(step.step);
     if (frames !== undefined) {
-      lines.push(...stepMetricLines(frames));
+      lines.push(
+        ...stepMetricLines(frames, undefined, profile?.resolution, profile?.expected_interval_ms),
+      );
     }
     if (busy.length > 0) {
       lines.push(
@@ -129,16 +160,37 @@ export function registerAudit(program: Command): void {
       collect,
       [],
     )
+    .option(
+      '--calibration <file>',
+      'a camera profile from `vidtk calibrate`: judge pacing at its refresh, and read metrics within its noise as below resolution',
+    )
     .action((takeDir: string, opts: AuditOptions, command: Command) => {
       const { out } = context(command);
       if (!isTakeDir(takeDir)) {
         throw new CliError(`${takeDir} is not a GUI take directory`);
       }
       const { settings } = takeSettings(takeDir, opts.set.map(parseOverride));
+      const profile = opts.calibration === undefined ? null : readProfile(opts.calibration);
       const ignore = settings.audit.ignore.map((source) => new RegExp(source));
       const records = readTrack(join(takeDir, 'track.jsonl'));
       const report = auditTrack(records, ignore);
-      const measured = measure(takeDir, records);
+      if (profile !== null) {
+        const take = records.find((record) => record.kind === 'take') as
+          { camera?: { name?: unknown } | null } | undefined;
+        const camera = typeof take?.camera?.name === 'string' ? take.camera.name : null;
+        if (profile.backend !== report.backend || profile.camera !== camera) {
+          throw new CliError(
+            `${opts.calibration ?? ''} profiles the ${profile.backend} backend's ${profile.camera} camera, not this take's ${report.backend ?? '?'} ${camera ?? '?'}; calibrate the camera the take used`,
+          );
+        }
+      }
+      const measured = measure(
+        takeDir,
+        records,
+        profile === null
+          ? DEFAULT_PARAMETERS
+          : { ...DEFAULT_PARAMETERS, expected_interval_ms: profile.expected_interval_ms },
+      );
       const warnings: string[] = [];
       if (measured.metrics !== null) {
         const file = join(takeDir, METRICS_FILE);
@@ -153,8 +205,26 @@ export function registerAudit(program: Command): void {
         }
       }
       out.result(
-        { ...report, ...measured, warnings },
-        auditLines(out, report, measured).join('\n'),
+        {
+          ...report,
+          ...measured,
+          warnings,
+          ...(profile === null
+            ? {}
+            : {
+                calibration: {
+                  file: opts.calibration,
+                  camera: profile.camera,
+                  score: profile.quality.score,
+                  grade: profile.quality.grade,
+                  weak: weakDimensions(profile.quality),
+                  summary: profile.summary,
+                  expected_interval_ms: profile.expected_interval_ms,
+                  resolution: profile.resolution,
+                },
+              }),
+        },
+        auditLines(out, report, measured, profile).join('\n'),
       );
     });
 }

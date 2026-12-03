@@ -8,6 +8,7 @@ import { Command, CommanderError, Option } from 'commander';
 import { CliError, describeError, EXIT_USAGE, exitCodeFor } from '../core/errors.js';
 import { VERSION } from '../core/package.js';
 import { registerAudit } from './commands/audit.js';
+import { registerCalibrate } from './commands/calibrate.js';
 import { registerChannels } from './commands/channels.js';
 import { registerCheck } from './commands/check.js';
 import { registerDeliver } from './commands/deliver.js';
@@ -79,6 +80,7 @@ export function program(): Command {
   registerSettings(cli);
   registerSchema(cli);
   registerDoctor(cli);
+  registerCalibrate(cli);
   registerFonts(cli);
   registerSkill(cli);
   registerDrive(cli);

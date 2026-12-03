@@ -33,7 +33,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import { settingsRecord } from '../backends/terminal/take.js';
 import type { Camera, Capture, GuiBackend } from '../backends/camera.js';
 import { Driver, profiles, type ClockSync } from '../backends/chrome/driver.js';
-import type { Session } from '../backends/transport.js';
+import type { Session, Transport } from '../backends/transport.js';
 import { CliError } from '../core/errors.js';
 import { pruneRepeatedFrames } from '../core/frames.js';
 import { writeFileAtomic, writeJsonAtomic } from '../core/fsutil.js';
@@ -153,17 +153,38 @@ export interface GuiTakeOptions {
   /** The engine to run, when the user named one (`--chrome`). */
   executable?: string;
   log?: (line: string) => void;
+  /**
+   * Run with the page still open, once the camera has stopped and before the engine
+   * closes, for what only the page can say about the take, such as the calibration
+   * stage's own record of the frames it drew (src/calibrate/film.ts). `takeDir` is the
+   * take being written, which is published or kept whole with what this writes into it
+   * (`PAGE_RECORD_FILE`). A failure fails the take.
+   */
+  beforeClose?: (page: Transport, takeDir: string) => Promise<void>;
 }
 
 /** The take directory's receipt. */
 export const takeReceiptPath = (takeDir: string): string => join(takeDir, 'receipt.json');
 
 /**
+ * The page's own record of a take, which a `beforeClose` hook writes into the take
+ * (`vidtk calibrate`'s snapshot of the frames the page drew), so the record and the
+ * frames it describes are published, replaced, or kept together.
+ */
+export const PAGE_RECORD_FILE = 'page-record.json';
+
+/**
  * The files a take directory may hold besides `frames/`: what a take writes, and the
  * metrics `vidtk audit` writes into it. A retake replaces the whole directory, so the
  * metrics of the take it replaces go with it.
  */
-const TAKE_FILES: readonly string[] = ['receipt.json', 'track.jsonl', 'failure.png', METRICS_FILE];
+const TAKE_FILES: readonly string[] = [
+  'receipt.json',
+  'track.jsonl',
+  'failure.png',
+  METRICS_FILE,
+  PAGE_RECORD_FILE,
+];
 
 /** Only directories and files a GUI take produced can be replaced on a retake. */
 function takeDestination(out: string): 'absent' | 'empty' | 'take' {
@@ -549,6 +570,13 @@ async function recordGuiTake(
         capture = await camera.stop();
       } catch (error) {
         failures.push(`camera: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    if (options.beforeClose !== undefined) {
+      try {
+        await options.beforeClose(opened, out);
+      } catch (error) {
+        failures.push(`before close: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
     if (backend.after !== undefined) {

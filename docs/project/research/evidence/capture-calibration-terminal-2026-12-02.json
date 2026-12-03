@@ -1,0 +1,234 @@
+{
+  "kind": "vidtk.calibration",
+  "calibration_version": 2,
+  "backend": "terminal",
+  "camera": "cast",
+  "window": null,
+  "engine": "asciinema 3.2.1",
+  "repeats": 3,
+  "expected_interval_ms": 16.7,
+  "refresh_hz": 60,
+  "summary": "Excellent (100): trust output timing to ±1.2 ms, inside a frame (16.7 ms at 60 fps).",
+  "quality": {
+    "score": 100,
+    "gap": 0,
+    "grade": "excellent",
+    "runs": [100, 99.5, 100],
+    "spread": 0.5,
+    "dimensions": {
+      "delivery": {
+        "score": 100,
+        "gap": 0,
+        "grade": "excellent",
+        "weight": 25,
+        "runs": [100, 100, 100],
+        "spread": 0,
+        "value": "100.0% of the lines the script wrote"
+      },
+      "timing": {
+        "score": 100,
+        "gap": 0,
+        "grade": "excellent",
+        "weight": 15,
+        "runs": [100, 100, 100],
+        "spread": 0,
+        "value": "p95 0.6 ms from the script's times, half a frame 8.3 ms"
+      },
+      "pacing": {
+        "score": 100,
+        "gap": 0,
+        "grade": "excellent",
+        "weight": 15,
+        "runs": [100, 98.3, 100],
+        "spread": 1.7,
+        "value": "intervals off by 0.03 frames on average"
+      },
+      "stability": {
+        "score": 99.5,
+        "gap": 0.5,
+        "grade": "excellent",
+        "weight": 5,
+        "runs": [],
+        "spread": null,
+        "value": "overall scores within 0.5 points over 3 runs"
+      }
+    }
+  },
+  "resolution": {
+    "latency_ms": 1.2,
+    "stall_frames": null,
+    "stall_frames_median": null,
+    "missed_in_window": [],
+    "dropped_pct": null,
+    "hitch_ms_per_s": null,
+    "stall_size_error_frames": null,
+    "transition_ms": null,
+    "flash": null,
+    "shift": null
+  },
+  "causes": [],
+  "measures": {
+    "delivered_pct": {
+      "runs": [100, 100, 100],
+      "median": 100,
+      "spread": 0
+    },
+    "pacing_error_frames": {
+      "runs": [0.03, 0.04, 0.03],
+      "median": 0.03,
+      "spread": 0
+    },
+    "timestamp_error_median_ms": {
+      "runs": [0.3, 0.3, 0.3],
+      "median": 0.3,
+      "spread": 0
+    },
+    "timestamp_error_p95_ms": {
+      "runs": [0.6, 1.2, 0.4],
+      "median": 0.6,
+      "spread": 0.8
+    },
+    "timestamp_error_max_ms": {
+      "runs": [1.6, 5.9, 4],
+      "median": 4,
+      "spread": 4.3
+    },
+    "burst_spread_max_ms": {
+      "runs": [0, 0, 0],
+      "median": 0,
+      "spread": 0
+    },
+    "script_late_p95_ms": {
+      "runs": [0.8, 3.3, 2.4],
+      "median": 2.4,
+      "spread": 2.5
+    }
+  },
+  "failed_runs": [],
+  "runs": [
+    {
+      "run": 1,
+      "plan": {
+        "rate_hz": 60,
+        "count": 120,
+        "bursts": 5,
+        "burst_lines": 40,
+        "gap_ms": 250
+      },
+      "lines": {
+        "expected": 320,
+        "found": 320,
+        "delivered_pct": 100
+      },
+      "timestamp_error_ms": {
+        "n": 120,
+        "median": 0.3,
+        "p95": 0.6,
+        "max": 1.6
+      },
+      "timing": {
+        "lines": 120,
+        "within_half_frame": 120
+      },
+      "pacing": {
+        "pairs": 119,
+        "matched": 119,
+        "mean_error_frames": 0.03
+      },
+      "script_late_ms": {
+        "n": 120,
+        "median": -0.1,
+        "p95": 0.8,
+        "max": 2.6
+      },
+      "bursts": {
+        "events_max": 1,
+        "spread_max_ms": 0
+      }
+    },
+    {
+      "run": 2,
+      "plan": {
+        "rate_hz": 60,
+        "count": 120,
+        "bursts": 5,
+        "burst_lines": 40,
+        "gap_ms": 250
+      },
+      "lines": {
+        "expected": 320,
+        "found": 320,
+        "delivered_pct": 100
+      },
+      "timestamp_error_ms": {
+        "n": 120,
+        "median": 0.3,
+        "p95": 1.2,
+        "max": 5.9
+      },
+      "timing": {
+        "lines": 120,
+        "within_half_frame": 120
+      },
+      "pacing": {
+        "pairs": 119,
+        "matched": 117,
+        "mean_error_frames": 0.04
+      },
+      "script_late_ms": {
+        "n": 120,
+        "median": -0.2,
+        "p95": 3.3,
+        "max": 8.8
+      },
+      "bursts": {
+        "events_max": 1,
+        "spread_max_ms": 0
+      }
+    },
+    {
+      "run": 3,
+      "plan": {
+        "rate_hz": 60,
+        "count": 120,
+        "bursts": 5,
+        "burst_lines": 40,
+        "gap_ms": 250
+      },
+      "lines": {
+        "expected": 320,
+        "found": 320,
+        "delivered_pct": 100
+      },
+      "timestamp_error_ms": {
+        "n": 120,
+        "median": 0.3,
+        "p95": 0.4,
+        "max": 4
+      },
+      "timing": {
+        "lines": 120,
+        "within_half_frame": 120
+      },
+      "pacing": {
+        "pairs": 119,
+        "matched": 119,
+        "mean_error_frames": 0.03
+      },
+      "script_late_ms": {
+        "n": 120,
+        "median": 0,
+        "p95": 2.4,
+        "max": 3.5
+      },
+      "bursts": {
+        "events_max": 1,
+        "spread_max_ms": 0
+      }
+    }
+  ],
+  "render": {
+    "fps": 60,
+    "frame_ms": 16.7
+  }
+}

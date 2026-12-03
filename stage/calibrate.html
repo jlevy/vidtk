@@ -1,0 +1,1069 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>vidtk calibration stage</title>
+    <!--
+  The calibration stage: a page whose every frame is known exactly, so vidtk can measure its
+  own camera before it measures an app (Stage 1 of
+  docs/project/specs/active/plan-2026-12-02-ux-smoothness-measurement.md). Plain
+  JavaScript, no dependencies, no network. Every value is in `CAL`, the first statement of
+  the script; this block says what each one means and how the pixels encode it. The page
+  publishes `CAL` as `window.vidtkCalibration.constants` and every rectangle for the current
+  viewport as `window.vidtkCalibration.geometry()`, so an analyser can read both from the
+  page instead of restating them.
+
+  FRAMES. The page counts its requestAnimationFrame callbacks: the first is frame 0, each
+  later one the next id. What frame n draws is a function of n alone (the time strip also
+  of n's rAF timestamp), never of the wall clock, so a late frame freezes the motion
+  rather than skipping it, and what every frame showed is exact.
+
+  COORDINATES are CSS pixels from the viewport's top-left. A capture W CSS px wide and F
+  pixels wide has scale F / W. The viewport is at least CAL.minViewport; everything sits at
+  a fixed offset from the top-left except the colour bar's height and the stage and panel,
+  which stretch to the viewport (width W, height H).
+
+  REGIONS, top to bottom:
+  - Colour bar: x [0, bar.w), y [0, H), filled whole each frame with
+    bar.colours[id mod bar.colours.length] (an FCAT-style bar). A colour missing from the
+    sequence is a dropped frame; two colours down the bar is a torn or partial frame. The
+    order keeps consecutive colours at least 221 apart in RGB and any two at least 109.
+  - Band: x [bar.w, W), y [0, band.h), band.background: the two barcode rows, a decimal
+    readout of the same two values for people (readout), and the input marker (marker).
+  - Motion: x [bar.w, W), y [band.h, band.h + motion.h), motion.background: the lanes and
+    the disc.
+  - Stage: x [bar.w, W), y [band.h + motion.h, H - panel.h): the pages, the transitions,
+    and the flash. It is drawn only when it changes.
+  - Panel (DOM): x [bar.w, W), y [H - panel.h, H): the cue buttons, the shift block, and
+    the status and input labels.
+
+  BARCODE. Each row is a line of square cells barcode.cell px wide; cell i of a row covers
+  x [barcode.x + i * cell, + cell), y [row.y, row.y + cell). A cell is barcode.one (white)
+  for 1 and barcode.zero (black) for 0, on the black band. A row is, left to right: the
+  start guard (barcode.startGuard), the row's data, barcode.checkBits check cells, and the
+  end guard (barcode.endGuard). The data is the Gray code g = v ^ (v >>> 1) of the row's
+  value v, row.bits cells, most significant bit first. The check is the CRC-8 of the data
+  cells in order, polynomial 0x07 (x^8 + x^2 + x + 1), initial 0, no reflection, no final
+  xor, written most significant bit first:
+    crc = 0; for each data bit b: f = ((crc >> 7) & 1) ^ b; crc = (crc << 1) & 0xff;
+    if (f) crc ^= 0x07
+  - Frame row (barcode.rows.frame): v = frame id mod 2^bits.
+  - Time row (barcode.rows.time): v = round(t / unitMs) mod 2^bits, where t is the frame's
+    rAF timestamp in ms on the performance.now() timeline; add
+    vidtkCalibration.timeOrigin for epoch ms. 28 bits of 0.1 ms wrap after 7.4 hours.
+  A decoder samples the middle of each cell, away from JPEG ringing at its edges, and
+  reads a row only when both guards match, every cell is clearly white or clearly black,
+  and the CRC holds. Consecutive frame ids differ in one data cell, so a blend of two
+  frames leaves that cell grey (and the CRC cells, which differ too): unreadable, not
+  misread. Sampling a cell's top and bottom halves separately catches a tear through the
+  row the same way.
+
+  MARKER: the rectangle marker.{x, y, w, h}, marker.idle until an input; the first
+  marker.frames frames whose callbacks run after a pointerdown or keydown show
+  marker.pointer or marker.key. The first is the input's marker frame, logged with it.
+
+  MOTION (TestUFO-style), positions from the frame id n:
+  - Lanes: each lanes.rows[k] is a strip x [lanes.x, lanes.x + lanes.w), y [row.y, row.y +
+    row.h), lanes.background, holding a pattern of period lanes.period: bar j's left edge in
+    frame n is lanes.x + ((bar.offset + row.pxPerFrame * n) mod period) + m * period for
+    every integer m, clipped to the lane; the pattern moves right row.pxPerFrame px a frame.
+  - Disc: a circle of radius disc.r at (disc.cx, disc.cy), disc.background, with
+    disc.spokes spokes of width disc.spokeWidth from radius disc.inner to disc.outer. Spoke
+    k in frame n points (disc.degPerFrame * n + k * 360 / spokes) mod 360 degrees clockwise
+    from 12 o'clock; spoke 0 has a disc.tip dot at radius disc.tipAt, so no rotation of the
+    disc maps it onto itself.
+
+  STAGE: two pages, pages.a then pages.b: a background, a centred letter, and a ruler of
+  squares (pages.ruler) along the bottom. The page starts on a. A transition cue starting at
+  frame S of a transition of D frames (cues[name].frames) and easing E (cues[name].easing,
+  defined in EASINGS) draws frame S + i, for i in [0, D), at progress p = (i + 1) / D and
+  e = E(p), from the current page to the other, which becomes current at frame S + D - 1:
+  - fade: the new page over the old at opacity e, blended in sRGB values;
+  - slide: the old page moved left round(e * stage width) px and the new one entering from
+    the right edge, abutting it;
+  - wipe: the new page uncovered from the left edge to x = stage x + round(e * stage width),
+    neither page moving.
+  The flash cue fills the stage with flash.colour for exactly one frame.
+
+  CUES start the frame after their input: by key (cues[name].key), by clicking the button
+  #cue-<name>, by URL (#<name> runs one; ?cues=a,b|all&every=<frames>&loop=1 runs a
+  sequence), or by vidtkCalibration.cue(name). #status names the latest cue in data-cue and
+  its progress in data-state (running, then done), and gains data-ready once
+  readyAfterFrames frames are drawn; its text says the same for people. A cue of a kind
+  already running is refused, and logged with its reason in `rejected`.
+  - hitchN: in its first frame S the page draws, then blocks its main thread until N +
+    hitchEnd refresh intervals (the median rAF delta of the last refresh.window frames)
+    after S's rAF timestamp, so that N refreshes pass with no new frame: a rAF delta of N + 1
+    intervals from S to S + 1, during which the frame before S stays on screen. The delta
+    the page saw is logged with the hitch; it, not N, is what a capture should match.
+  - shift: at the first frame whose rAF timestamp is shift.delayMs or more after the cue's
+    input, the spacer before #shift-block grows from 0 to shift.dx px, moving the block
+    (shift.block.w by shift.block.h) right by dx: a layout shift Chrome does not excuse as
+    following input (it excuses 500 ms). shift.holdFrames frames later it moves back, a
+    second shift of -dx. geometry().shift_block is the block's unshifted rectangle; each
+    shift's defect record has the rectangles before and after.
+  - flash: its first frame S fills the stage with flash.colour; S + 1 redraws the page.
+
+  SELF-REPORT: window.vidtkCalibration holds the frame log (each frame's id, rAF timestamp,
+  callback start, and callback work, the last log.frames frames), the cues, the injected
+  defects with their frames and sizes, the inputs with their marker frames, and Chrome's own
+  layout-shift entries (the last log.events of each), plus refresh() (the median and p95
+  rAF delta) and snapshot(), all of it as JSON.
+-->
+    <style>
+      html,
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #101010;
+        font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+      }
+      canvas,
+      #panel {
+        position: fixed;
+        display: block;
+      }
+      #panel {
+        box-sizing: border-box;
+        background: #e3e6eb;
+        color: #1c2330;
+        font-size: 13px;
+      }
+      #cues {
+        position: absolute;
+        left: 16px;
+        top: 10px;
+        display: flex;
+        gap: 6px;
+      }
+      #cues button {
+        height: 34px;
+        padding: 0 10px;
+        border: 1px solid #9aa3b1;
+        border-radius: 6px;
+        background: #fff;
+        color: #1c2330;
+        font: inherit;
+        cursor: pointer;
+      }
+      #shift-row {
+        position: absolute;
+        display: flex;
+      }
+      #shift-spacer {
+        flex: none;
+        width: 0;
+      }
+      /* Irregular stripes, so a shift of any distance cannot match a whole period. */
+      #shift-block {
+        flex: none;
+        background: linear-gradient(
+          90deg,
+          #000 0 40px,
+          #fff 40px 56px,
+          #000 56px 120px,
+          #fff 120px 200px,
+          #000 200px 216px,
+          #fff 216px 260px,
+          #000 260px 100%
+        );
+      }
+      #status,
+      #input-label {
+        position: absolute;
+        left: 416px;
+        white-space: nowrap;
+      }
+      #status {
+        top: 54px;
+        font-weight: 600;
+      }
+      #input-label {
+        top: 76px;
+        color: #4a5468;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="bar"></canvas>
+    <canvas id="band"></canvas>
+    <canvas id="motion"></canvas>
+    <canvas id="stage"></canvas>
+    <div id="panel">
+      <div id="cues"></div>
+      <div id="shift-row"><span id="shift-spacer"></span><span id="shift-block"></span></div>
+      <output id="status" data-cue="" data-state="loading">loading</output>
+      <output id="input-label">no input yet</output>
+    </div>
+    <script>
+      'use strict';
+      (() => {
+        /** Every constant of the stage; the block in the head says how each is drawn. */
+        const CAL = deepFreeze({
+          version: 1,
+          /** CSS px: the smallest viewport the fixed layout fits. */
+          minViewport: { w: 960, h: 600 },
+          /** The FCAT-style colour bar down the left edge. */
+          bar: {
+            w: 32,
+            colours: [
+              '#ffffff', // white
+              '#800080', // purple
+              '#00ff00', // lime
+              '#808080', // gray
+              '#ff0000', // red
+              '#008080', // teal
+              '#ff8c00', // dark orange
+              '#0000ff', // blue
+              '#ffff00', // yellow
+              '#000080', // navy
+              '#c0c0c0', // silver
+              '#008000', // green
+              '#ff00ff', // fuchsia
+              '#808000', // olive
+              '#00ffff', // aqua
+              '#800000', // maroon
+            ],
+          },
+          band: { h: 56, background: '#000000' },
+          barcode: {
+            /**
+             * CSS px. Every JPEG q90 frame decoded, with a luma margin of 92 or more past the
+             * thresholds, at 2, 1, 0.5, and 0.25 pixels per CSS px (cells of 32 down to 4 px),
+             * from headless Chrome 152's screencast.
+             */
+            cell: 16,
+            x: 48,
+            one: '#ffffff',
+            zero: '#000000',
+            startGuard: [1, 1, 1, 0],
+            endGuard: [0, 1, 1, 1],
+            checkBits: 8,
+            crcPolynomial: 0x07,
+            rows: {
+              /** 24 bits of frame id: 77 hours at 60 Hz. */
+              frame: { y: 8, bits: 24 },
+              /** 28 bits of 0.1 ms: 7.4 hours. */
+              time: { y: 32, bits: 28, unitMs: 0.1 },
+            },
+          },
+          readout: {
+            x: 764,
+            y: 22,
+            lineHeight: 20,
+            font: '12px ui-monospace, Menlo, monospace',
+            colour: '#9aa0a6',
+          },
+          marker: {
+            x: 896,
+            y: 4,
+            w: 56,
+            h: 48,
+            idle: '#303030',
+            pointer: '#ff00ff',
+            key: '#00ffff',
+            /** Frames each input lights it: enough that a camera dropping a frame still sees it. */
+            frames: 6,
+          },
+          motion: { h: 120, background: '#101010' },
+          lanes: {
+            x: 32,
+            w: 768,
+            background: '#202020',
+            period: 256,
+            bars: [
+              { offset: 0, w: 32, colour: '#ffffff' },
+              { offset: 96, w: 8, colour: '#ffffff' },
+              { offset: 160, w: 16, colour: '#808080' },
+            ],
+            rows: [
+              { name: 'slow', y: 64, h: 48, pxPerFrame: 4 },
+              { name: 'fast', y: 120, h: 48, pxPerFrame: 16 },
+            ],
+          },
+          disc: {
+            cx: 880,
+            cy: 116,
+            r: 56,
+            background: '#202020',
+            spoke: '#ffffff',
+            spokes: 3,
+            spokeWidth: 6,
+            inner: 8,
+            outer: 52,
+            degPerFrame: 6,
+            tip: '#ff0000',
+            tipAt: 44,
+            tipR: 5,
+          },
+          pages: {
+            a: { background: '#a8b4c4', ink: '#1e2633', letter: 'A' },
+            b: { background: '#1e2633', ink: '#a8b4c4', letter: 'B' },
+            letterFont: 'bold 160px -apple-system, BlinkMacSystemFont, Arial, sans-serif',
+            /** Squares along the page's bottom, so a slide moves something besides the letter. */
+            ruler: { x: 48, step: 96, size: 24, bottom: 48 },
+          },
+          panel: { h: 104 },
+          cues: {
+            fade: { key: 'f', kind: 'transition', frames: 18, easing: 'linear' },
+            slide: { key: 's', kind: 'transition', frames: 24, easing: 'easeOutCubic' },
+            wipe: { key: 'w', kind: 'transition', frames: 30, easing: 'easeInOutCubic' },
+            hitch1: { key: '1', kind: 'hitch', frames: 1 },
+            hitch2: { key: '2', kind: 'hitch', frames: 2 },
+            hitch4: { key: '4', kind: 'hitch', frames: 4 },
+            shift: { key: 'l', kind: 'shift' },
+            flash: { key: 'x', kind: 'flash' },
+          },
+          shift: {
+            /** The shift row's place in the panel. */
+            x: 16,
+            y: 56,
+            dx: 48,
+            block: { w: 320, h: 40 },
+            /** Past Chrome's 500 ms in which a shift after input is excused. */
+            delayMs: 600,
+            holdFrames: 60,
+          },
+          flash: { colour: '#ffffff' },
+          /**
+           * Refresh intervals after its rAF timestamp at which a hitch of N frames stops
+           * blocking: N + hitchEnd. Chrome stamps the next frame with the last vsync before the
+           * block ends, so ending mid-interval past vsync N + 1 gives a rAF delta of N + 1
+           * intervals, N refreshes with no new frame, with half an interval of margin each way.
+           * Blocking N intervals from the callback's start instead gave deltas of N intervals
+           * (1.00, 2.00, 3.99 measured in headless Chrome 152): a 1-frame hitch dropped nothing.
+           */
+          hitchEnd: 1.5,
+          refresh: {
+            /** rAF deltas the refresh interval is the median of. */
+            window: 120,
+            minSamples: 30,
+            /** Used before minSamples deltas exist. */
+            fallbackMs: 1000 / 60,
+          },
+          /** Frames drawn before #status gains data-ready: refresh.window of them, measured. */
+          readyAfterFrames: 120,
+          /** URL sequences: frames between cues when ?every is not given. */
+          urlEvery: 120,
+          log: {
+            /** Frames kept in the ring: 10 minutes at 60 Hz, in 720 kB of typed arrays. */
+            frames: 36000,
+            /** Cues, defects, inputs, and layout shifts kept, each. */
+            events: 2000,
+          },
+        });
+
+        /** Easing curves on [0, 1], by the names cues use. */
+        const EASINGS = {
+          linear: (p) => p,
+          easeOutCubic: (p) => 1 - (1 - p) ** 3,
+          easeInOutCubic: (p) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2),
+        };
+
+        function deepFreeze(value) {
+          if (value !== null && typeof value === 'object') {
+            Object.values(value).forEach(deepFreeze);
+            Object.freeze(value);
+          }
+          return value;
+        }
+
+        // ------------------------------------------------------------------ the log
+
+        const FRAME_CAP = CAL.log.frames;
+        const frameT = new Float64Array(FRAME_CAP);
+        const frameCb = new Float64Array(FRAME_CAP);
+        const frameWork = new Float32Array(FRAME_CAP);
+        let frameCount = 0;
+        const logs = { cues: [], defects: [], inputs: [], layout_shifts: [], errors: [] };
+        const dropped = { cues: 0, defects: 0, inputs: 0, layout_shifts: 0, errors: 0 };
+        function record(kind, entry) {
+          const list = logs[kind];
+          list.push(entry);
+          if (list.length > CAL.log.events) {
+            list.shift();
+            dropped[kind] += 1;
+          }
+          return entry;
+        }
+
+        /** The ids of the frames still in the ring, as [first, end). */
+        const kept = () => [Math.max(0, frameCount - FRAME_CAP), frameCount];
+
+        /** The median and p95 rAF delta over the last `count` frames, in ms. */
+        function refresh(count = CAL.refresh.window) {
+          const [first, end] = kept();
+          const from = Math.max(first + 1, end - count);
+          const deltas = [];
+          for (let id = from; id < end; id += 1) {
+            deltas.push(frameT[id % FRAME_CAP] - frameT[(id - 1) % FRAME_CAP]);
+          }
+          deltas.sort((a, b) => a - b);
+          const at = (q) => deltas[Math.min(deltas.length - 1, Math.floor(q * deltas.length))];
+          return deltas.length < CAL.refresh.minSamples
+            ? { median_ms: CAL.refresh.fallbackMs, p95_ms: null, samples: deltas.length }
+            : { median_ms: at(0.5), p95_ms: at(0.95), samples: deltas.length };
+        }
+
+        // ----------------------------------------------------------------- geometry
+
+        let W = 0;
+        let H = 0;
+        let dpr = 1;
+        const rect = (x, y, w, h) => ({ x, y, w, h });
+        function geometry() {
+          const { bar, band, motion, panel, barcode, marker, lanes, disc } = CAL;
+          const stageY = band.h + motion.h;
+          const rowRect = (row) =>
+            rect(
+              barcode.x,
+              row.y,
+              barcode.cell *
+                (barcode.startGuard.length +
+                  row.bits +
+                  barcode.checkBits +
+                  barcode.endGuard.length),
+              barcode.cell,
+            );
+          // The block's unshifted place, even when a shift is under way.
+          const block = shiftBlock.getBoundingClientRect();
+          block.x -= parseFloat(spacer.style.width) || 0;
+          return {
+            viewport: { w: W, h: H, dpr },
+            bar: rect(0, 0, bar.w, H),
+            band: rect(bar.w, 0, W - bar.w, band.h),
+            barcode: { frame: rowRect(barcode.rows.frame), time: rowRect(barcode.rows.time) },
+            marker: rect(marker.x, marker.y, marker.w, marker.h),
+            motion: rect(bar.w, band.h, W - bar.w, motion.h),
+            lanes: lanes.rows.map((row) => ({
+              name: row.name,
+              ...rect(lanes.x, row.y, lanes.w, row.h),
+            })),
+            disc: rect(disc.cx - disc.r, disc.cy - disc.r, 2 * disc.r, 2 * disc.r),
+            stage: rect(bar.w, stageY, W - bar.w, H - stageY - panel.h),
+            panel: rect(bar.w, H - panel.h, W - bar.w, panel.h),
+            shift_block: rect(block.x, block.y, block.width, block.height),
+          };
+        }
+        let geo = null;
+
+        // ---------------------------------------------------------------- the layers
+
+        const layers = {};
+        for (const name of ['bar', 'band', 'motion', 'stage']) {
+          const el = document.getElementById(name);
+          layers[name] = { el, ctx: el.getContext('2d', { alpha: false }) };
+        }
+        const panel = document.getElementById('panel');
+        const status = document.getElementById('status');
+        const inputLabel = document.getElementById('input-label');
+        const shiftRow = document.getElementById('shift-row');
+        const spacer = document.getElementById('shift-spacer');
+        const shiftBlock = document.getElementById('shift-block');
+        const place = (el, r) => {
+          el.style.left = `${r.x}px`;
+          el.style.top = `${r.y}px`;
+          el.style.width = `${r.w}px`;
+          el.style.height = `${r.h}px`;
+        };
+        let stageDirty = true;
+
+        /** Size every layer to the viewport; each canvas draws in viewport CSS px. */
+        function layout() {
+          W = innerWidth;
+          H = innerHeight;
+          dpr = devicePixelRatio || 1;
+          place(panel, rect(CAL.bar.w, H - CAL.panel.h, W - CAL.bar.w, CAL.panel.h));
+          place(
+            shiftRow,
+            rect(CAL.shift.x, CAL.shift.y, CAL.shift.dx + CAL.shift.block.w, CAL.shift.block.h),
+          );
+          shiftBlock.style.width = `${CAL.shift.block.w}px`;
+          shiftBlock.style.height = `${CAL.shift.block.h}px`;
+          geo = geometry();
+          for (const name of Object.keys(layers)) {
+            const { el, ctx } = layers[name];
+            const r = geo[name];
+            place(el, r);
+            el.width = Math.max(1, Math.round(r.w * dpr));
+            el.height = Math.max(1, Math.round(r.h * dpr));
+            ctx.setTransform(dpr, 0, 0, dpr, -r.x * dpr, -r.y * dpr);
+            ctx.imageSmoothingEnabled = false;
+          }
+          stageDirty = true;
+        }
+
+        // ------------------------------------------------------------------ barcode
+
+        /** A row's cells for value v: guards, Gray-coded data, CRC-8 check. */
+        function rowCells(v, bits) {
+          const { startGuard, endGuard, checkBits, crcPolynomial } = CAL.barcode;
+          const gray = v ^ (v >>> 1);
+          const cells = [...startGuard];
+          let crc = 0;
+          for (let i = bits - 1; i >= 0; i -= 1) {
+            const b = (gray >>> i) & 1;
+            cells.push(b);
+            const f = ((crc >> 7) & 1) ^ b;
+            crc = (crc << 1) & 0xff;
+            if (f) {
+              crc ^= crcPolynomial;
+            }
+          }
+          for (let i = checkBits - 1; i >= 0; i -= 1) {
+            cells.push((crc >>> i) & 1);
+          }
+          return cells.concat(endGuard);
+        }
+
+        function addRow(ctx, row, v) {
+          const { cell, x } = CAL.barcode;
+          rowCells(v % 2 ** row.bits, row.bits).forEach((bit, i) => {
+            if (bit === 1) {
+              ctx.rect(x + i * cell, row.y, cell, cell);
+            }
+          });
+        }
+
+        // -------------------------------------------------------------------- draw
+
+        let markerLeft = 0;
+        let markerColour = CAL.marker.idle;
+
+        function drawBar(ctx, id) {
+          const { colours } = CAL.bar;
+          ctx.fillStyle = colours[id % colours.length];
+          ctx.fillRect(0, 0, CAL.bar.w, H);
+        }
+
+        function drawBand(ctx, id, t) {
+          const { band, barcode, readout, marker } = CAL;
+          ctx.fillStyle = band.background;
+          ctx.fillRect(geo.band.x, 0, geo.band.w, band.h);
+          ctx.fillStyle = barcode.one;
+          ctx.beginPath();
+          addRow(ctx, barcode.rows.frame, id);
+          addRow(ctx, barcode.rows.time, Math.round(t / barcode.rows.time.unitMs));
+          ctx.fill();
+          ctx.fillStyle = readout.colour;
+          ctx.font = readout.font;
+          ctx.textBaseline = 'alphabetic';
+          ctx.textAlign = 'left';
+          ctx.fillText(`#${id}`, readout.x, readout.y);
+          ctx.fillText(`${t.toFixed(1)} ms`, readout.x, readout.y + readout.lineHeight);
+          ctx.fillStyle = markerLeft > 0 ? markerColour : marker.idle;
+          ctx.fillRect(marker.x, marker.y, marker.w, marker.h);
+        }
+
+        function drawMotion(ctx, id) {
+          const { lanes, disc } = CAL;
+          ctx.fillStyle = CAL.motion.background;
+          ctx.fillRect(geo.motion.x, geo.motion.y, geo.motion.w, geo.motion.h);
+          for (const row of lanes.rows) {
+            ctx.fillStyle = lanes.background;
+            ctx.fillRect(lanes.x, row.y, lanes.w, row.h);
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(lanes.x, row.y, lanes.w, row.h);
+            ctx.clip();
+            const shift = (row.pxPerFrame * id) % lanes.period;
+            for (
+              let x0 = lanes.x + shift - lanes.period;
+              x0 < lanes.x + lanes.w;
+              x0 += lanes.period
+            ) {
+              for (const b of lanes.bars) {
+                ctx.fillStyle = b.colour;
+                ctx.fillRect(x0 + b.offset, row.y, b.w, row.h);
+              }
+            }
+            ctx.restore();
+          }
+          ctx.fillStyle = disc.background;
+          ctx.beginPath();
+          ctx.arc(disc.cx, disc.cy, disc.r, 0, 2 * Math.PI);
+          ctx.fill();
+          const base = (disc.degPerFrame * id) % 360;
+          ctx.strokeStyle = disc.spoke;
+          ctx.lineWidth = disc.spokeWidth;
+          ctx.lineCap = 'butt';
+          ctx.beginPath();
+          for (let k = 0; k < disc.spokes; k += 1) {
+            const a = ((base + (k * 360) / disc.spokes) * Math.PI) / 180;
+            ctx.moveTo(disc.cx + Math.sin(a) * disc.inner, disc.cy - Math.cos(a) * disc.inner);
+            ctx.lineTo(disc.cx + Math.sin(a) * disc.outer, disc.cy - Math.cos(a) * disc.outer);
+          }
+          ctx.stroke();
+          const a0 = (base * Math.PI) / 180;
+          ctx.fillStyle = disc.tip;
+          ctx.beginPath();
+          ctx.arc(
+            disc.cx + Math.sin(a0) * disc.tipAt,
+            disc.cy - Math.cos(a0) * disc.tipAt,
+            disc.tipR,
+            0,
+            2 * Math.PI,
+          );
+          ctx.fill();
+        }
+
+        /** One page over the stage, moved dx px, at opacity alpha. */
+        function drawPage(ctx, page, dx, alpha) {
+          const r = geo.stage;
+          const { ruler, letterFont } = CAL.pages;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(r.x, r.y, r.w, r.h);
+          ctx.clip();
+          ctx.globalAlpha = alpha;
+          ctx.translate(dx, 0);
+          ctx.fillStyle = page.background;
+          ctx.fillRect(r.x, r.y, r.w, r.h);
+          ctx.fillStyle = page.ink;
+          ctx.font = letterFont;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(page.letter, r.x + r.w / 2, r.y + r.h / 2);
+          for (let x = r.x + ruler.x; x + ruler.size <= r.x + r.w; x += ruler.step) {
+            ctx.fillRect(x, r.y + r.h - ruler.bottom, ruler.size, ruler.size);
+          }
+          ctx.restore();
+        }
+
+        // ------------------------------------------------------------------- cues
+
+        let page = 'a';
+        let transition = null;
+        let hitch = null;
+        let shift = null;
+        let flashCue = null;
+        const pending = [];
+        let cueSeq = 0;
+        const other = (p) => (p === 'a' ? 'b' : 'a');
+
+        function setStatus(cue, state, text) {
+          status.dataset.cue = cue.name;
+          status.dataset.state = state;
+          status.textContent = text;
+        }
+
+        const busy = (kind) =>
+          pending.some((c) => CAL.cues[c.name].kind === kind) ||
+          (kind === 'transition' && transition !== null) ||
+          (kind === 'hitch' && hitch !== null) ||
+          (kind === 'shift' && shift !== null) ||
+          (kind === 'flash' && flashCue !== null);
+
+        /** Ask for a cue; it starts on the next frame. False when unknown or one of its kind runs. */
+        function requestCue(name, source, event) {
+          const spec = Object.hasOwn(CAL.cues, name) ? CAL.cues[name] : undefined;
+          if (spec === undefined) {
+            return false;
+          }
+          const input_t = event ? event.timeStamp : performance.now();
+          if (busy(spec.kind)) {
+            record('cues', { name, source, input_t, rejected: `a ${spec.kind} is running` });
+            return false;
+          }
+          cueSeq += 1;
+          const cue = record('cues', {
+            seq: cueSeq,
+            name,
+            kind: spec.kind,
+            source,
+            input_t,
+            requested_frame: frameCount,
+            start_frame: null,
+            start_t: null,
+            end_frame: null,
+            end_t: null,
+          });
+          pending.push(cue);
+          setStatus(cue, 'running', `${name} #${cue.seq}: running`);
+          return true;
+        }
+
+        function finish(cue, id, t) {
+          cue.end_frame = id;
+          cue.end_t = t;
+          setStatus(cue, 'done', `${cue.name} #${cue.seq}: done, frames ${cue.start_frame}–${id}`);
+        }
+
+        /** Start the cues asked for since the last frame; returns a hitch to block for, or null. */
+        function startCues(id, t) {
+          while (pending.length > 0) {
+            const cue = pending.shift();
+            const spec = CAL.cues[cue.name];
+            cue.start_frame = id;
+            cue.start_t = t;
+            if (spec.kind === 'transition') {
+              transition = { cue, from: page, to: other(page), spec };
+              Object.assign(cue, {
+                from: page,
+                to: transition.to,
+                frames: spec.frames,
+                easing: spec.easing,
+                drawn: [],
+              });
+            } else if (spec.kind === 'hitch') {
+              const r = refresh();
+              hitch = record('defects', {
+                kind: 'hitch',
+                cue: cue.seq,
+                frames: spec.frames,
+                frame: id,
+                t,
+                interval_ms: r.median_ms,
+                interval_samples: r.samples,
+                block_until_ms: (spec.frames + CAL.hitchEnd) * r.median_ms,
+                blocked_ms: null,
+                expected_gap_ms: (spec.frames + 1) * r.median_ms,
+                observed_gap_ms: null,
+              });
+              hitch.cueRecord = cue;
+            } else if (spec.kind === 'shift') {
+              shift = { cue, dueT: cue.input_t + CAL.shift.delayMs, applied: null };
+            } else if (spec.kind === 'flash') {
+              flashCue = cue;
+              record('defects', {
+                kind: 'flash',
+                cue: cue.seq,
+                frame: id,
+                t,
+                colour: CAL.flash.colour,
+                rect: geo.stage,
+              });
+            }
+          }
+        }
+
+        /** The shift's step at this frame: apply after its delay, revert after its hold. */
+        function stepShift(id, t) {
+          if (shift === null) {
+            return;
+          }
+          const { dx, holdFrames } = CAL.shift;
+          if (shift.applied === null && t >= shift.dueT) {
+            const before = shiftBlock.getBoundingClientRect();
+            spacer.style.width = `${dx}px`;
+            const after = shiftBlock.getBoundingClientRect();
+            shift.applied = id;
+            record('defects', {
+              kind: 'shift',
+              cue: shift.cue.seq,
+              frame: id,
+              t,
+              dx,
+              before: rect(before.x, before.y, before.width, before.height),
+              after: rect(after.x, after.y, after.width, after.height),
+            });
+          } else if (shift.applied !== null && id >= shift.applied + holdFrames) {
+            const before = shiftBlock.getBoundingClientRect();
+            spacer.style.width = '0px';
+            const after = shiftBlock.getBoundingClientRect();
+            record('defects', {
+              kind: 'shift',
+              cue: shift.cue.seq,
+              frame: id,
+              t,
+              dx: -dx,
+              before: rect(before.x, before.y, before.width, before.height),
+              after: rect(after.x, after.y, after.width, after.height),
+            });
+            finish(shift.cue, id, t);
+            shift = null;
+          }
+        }
+
+        /** Draw the stage for frame id if anything on it changed. */
+        function drawStage(ctx, id, t) {
+          if (flashCue !== null && flashCue.start_frame === id) {
+            ctx.fillStyle = CAL.flash.colour;
+            ctx.fillRect(geo.stage.x, geo.stage.y, geo.stage.w, geo.stage.h);
+            stageDirty = true;
+            return;
+          }
+          if (flashCue !== null) {
+            finish(flashCue, id, t);
+            flashCue = null;
+          }
+          if (transition !== null) {
+            const { cue, spec } = transition;
+            const i = id - cue.start_frame;
+            const p = Math.min(1, (i + 1) / spec.frames);
+            const e = EASINGS[spec.easing](p);
+            const from = CAL.pages[transition.from];
+            const to = CAL.pages[transition.to];
+            const w = geo.stage.w;
+            let px = null;
+            if (cue.name === 'fade') {
+              drawPage(ctx, from, 0, 1);
+              drawPage(ctx, to, 0, e);
+            } else if (cue.name === 'slide') {
+              px = Math.round(e * w);
+              drawPage(ctx, from, -px, 1);
+              drawPage(ctx, to, w - px, 1);
+            } else {
+              px = Math.round(e * w);
+              drawPage(ctx, from, 0, 1);
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(geo.stage.x, geo.stage.y, px, geo.stage.h);
+              ctx.clip();
+              drawPage(ctx, to, 0, 1);
+              ctx.restore();
+            }
+            cue.drawn.push({ frame: id, p, e, px });
+            if (p >= 1) {
+              page = transition.to;
+              transition = null;
+              finish(cue, id, t);
+            }
+            return;
+          }
+          if (stageDirty) {
+            drawPage(ctx, CAL.pages[page], 0, 1);
+            stageDirty = false;
+          }
+        }
+
+        // ------------------------------------------------------------------ inputs
+
+        const inputsWaiting = [];
+        function onInput(type, event) {
+          inputsWaiting.push(
+            record('inputs', {
+              type,
+              t: event.timeStamp,
+              ...(type === 'keydown' ? { key: event.key } : { x: event.clientX, y: event.clientY }),
+              marker_frame: null,
+              marker_t: null,
+            }),
+          );
+        }
+        addEventListener('pointerdown', (event) => onInput('pointerdown', event), {
+          capture: true,
+          passive: true,
+        });
+        addEventListener(
+          'keydown',
+          (event) => {
+            if (event.repeat) {
+              return;
+            }
+            onInput('keydown', event);
+            const name = Object.keys(CAL.cues).find(
+              (n) => CAL.cues[n].key === event.key.toLowerCase(),
+            );
+            if (name !== undefined) {
+              requestCue(name, 'key', event);
+            }
+          },
+          { capture: true },
+        );
+        const buttons = document.getElementById('cues');
+        for (const [name, spec] of Object.entries(CAL.cues)) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.id = `cue-${name}`;
+          button.tabIndex = -1;
+          button.textContent = `${name} (${spec.key})`;
+          button.addEventListener('click', (event) => requestCue(name, 'click', event));
+          buttons.append(button);
+        }
+        // A pressed button keeps no focus, so a later key cannot press it again.
+        panel.addEventListener('mousedown', (event) => event.preventDefault());
+
+        /** Light the marker for inputs seen since the last frame. */
+        function stepMarker(id, t) {
+          if (inputsWaiting.length > 0) {
+            const last = inputsWaiting[inputsWaiting.length - 1];
+            markerColour = last.type === 'keydown' ? CAL.marker.key : CAL.marker.pointer;
+            markerLeft = CAL.marker.frames;
+            for (const input of inputsWaiting) {
+              input.marker_frame = id;
+              input.marker_t = t;
+            }
+            const what = last.type === 'keydown' ? `key ${last.key}` : 'pointer';
+            inputLabel.textContent = `${what}: marker at frame ${id}`;
+            inputsWaiting.length = 0;
+          }
+        }
+
+        // Chrome's own layout-shift entries, for the web layer to compare with what was drawn.
+        try {
+          new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              record('layout_shifts', {
+                t: entry.startTime,
+                frame: frameCount,
+                value: entry.value,
+                had_recent_input: entry.hadRecentInput,
+                sources: (entry.sources ?? []).map((s) => ({
+                  previous: rect(
+                    s.previousRect.x,
+                    s.previousRect.y,
+                    s.previousRect.width,
+                    s.previousRect.height,
+                  ),
+                  current: rect(
+                    s.currentRect.x,
+                    s.currentRect.y,
+                    s.currentRect.width,
+                    s.currentRect.height,
+                  ),
+                })),
+              });
+            }
+          }).observe({ type: 'layout-shift', buffered: true });
+        } catch {
+          // A browser without layout-shift entries (WebKit) records none.
+        }
+
+        // ------------------------------------------------------------- URL cues
+
+        const params = new URLSearchParams(location.search);
+        const cueNames = (text) =>
+          text === 'all'
+            ? Object.keys(CAL.cues)
+            : text.split(',').filter((n) => Object.hasOwn(CAL.cues, n));
+        let auto = null;
+        if (params.has('cues')) {
+          const names = cueNames(params.get('cues') ?? '');
+          const every = Number(params.get('every') ?? CAL.urlEvery);
+          if (names.length > 0) {
+            auto = {
+              names,
+              every: every >= 1 ? every : CAL.urlEvery,
+              loop: params.get('loop') === '1',
+              i: 0,
+              next: CAL.readyAfterFrames,
+            };
+          }
+        }
+        let hashCue = null;
+        const readHash = () => {
+          const name = decodeURIComponent(location.hash.slice(1)).replace(/^cue=/, '');
+          if (Object.hasOwn(CAL.cues, name)) {
+            hashCue = name;
+          }
+        };
+        readHash();
+        addEventListener('hashchange', readHash);
+
+        function stepUrlCues(id) {
+          if (id < CAL.readyAfterFrames) {
+            return;
+          }
+          if (hashCue !== null && requestCue(hashCue, 'hash', null)) {
+            hashCue = null;
+          }
+          if (auto !== null && id >= auto.next && requestCue(auto.names[auto.i], 'query', null)) {
+            auto.i += 1;
+            auto.next = id + auto.every;
+            if (auto.i >= auto.names.length) {
+              auto = auto.loop ? { ...auto, i: 0 } : null;
+            }
+          }
+        }
+
+        // -------------------------------------------------------------- the frame
+
+        function frame(t) {
+          requestAnimationFrame(frame);
+          const cb = performance.now();
+          const id = frameCount;
+          frameT[id % FRAME_CAP] = t;
+          frameCb[id % FRAME_CAP] = cb;
+          frameCount += 1;
+          try {
+            if (hitch !== null && hitch.frame === id - 1) {
+              hitch.observed_gap_ms = t - frameT[(id - 1) % FRAME_CAP];
+              finish(hitch.cueRecord, id, t);
+              delete hitch.cueRecord;
+              hitch = null;
+            }
+            stepUrlCues(id);
+            startCues(id, t);
+            stepMarker(id, t);
+            stepShift(id, t);
+            drawBar(layers.bar.ctx, id);
+            drawBand(layers.band.ctx, id, t);
+            drawMotion(layers.motion.ctx, id);
+            drawStage(layers.stage.ctx, id, t);
+            if (markerLeft > 0) {
+              markerLeft -= 1;
+            }
+            if (id === CAL.readyAfterFrames) {
+              status.dataset.ready = '';
+              status.textContent = 'ready';
+            }
+            if (hitch !== null && hitch.frame === id) {
+              const began = performance.now();
+              while (performance.now() < t + hitch.block_until_ms) {
+                // Block the main thread: this is the hitch.
+              }
+              hitch.blocked_ms = performance.now() - began;
+            }
+          } catch (error) {
+            record('errors', { frame: id, message: String(error) });
+          }
+          frameWork[id % FRAME_CAP] = performance.now() - cb;
+        }
+
+        // ---------------------------------------------------------- self-report
+
+        /** The logged frames with ids in [from, to), clipped to the ring. */
+        function frames(from = 0, to = frameCount) {
+          const [first, end] = kept();
+          const lo = Math.max(first, from);
+          const hi = Math.min(end, to);
+          const out = { first_id: lo, t: [], cb: [], work: [] };
+          for (let id = lo; id < hi; id += 1) {
+            out.t.push(frameT[id % FRAME_CAP]);
+            out.cb.push(frameCb[id % FRAME_CAP]);
+            out.work.push(frameWork[id % FRAME_CAP]);
+          }
+          return out;
+        }
+
+        window.vidtkCalibration = {
+          version: CAL.version,
+          constants: CAL,
+          timeOrigin: performance.timeOrigin,
+          get frameCount() {
+            return frameCount;
+          },
+          geometry: () => geo,
+          refresh,
+          frames,
+          logs,
+          dropped,
+          cue: (name) => requestCue(name, 'api', null),
+          /** Everything as plain JSON: the frames from `since` on unless `frames` is false. */
+          snapshot({ since = 0, frames: withFrames = true } = {}) {
+            return JSON.parse(
+              JSON.stringify({
+                version: CAL.version,
+                constants: CAL,
+                geometry: geo,
+                time_origin_ms: performance.timeOrigin,
+                frame_count: frameCount,
+                refresh: refresh(),
+                frames: withFrames ? frames(since) : null,
+                page,
+                ...logs,
+                dropped,
+              }),
+            );
+          },
+        };
+
+        layout();
+        addEventListener('resize', layout);
+        requestAnimationFrame(frame);
+      })();
+    </script>
+  </body>
+</html>

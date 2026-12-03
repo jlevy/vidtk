@@ -41,6 +41,19 @@ export const CELL_CSS_PX = 4;
  */
 export const MAX_DECODED_BYTES = 128 * 1024 * 1024;
 
+/**
+ * Room for what ffmpeg says on stderr, beyond the decoded bytes: Node's `spawnSync`
+ * counts both streams against one `maxBuffer` and stops the program with ENOBUFS at the
+ * first byte over (Node 24, `sh -c` writing 100 bytes to stdout and 5 to stderr under a
+ * bound of 101). A bound of exactly the decoded bytes failed every PNG take: ffmpeg's
+ * concat demuxer gives each PNG (`png_pipe`) no duration, so every frame after the first
+ * drew a "non monotonically increasing dts" line, 2285 bytes over the 26 frames of
+ * `tests/fixtures/calibration/run-1.take` (ffmpeg 7.1.1). Each file now has a duration in
+ * the list, which silences those lines and leaves the decoded bytes as they were, so
+ * stderr holds only errors; 64 KiB holds hundreds of them, more than `said` can use.
+ */
+export const DECODE_STDERR_BYTES = 64 * 1024;
+
 /** A frame to decode: its file under the take's `frames/`, its time, and the camera's number for it. */
 export interface FrameFile {
   file: string;
@@ -82,7 +95,9 @@ export function decodeFrames(
       list,
       frames
         .map((frame) => resolve(takeDir, 'frames', frame.file))
-        .map((path) => `file '${path.replaceAll("'", "'\\''")}'\n`)
+        // A duration for each file, which a PNG has none of in a concat (DECODE_STDERR_BYTES);
+        // passthrough keeps every frame whatever its timestamp.
+        .map((path) => `file '${path.replaceAll("'", "'\\''")}'\nduration 1\n`)
         .join(''),
     );
     const result = spawnSync(
@@ -96,7 +111,7 @@ export function decodeFrames(
         ...['-pix_fmt', 'gray', '-f', 'rawvideo', '-'],
       ],
       {
-        maxBuffer: bytes + 1,
+        maxBuffer: bytes + DECODE_STDERR_BYTES,
         timeout: DECODE_BOUND_MS,
         stdio: ['ignore', 'pipe', 'pipe'],
       },
