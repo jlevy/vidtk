@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   FIXTURES,
   FLASH_BOX,
@@ -281,7 +281,12 @@ describe.skipIf(ffmpeg === undefined)('the fixture take, decoded (ffmpeg)', () =
     rmSync(scratch, { recursive: true, force: true });
   });
   const before = readdirSync(FIXTURE_TAKE).sort();
-  const metrics = measureTake(FIXTURE_TAKE, readTrack(join(FIXTURE_TAKE, 'track.jsonl')));
+  // Decoded in beforeAll, not here: vitest runs a skipped describe's body to collect its
+  // tests, so decoding at collection would need ffmpeg on a runner that skips the block.
+  let metrics: Metrics | null = null;
+  beforeAll(() => {
+    metrics = measureTake(FIXTURE_TAKE, readTrack(join(FIXTURE_TAKE, 'track.jsonl')));
+  });
 
   it('decodes every kept frame to the grid and writes nothing beside the take', () => {
     assert.ok(metrics !== null);
