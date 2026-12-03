@@ -8,14 +8,19 @@
  *
  * A calibration directory holds, for each repeat `n` (from 1):
  *
- * - `run-<n>.take/`: the take, as `vidtk take` writes one;
- * - `run-<n>.snapshot.json`: the page's snapshot at the take's end;
- * - `run-<n>-off.take/` and `run-<n>-off.snapshot.json`: the camera-off take;
+ * - `run-<n>.take/`: the take, as `vidtk take` writes one, with the page's snapshot at
+ *   the take's end inside it (`PAGE_RECORD_FILE`), so a take and the record of what its
+ *   page drew are published or kept together;
+ * - `run-<n>-off.take/`: the camera-off take, with its own page record;
  *
- * and the scenarios filmed, `calibrate.yaml` and `overhead.yaml`. Nothing in it is needed
- * once `calibration.json` is written, and `vidtk calibrate --from` measures it again.
+ * and the scenarios filmed, `calibrate.yaml` and `overhead.yaml`. Filming first removes
+ * the runs and profile an earlier calibration left there, so every run read is this one's.
+ * A take that fails is still published, with its receipt saying why, and the profile
+ * records it as a failed run. Nothing in the directory is needed once `calibration.json`
+ * is written, and `vidtk calibrate --from` measures it again.
  */
 
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
@@ -23,23 +28,63 @@ import { stringify } from 'yaml';
 import type { GuiBackend } from '../backends/camera.js';
 import { writeFileAtomic, writeJsonAtomic } from '../core/fsutil.js';
 import { STAGE_DIR } from '../core/paths.js';
-import { guiTake, type GuiTakeReceipt } from '../gui/take.js';
+import { guiTake, type GuiTakeReceipt, PAGE_RECORD_FILE } from '../gui/take.js';
+import { CALIBRATION_FILE } from '../measure/calibration.js';
 import { requestPath } from '../render/server.js';
 import { loadAnyScenario } from '../scenario/load.js';
 import { CALIBRATION_PAGE, calibrationDocument, overheadDocument } from './scenario.js';
 
-/** How long the page's snapshot may take to read: it holds every frame since load. */
+/**
+ * How long the page's snapshot may take to read: it holds every frame since load. A run of
+ * the calibration scenario (about 22 s, 1,300 page frames, a 110 KB record) read in 6 to
+ * 11 ms on 2026-12-02 at a load average of 15 on 10 cores. The bound is a thousand times
+ * that, so only a page that has stopped answering reaches it; a record that grew with a
+ * longer scenario would still read in well under a second.
+ */
 const SNAPSHOT_BOUND_MS = 10_000;
 
-/** The files of one repeat in a calibration directory. */
+/** The files of one repeat in a calibration directory: its take, and the page's record in it. */
 export const runFiles = (
   dir: string,
   run: number,
   camera: 'on' | 'off',
-): { take: string; snapshot: string } => {
-  const stem = join(dir, `run-${String(run)}${camera === 'off' ? '-off' : ''}`);
-  return { take: `${stem}.take`, snapshot: `${stem}.snapshot.json` };
+): { take: string; record: string } => {
+  const take = join(dir, `run-${String(run)}${camera === 'off' ? '-off' : ''}.take`);
+  return { take, record: join(take, PAGE_RECORD_FILE) };
 };
+
+/** A calibration directory's own entries: its runs' takes, and the profile. */
+const RUN_TAKE = /^run-\d+(?:-off)?\.take$/;
+
+/**
+ * Remove the runs and profile an earlier calibration left in `dir`, so none is read as
+ * this one's: a take whose run this calibration does not film again, a camera-off take
+ * a `--no-overhead` calibration would leave beside a new camera take, or a profile of
+ * runs no longer there. Only GUI takes (a `vidtk.gui-take` receipt) are removed; any
+ * other entry of that name is left for the take to refuse.
+ */
+export function clearCalibration(dir: string): void {
+  if (!existsSync(dir)) {
+    return;
+  }
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.name === CALIBRATION_FILE && entry.isFile()) {
+      rmSync(path);
+    } else if (entry.isDirectory() && RUN_TAKE.test(entry.name)) {
+      const receipt = join(path, 'receipt.json');
+      let kind: unknown = null;
+      try {
+        kind = (JSON.parse(readFileSync(receipt, 'utf8')) as { kind?: unknown } | null)?.kind;
+      } catch {
+        // No receipt, or not JSON: not a take this removes.
+      }
+      if (kind === 'vidtk.gui-take') {
+        rmSync(path, { recursive: true });
+      }
+    }
+  }
+}
 
 /** A server for the calibration page alone, on 127.0.0.1 at a free port. */
 export async function serveCalibrationPage(): Promise<{ url: string; close(): Promise<void> }> {
@@ -93,11 +138,13 @@ export interface FilmOptions {
   log: (line: string) => void;
 }
 
-/** What one repeat filmed. */
+/** What one repeat filmed: each take's receipt, or why it could not be taken at all. */
 export interface FilmedRun {
   run: number;
-  receipt: GuiTakeReceipt;
+  receipt: GuiTakeReceipt | null;
   off: GuiTakeReceipt | null;
+  /** Why a take ended before it wrote a receipt; empty when both did. */
+  errors: string[];
 }
 
 /** Write a scenario document as YAML where the takes can read it, and load it. */
@@ -110,10 +157,15 @@ function scenarioFile(dir: string, name: string, document: Record<string, unknow
   return file;
 }
 
-/** Take the calibration scenario `repeats` times, with a camera-off take after each. */
+/**
+ * Take the calibration scenario `repeats` times, with a camera-off take after each. A
+ * take that fails is recorded and the next one taken, so one bad run does not cost the
+ * others.
+ */
 export async function filmCalibration(options: FilmOptions): Promise<FilmedRun[]> {
   const { backend, dir, repeats, scale, log } = options;
   const name = backend.name;
+  clearCalibration(dir);
   const server = await serveCalibrationPage();
   const runs: FilmedRun[] = [];
   try {
@@ -144,19 +196,35 @@ export async function filmCalibration(options: FilmOptions): Promise<FilmedRun[]
         log: (line) => {
           log(`  ${line}`);
         },
-        beforeClose: async (page) => {
+        beforeClose: async (page, takeDir) => {
+          const started = performance.now();
           const snapshot = await page.evaluate<unknown>(
             'window.vidtkCalibration.snapshot()',
             SNAPSHOT_BOUND_MS,
           );
-          writeJsonAtomic(files.snapshot, snapshot);
+          log(`  read the page's record in ${String(Math.round(performance.now() - started))} ms`);
+          writeJsonAtomic(join(takeDir, PAGE_RECORD_FILE), snapshot);
         },
       });
     };
     for (let run = 1; run <= repeats; run++) {
-      const receipt = await film(takeFile, run, 'on');
-      const off = options.overhead ? await film(offFile, run, 'off') : null;
-      runs.push({ run, receipt, off });
+      const errors: string[] = [];
+      const attempt = async (
+        file: string,
+        camera: 'on' | 'off',
+      ): Promise<GuiTakeReceipt | null> => {
+        try {
+          return await film(file, run, camera);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          errors.push(camera === 'on' ? message : `camera off: ${message}`);
+          log(`  run ${String(run)}, camera ${camera}, failed: ${message}`);
+          return null;
+        }
+      };
+      const receipt = await attempt(takeFile, 'on');
+      const off = options.overhead ? await attempt(offFile, 'off') : null;
+      runs.push({ run, receipt, off, errors });
     }
   } finally {
     await server.close();

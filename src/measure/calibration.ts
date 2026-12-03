@@ -9,29 +9,32 @@
  * - **Refresh**: the page's own rAF interval during holds, and the interval its barcode's
  *   time row shows between consecutive captured frames.
  * - **Delivery**: of the frames the page drew between the first and last it was filmed
- *   showing, how many the camera delivered; during *holds* (the driver asleep in a step's
- *   hold, between the scans the take makes as the hold starts and ends) and at *step
- *   boundaries* (everything else: the input, its wait, the scans) separately, since a
- *   camera that misses frames while the driver works says nothing about the app.
+ *   showing, how many the camera delivered: over the whole span, and during *holds* (the
+ *   driver asleep in a step's hold, between the scans the take makes as the hold starts
+ *   and ends) and at *step boundaries* (everything else: the input, its wait, the scans)
+ *   separately, since a camera that misses frames only while the driver works says so.
  *   Frames are ordered by the id their barcode shows, never by arrival.
  * - **Repeated** frames (one page frame filmed twice) and **partial** ones (unreadable: a
  *   grey or split barcode cell, a split or blended colour bar).
  * - **Timestamp error**: each frame's capture time minus the rAF time of the page frame it
- *   shows.
+ *   shows; and, once their median (the camera's constant delay) is taken out, how many
+ *   land within half a refresh of where they belong.
+ * - **Pacing**: each interval between consecutive captured frames against the page's own
+ *   between the frames they show, in frames of the refresh; and what the analysers would
+ *   read off the camera alone on a page that never stalls (`CameraFloor`).
  * - **Input to first frame**: from the page's marker frame for an input to the first
  *   captured frame showing that marker.
  * - **Fidelity**: the barcode's readability and luma margin, the colour bar's distance.
- * - **Controls**: whether the analysers found each injected hitch (as a stall in the lanes
- *   of constant motion), the layout shift (as a change in the shift row, its distance the
- *   changed box's width less the block's), and the one-frame flash, in the step that cued
- *   it, at the frame that showed it, with the size the page logged. A control the camera
- *   did not film cleanly is reported so, not as a miss of the analyser's.
+ * - **Controls**: what the analysers measured of each defect the stage's constants say it
+ *   injects (each hitch, as a stall in the lanes of constant motion; the layout shift, as
+ *   a change in the shift row, its distance the changed box's width less the block's; the
+ *   one-frame flash), in the step that cued it, at the frame that showed it, against the
+ *   size the page logged, as a score from 0 (not measured) to 1 (the size it was).
  * - **Overhead**: the page's rAF intervals during holds with the camera on, and with none.
  * - **Load**: the take's machine stamp.
  *
- * A profile aggregates its runs: each measure's median and its spread over the runs (its
- * noise floor), the resolution `vidtk audit --calibration` reports metrics against, and a
- * verdict. Pure: no file is read and no program run.
+ * src/measure/quality.ts scores and aggregates the runs into a profile. Pure: no file is
+ * read and no program run.
  */
 
 import { z } from 'zod';
@@ -50,7 +53,7 @@ import { CalibrationConstantsSchema, type FrameRead, type MarkerState } from './
 import { stepWindows } from './take.js';
 
 /** The version of `calibration.json`; a reader refuses any other. */
-export const CALIBRATION_VERSION = 1;
+export const CALIBRATION_VERSION = 2;
 
 /** The file `vidtk calibrate` writes. */
 export const CALIBRATION_FILE = 'calibration.json';
@@ -62,23 +65,6 @@ export const CALIBRATION_FILE = 'calibration.json';
  * (src/measure/barcode.ts), and reading a fifth of the pixels of a half decodes faster.
  */
 export const ANALYSIS_SCALE = 0.25;
-
-/**
- * The verdict's floor for delivery during holds: a run whose camera delivered fewer of
- * the page's frames than this, while the driver slept, fails. Set from the profiles in
- * docs/project/research/research-2026-12-02-capture-calibration.md: Chrome's screencast
- * delivered 96.8 to 99.9% during holds in six runs at load average 9.9 to 15.7 on 10 cores
- * (an M-series Mac); when the calibration page was written, the same Mac's screencast
- * delivered 92 to 98% at load average 8 to 19, and 76% once at 19, where a run's numbers
- * no longer describe the app. A Linux CI runner is still to be measured.
- */
-export const DELIVERED_FLOOR_PCT = 90;
-
-/**
- * The verdict's floor for readable frames: a run with fewer fails, since a camera that
- * tears or blends frames cannot be counted. Every frame of every measured run read.
- */
-export const READABLE_FLOOR_PCT = 99;
 
 /**
  * How far a control may be from where the page put it, in analysis cells (`CELL_CSS_PX`
@@ -98,16 +84,33 @@ export const SAME_FRAME_MS = 1;
 /**
  * Expected frame intervals either side of a hitch that its window spans, so the window
  * holds two frames before the stall and two after: the analysers judge a stall inside a
- * run of changes, which needs a frame on each side.
+ * run of changes, which needs a frame on each side. Margins of 1.5, 2.5, and 3.5 frames
+ * measured every one of the 18 hitches of the six Chrome runs profiled
+ * (docs/project/research/research-2026-12-02-capture-calibration.md) at the same size;
+ * 2.5 keeps two frames either side with half a frame to spare for a late one.
  */
 export const HITCH_MARGIN_FRAMES = 2.5;
+
+/**
+ * The window sizes, in page frames, a camera's own misses are counted over
+ * (`CameraFloor.missed_in_window`): doubling from a few frames to a little over four
+ * seconds at 60 Hz, so a step's motion of any length up to that is compared with a window
+ * no shorter than itself and less than twice as long. Past the last, rates compare.
+ */
+export const FLOOR_WINDOW_SLOTS = [4, 8, 16, 32, 64, 128, 256] as const;
 
 const Rect = z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() });
 
 /** The page's snapshot, the fields this module reads. */
 export const SnapshotSchema = z.looseObject({
   version: z.literal(1),
-  constants: CalibrationConstantsSchema,
+  constants: CalibrationConstantsSchema.extend({
+    /** Each cue the stage injects, by name: its kind, and a hitch's frames. */
+    cues: z.record(
+      z.string(),
+      z.looseObject({ kind: z.string(), frames: z.number().int().positive().optional() }),
+    ),
+  }),
   geometry: z.looseObject({
     viewport: z.looseObject({ w: z.number(), h: z.number() }),
     lanes: z.array(Rect.extend({ name: z.string() })),
@@ -123,6 +126,8 @@ export const SnapshotSchema = z.looseObject({
   cues: z.array(
     z.looseObject({
       name: z.string(),
+      /** The cue's number, from 1, which its defects name it by; none for a rejected cue. */
+      seq: z.number().int().optional(),
       start_frame: z.number().int().nullable().optional(),
       end_frame: z.number().int().nullable().optional(),
       rejected: z.string().optional(),
@@ -136,6 +141,7 @@ export const SnapshotSchema = z.looseObject({
     z.discriminatedUnion('kind', [
       z.looseObject({
         kind: z.literal('hitch'),
+        cue: z.number().int().optional(),
         frames: z.number().int(),
         frame: z.number().int(),
         interval_ms: z.number(),
@@ -143,12 +149,17 @@ export const SnapshotSchema = z.looseObject({
       }),
       z.looseObject({
         kind: z.literal('shift'),
+        cue: z.number().int().optional(),
         frame: z.number().int(),
         dx: z.number(),
         before: Rect,
         after: Rect,
       }),
-      z.looseObject({ kind: z.literal('flash'), frame: z.number().int() }),
+      z.looseObject({
+        kind: z.literal('flash'),
+        cue: z.number().int().optional(),
+        frame: z.number().int(),
+      }),
     ]),
   ),
   inputs: z.array(
@@ -222,20 +233,27 @@ export interface InputLatency {
 
 export type ControlKind = 'hitch' | 'shift' | 'flash';
 
-/** A positive control: an injected defect, and what the analysers found of it. */
+/** The control kinds the analysers are tested on, as the stage's constants name them. */
+const CONTROL_KINDS: readonly string[] = ['hitch', 'shift', 'flash'];
+
+/** A positive control: an injected defect, and what the analysers measured of it. */
 export interface Control {
   kind: ControlKind;
   cue: string;
   /** The step whose wait named the cue, from 0; null when no step did. */
   step: number | null;
-  /** The page frame the defect began at. */
-  frame: number;
+  /** The page frame the defect began at; null when the page never injected it. */
+  frame: number | null;
   /** Whether the camera filmed the frames that show it: the frame before, it, and the frame after. */
   filmed: boolean;
-  found: boolean;
   /** The defect's size as the page made it, and as the analysers measured it. */
   expected: number;
   measured: number | null;
+  /**
+   * How near the measured size is to the injected one, from 0 (not measured) to 1 (the
+   * size it was): `controlScore`.
+   */
+  score: number;
   /**
    * The size the camera's frames show by their barcodes, independent of the analysers: for
    * a hitch, the missed frames over the whole display-change gap from the frame before it
@@ -265,13 +283,55 @@ export interface Overhead {
   camera_off: Stats & { late_pct: number; work_median_ms: number | null };
 }
 
+/** How near the captured frames' times are to the page's, once the camera's delay is out. */
+export interface Timing {
+  /** Frames timed: each page frame's first capture, a hitch's held-back frames left out. */
+  frames: number;
+  /** Of them, those whose error is within half a refresh of the median: in the right frame. */
+  within_half_frame: number;
+  /** Each frame's distance from the median error. */
+  deviation_ms: Stats;
+}
+
+/** Each interval between consecutive captured frames against the page's own, in frames. */
+export interface PacingMatch {
+  /** Consecutive pairs compared: in capture order, neither of them a hitch's frame. */
+  pairs: number;
+  /** Pairs whose captured interval rounds to the same number of frames as the page's. */
+  matched: number;
+  /** The mean of |captured - page| over the pairs, in frames of the refresh. */
+  mean_error_frames: number | null;
+}
+
+/**
+ * What the frame analysers would read off this camera alone, on a page that drew every
+ * frame (src/measure/analyse.ts rounds each gap between display changes to frames the
+ * same way): the frames it alone made look missed, by dropping them or by delivering one
+ * late, with the page's own late frames taken out.
+ */
+export interface CameraFloor {
+  /** The longest stall it made, in missed frames. */
+  longest_stall_frames: number;
+  /** The most frames it made look missed in any window of `slots` page frames. */
+  missed_in_window: { slots: number; missed: number }[];
+  /** The percentage it made look dropped in the worst `DROP_WINDOW_MS`. */
+  worst_window_dropped_pct: number;
+  /** Milliseconds of frames it made look missed per second. */
+  hitch_ms_per_s: number;
+}
+
 export interface RunProfile {
   run: number;
   frames: { captured: number; readable: number; page_frames: number };
   refresh: { page_interval_ms: Stats; barcode_interval_ms: number | null; hz: number | null };
+  /** Over every page frame from the first filmed to the last, then holds and boundaries. */
+  delivery: Delivery;
   holds: Delivery;
   boundaries: Delivery;
   timestamp_error_ms: Stats;
+  timing: Timing;
+  pacing: PacingMatch;
+  floor: CameraFloor;
   /** Adjacent frames, in the take's time order, whose camera numbers or page ids go backwards. */
   out_of_order: { arrival: number; page: number };
   inputs: InputLatency[];
@@ -417,6 +477,21 @@ function worstWindow(segments: readonly boolean[][], windowSlots: number): numbe
   return round1(100 * worst);
 }
 
+/** The most missed slots in any `windowSlots` consecutive slots of a segment. */
+function mostMissed(segments: readonly boolean[][], windowSlots: number): number {
+  let most = 0;
+  for (const slots of segments) {
+    const size = Math.min(windowSlots, slots.length);
+    let missed = slots.slice(0, size).filter((slot) => !slot).length;
+    most = Math.max(most, missed);
+    for (let end = size; end < slots.length; end++) {
+      missed += (slots[end] ? 0 : 1) - (slots[end - size] ? 0 : 1);
+      most = Math.max(most, missed);
+    }
+  }
+  return most;
+}
+
 /** The rAF intervals between consecutive logged frames whose times both fall in `spans`. */
 function holdIntervals(
   snapshot: Snapshot,
@@ -491,6 +566,41 @@ export function changedBox(
     : { x: left * cell, y: top * cell, w: (right - left) * cell, h: (bottom - top) * cell };
 }
 
+/**
+ * How near a control's measured size is to the injected one, from 0 to 1: the smaller
+ * over the larger. A hitch compares the display gaps its counts mean (n missed frames
+ * hold the display for n + 1), so a one-frame hitch read as two scores 2/3, not 1/2: the
+ * gap is what a viewer sees and what the analysers time. A control not measured, or
+ * measured as nothing or the wrong way, scores 0.
+ */
+export function controlScore(kind: ControlKind, expected: number, measured: number | null): number {
+  if (measured === null || measured <= 0 || expected <= 0) {
+    return 0;
+  }
+  const [a, b] = kind === 'hitch' ? [expected + 1, measured + 1] : [expected, measured];
+  return Math.min(a, b) / Math.max(a, b);
+}
+
+/**
+ * How much of `target` `box` covers, as their intersection over their union; 1 when
+ * every edge is within `tolerance` of the target's.
+ */
+function overlap(box: Box, target: Box, tolerance: number): number {
+  const edges = [
+    box.x - target.x,
+    box.y - target.y,
+    box.x + box.w - target.x - target.w,
+    box.y + box.h - target.y - target.h,
+  ];
+  if (edges.every((edge) => Math.abs(edge) <= tolerance)) {
+    return 1;
+  }
+  const w = Math.max(0, Math.min(box.x + box.w, target.x + target.w) - Math.max(box.x, target.x));
+  const h = Math.max(0, Math.min(box.y + box.h, target.y + target.h) - Math.max(box.y, target.y));
+  const union = box.w * box.h + target.w * target.h - w * h;
+  return union <= 0 ? 0 : (w * h) / union;
+}
+
 const bound = (boxes: readonly Box[]): Box => {
   const x0 = Math.min(...boxes.map((b) => b.x));
   const y0 = Math.min(...boxes.map((b) => b.y));
@@ -544,14 +654,68 @@ export function profileRun(
   const blocked = new Set(
     snapshot.defects.filter((defect) => defect.kind === 'hitch').map((defect) => defect.frame),
   );
-  const errors = readable
+  // Each page frame's first capture, in capture order: what the display showed, in turn.
+  const shown = [...byId.values()].sort((a, b) => a.t_ms - b.t_ms);
+  const errors = shown
     .filter((frame) => !blocked.has(frame.id!))
     .map((frame) => frame.t_ms - rafAt(frame.id!)!);
   const timestampError = stats(errors);
   const lag = timestampError.median ?? 0;
+  const deviations = errors.map((error) => Math.abs(error - lag));
+  const timing: Timing = {
+    frames: deviations.length,
+    within_half_frame: deviations.filter((deviation) => deviation <= interval / 2).length,
+    deviation_ms: stats(deviations),
+  };
 
-  // Delivery over holds and boundaries, by page frame.
-  const delivery = (hold: boolean): Delivery => {
+  // Pacing: each captured interval against the page's, and the frames the camera alone
+  // made look missed: a gap of g frames reads as g - 1 missed, as the analysers round it;
+  // less the vsyncs the page itself skipped between the two frames it drew.
+  let pairs = 0;
+  let matched = 0;
+  let errorFrames = 0;
+  const slotRuns: boolean[][] = [[]];
+  let longestStall = 0;
+  let apparent = 0;
+  for (let i = 1; i < shown.length; i++) {
+    const a = shown[i - 1]!;
+    const b = shown[i]!;
+    if (blocked.has(a.id!) || blocked.has(b.id!)) {
+      slotRuns.push([]);
+      continue;
+    }
+    const captured = (b.t_ms - a.t_ms) / interval;
+    const drawn = (rafAt(b.id!)! - rafAt(a.id!)!) / interval;
+    pairs += 1;
+    matched += Math.round(captured) === Math.round(drawn) ? 1 : 0;
+    errorFrames += Math.abs(captured - drawn);
+    const missed = Math.max(0, Math.round(captured) - Math.round(drawn) + (b.id! - a.id!) - 1);
+    longestStall = Math.max(longestStall, missed);
+    apparent += missed;
+    slotRuns.at(-1)!.push(...new Array<boolean>(missed).fill(false), true);
+  }
+  const pacing: PacingMatch = {
+    pairs,
+    matched,
+    mean_error_frames: pairs === 0 ? null : Math.round((100 * errorFrames) / pairs) / 100,
+  };
+  const spanSeconds = shown.length < 2 ? 0 : (shown.at(-1)!.t_ms - shown[0]!.t_ms) / 1000;
+  const dropSlots = Math.max(1, Math.round(DROP_WINDOW_MS / interval));
+  const floor: CameraFloor = {
+    longest_stall_frames: longestStall,
+    missed_in_window: FLOOR_WINDOW_SLOTS.map((slots) => ({
+      slots,
+      missed: mostMissed(slotRuns, slots),
+    })),
+    worst_window_dropped_pct: worstWindow(slotRuns, dropSlots),
+    hitch_ms_per_s: spanSeconds === 0 ? 0 : round1((apparent * interval) / spanSeconds),
+  };
+
+  // Delivery over the whole span, holds, and boundaries, by page frame.
+  type Span = 'all' | 'hold' | 'boundary';
+  const within = (span: Span, t: number): boolean =>
+    span === 'all' || inHold(t) === (span === 'hold');
+  const delivery = (span: Span): Delivery => {
     const segments: boolean[][] = [];
     let current: boolean[] | null = null;
     let pageFrames = 0;
@@ -560,8 +724,10 @@ export function profileRun(
     let missRun = 0;
     for (let id = firstId; id <= lastId; id++) {
       const t = rafAt(id);
-      if (t === null || inHold(t) !== hold) {
+      if (t === null || !within(span, t)) {
+        // A run of misses ends with its segment: two holds' misses are not one stall.
         current = null;
+        missRun = 0;
         continue;
       }
       if (current === null) {
@@ -575,22 +741,15 @@ export function profileRun(
       missRun = filmed ? 0 : missRun + 1;
       longest = Math.max(longest, missRun);
     }
-    const spanMs = (from: number, to: number): number => {
-      if (hold) {
-        return holds.reduce(
-          (sum, [a, b]) => sum + Math.max(0, Math.min(b, to) - Math.max(a, from)),
-          0,
-        );
-      }
-      const inside = holds.reduce(
-        (sum, [a, b]) => sum + Math.max(0, Math.min(b, to) - Math.max(a, from)),
-        0,
-      );
-      return to - from - inside;
-    };
     const from = rafAt(firstId) ?? 0;
     const to = rafAt(lastId) ?? 0;
-    const seconds = Math.max(0, spanMs(from, to)) / 1000;
+    const inside = holds.reduce(
+      (sum, [a, b]) => sum + Math.max(0, Math.min(b, to) - Math.max(a, from)),
+      0,
+    );
+    const seconds =
+      Math.max(0, span === 'all' ? to - from : span === 'hold' ? inside : to - from - inside) /
+      1000;
     const dropped = pageFrames - captured;
     // A frame filmed twice, whether the take pruned the repeat (a gap in the camera's
     // numbers, taken in their own order) or kept it (its id read twice), counts where it
@@ -604,12 +763,12 @@ export function profileRun(
       .sort((a, b) => a.index! - b.index!);
     numbered.forEach((frame, i) => {
       const before = numbered[i - 1];
-      if (before !== undefined && inHold(placeOf(frame)) === hold) {
+      if (before !== undefined && within(span, placeOf(frame))) {
         repeated += frame.index! - before.index! - 1;
       }
     });
     for (const frame of decoded) {
-      if (frame.unreadable === null && frame.id !== null && inHold(placeOf(frame)) === hold) {
+      if (frame.unreadable === null && frame.id !== null && within(span, placeOf(frame))) {
         repeated += seen.has(frame.id) ? 1 : 0;
       }
       if (frame.id !== null) {
@@ -617,7 +776,7 @@ export function profileRun(
       }
     }
     const partial = decoded.filter(
-      (frame) => frame.unreadable !== null && inHold(frame.t_ms - lag) === hold,
+      (frame) => frame.unreadable !== null && within(span, frame.t_ms - lag),
     ).length;
     return {
       seconds: round1(seconds),
@@ -627,10 +786,7 @@ export function profileRun(
       delivered_pct: pageFrames === 0 ? 0 : round1((100 * captured) / pageFrames),
       delivered_fps: seconds === 0 ? 0 : round1(captured / seconds),
       longest_miss: longest,
-      worst_window_dropped_pct: worstWindow(
-        segments,
-        Math.max(1, Math.round(DROP_WINDOW_MS / interval)),
-      ),
+      worst_window_dropped_pct: worstWindow(segments, dropSlots),
       hitch_ms_per_s: seconds === 0 ? 0 : round1((dropped * interval) / seconds),
       repeated,
       partial,
@@ -704,145 +860,188 @@ export function profileRun(
     };
     const geometry = snapshot.geometry;
     const lanes = bound(geometry.lanes);
-    const cueName = (frame: number): string =>
-      snapshot.cues.find((cue) => cue.start_frame === frame)?.name ?? `frame ${String(frame)}`;
+    type Defect = Snapshot['defects'][number];
+    /** The cue a defect was injected on: the page numbers it, or its first frame names it. */
+    const cueOf = (defect: Defect): string | undefined =>
+      defect.cue !== undefined
+        ? snapshot.cues.find((cue) => cue.seq === defect.cue)?.name
+        : defect.kind === 'shift'
+          ? 'shift'
+          : snapshot.cues.find((cue) => cue.start_frame === defect.frame)?.name;
+    const tolerance = CONTROL_CELLS * sequence.cell_css;
 
-    for (const defect of snapshot.defects) {
-      if (defect.kind === 'hitch') {
-        const cue = cueName(defect.frame);
-        const step = cueStep(records, cue);
-        const s = defect.frame;
-        const filmed = [s - 1, s, s + 1].every((id) => byId.has(id));
-        // The display stalls from the last frame filmed before the hitch to the first after it.
-        let lastBefore: DecodedFrame | undefined;
-        for (let id = s - 1; id >= firstId && lastBefore === undefined; id--) {
-          lastBefore = byId.get(id);
-        }
-        const firstAfter = filmedFrom(s + 1);
-        // The analysers over the lanes, a few frames either side of where the page blocked.
-        const stepWindow = windows.find((each) => each.step === step);
-        const around =
-          stepWindow === undefined || lastBefore === undefined || firstAfter === undefined
-            ? null
-            : analyseFrames(
-                sequence,
-                [
-                  {
-                    ...stepWindow,
-                    anchor: 'begin',
-                    anchor_ms: lastBefore.t_ms - HITCH_MARGIN_FRAMES * interval,
-                    end_ms: firstAfter.t_ms + HITCH_MARGIN_FRAMES * interval,
-                    page_still_at_ms: null,
-                    page: null,
-                    region: lanes,
-                  } satisfies StepWindow,
-                ],
-                measured,
-              ).steps[0]!.pacing;
-        const stall =
-          around === null || around.missed_frames === 0
-            ? undefined
-            : { missed: around.missed_frames, gap_ms: around.longest_stall_ms };
-        // The camera's own view, from the barcodes: the whole display-change gap from the
-        // frame before the hitch to the frame after it, less the two frames it delivered.
-        const gap =
-          lastBefore === undefined || firstAfter === undefined
-            ? null
-            : firstAfter.t_ms - lastBefore.t_ms;
-        const longest =
-          filmedFrom(s) === undefined || lastBefore === undefined
-            ? null
-            : filmedFrom(s)!.t_ms - lastBefore.t_ms;
-        controls.push({
-          kind: 'hitch',
-          cue,
-          step,
-          frame: s,
-          filmed,
-          found: stall !== undefined,
-          expected: defect.frames,
-          measured: stall?.missed ?? null,
-          camera_measured:
-            filmed && gap !== null ? Math.max(0, Math.round(gap / interval) - 2) : null,
-          unit: 'frames',
-          note:
-            stall !== undefined
-              ? `a stall of ${String(stall.gap_ms)} ms; the page saw ${String(round1(defect.observed_gap_ms ?? 0))} ms between its frames`
+    const hitchControl = (defect: Extract<Defect, { kind: 'hitch' }>, cue: string): Control => {
+      const step = cueStep(records, cue);
+      const s = defect.frame;
+      const filmed = [s - 1, s, s + 1].every((id) => byId.has(id));
+      // The display stalls from the last frame filmed before the hitch to the first after it.
+      let lastBefore: DecodedFrame | undefined;
+      for (let id = s - 1; id >= firstId && lastBefore === undefined; id--) {
+        lastBefore = byId.get(id);
+      }
+      const firstAfter = filmedFrom(s + 1);
+      // The analysers over the lanes, a few frames either side of where the page blocked.
+      const stepWindow = windows.find((each) => each.step === step);
+      const around =
+        stepWindow === undefined || lastBefore === undefined || firstAfter === undefined
+          ? null
+          : analyseFrames(
+              sequence,
+              [
+                {
+                  ...stepWindow,
+                  anchor: 'begin',
+                  anchor_ms: lastBefore.t_ms - HITCH_MARGIN_FRAMES * interval,
+                  end_ms: firstAfter.t_ms + HITCH_MARGIN_FRAMES * interval,
+                  page_still_at_ms: null,
+                  page: null,
+                  region: lanes,
+                } satisfies StepWindow,
+              ],
+              measured,
+            ).steps[0]!.pacing;
+      const stall =
+        around === null || around.missed_frames === 0
+          ? undefined
+          : { missed: around.missed_frames, gap_ms: around.longest_stall_ms };
+      // The camera's own view, from the barcodes: the whole display-change gap from the
+      // frame before the hitch to the frame after it, less the two frames it delivered.
+      const gap =
+        lastBefore === undefined || firstAfter === undefined
+          ? null
+          : firstAfter.t_ms - lastBefore.t_ms;
+      const longest =
+        filmedFrom(s) === undefined || lastBefore === undefined
+          ? null
+          : filmedFrom(s)!.t_ms - lastBefore.t_ms;
+      const measuredFrames = stall?.missed ?? null;
+      return {
+        kind: 'hitch',
+        cue,
+        step,
+        frame: s,
+        filmed,
+        expected: defect.frames,
+        measured: measuredFrames,
+        score: controlScore('hitch', defect.frames, measuredFrames),
+        camera_measured:
+          filmed && gap !== null ? Math.max(0, Math.round(gap / interval) - 2) : null,
+        unit: 'frames',
+        note:
+          stall !== undefined
+            ? `a stall of ${String(stall.gap_ms)} ms; the page saw ${String(round1(defect.observed_gap_ms ?? 0))} ms between its frames`
+            : !filmed
+              ? 'no stall: the camera did not film the frames either side of it'
               : longest !== null && longest > measured.still_window_ms
                 ? `no stall: the display did not change for ${String(round1(longest))} ms, longer than the analysers' still window of ${String(measured.still_window_ms)} ms, which ends their run of motion`
                 : 'no stall in the lanes where the page blocked',
-        });
-      } else if (defect.kind === 'shift') {
-        if (defect.dx <= 0) {
-          continue;
-        }
-        const cue = cueName(snapshot.cues.find((each) => each.name === 'shift')?.start_frame ?? -1);
-        const region = bound([defect.before, defect.after]);
-        const { step, metrics } = analyse('shift', region);
-        const shown = filmedFrom(defect.frame);
-        const filmed = shown !== undefined && byId.has(defect.frame - 1);
-        const at =
-          metrics?.first_change_ms == null ? null : metrics.anchor_ms + metrics.first_change_ms;
-        const onTime =
-          shown !== undefined && at !== null && Math.abs(at - shown.t_ms) < SAME_FRAME_MS;
-        const place = shown === undefined ? undefined : placeOf.get(shown);
-        const box =
-          onTime && place !== undefined && place > 0
-            ? changedBox(sequence, place - 1, place, region)
-            : null;
-        const dx = box === null ? null : box.w - defect.before.w;
-        const tolerance = CONTROL_CELLS * sequence.cell_css;
-        controls.push({
-          kind: 'shift',
-          cue: cue.startsWith('frame') ? 'shift' : cue,
-          step,
-          frame: defect.frame,
-          filmed,
-          found: dx !== null && Math.abs(dx - defect.dx) <= tolerance,
-          expected: defect.dx,
-          measured: dx,
-          unit: 'px',
-          note:
-            at === null
-              ? 'no change in the shift row'
-              : onTime
-                ? `the shift row changed at the first frame filmed after the shift, by ${String(box?.w ?? 0)} px across`
-                : `the shift row first changed ${String(round1(at - (shown?.t_ms ?? at)))} ms from the frame that showed the shift`,
-        });
+      };
+    };
+
+    const shiftControl = (defect: Extract<Defect, { kind: 'shift' }>, cue: string): Control => {
+      const region = bound([defect.before, defect.after]);
+      const { step, metrics } = analyse(cue, region);
+      const shown = filmedFrom(defect.frame);
+      const filmed = shown !== undefined && byId.has(defect.frame - 1);
+      const at =
+        metrics?.first_change_ms == null ? null : metrics.anchor_ms + metrics.first_change_ms;
+      const onTime =
+        shown !== undefined && at !== null && Math.abs(at - shown.t_ms) < SAME_FRAME_MS;
+      const place = shown === undefined ? undefined : placeOf.get(shown);
+      const box =
+        onTime && place !== undefined && place > 0
+          ? changedBox(sequence, place - 1, place, region)
+          : null;
+      const dx = box === null ? null : box.w - defect.before.w;
+      return {
+        kind: 'shift',
+        cue,
+        step,
+        frame: defect.frame,
+        filmed,
+        expected: defect.dx,
+        measured: dx,
+        score: controlScore('shift', defect.dx, dx),
+        unit: 'px',
+        note:
+          at === null
+            ? 'no change in the shift row'
+            : onTime
+              ? `the shift row changed at the first frame filmed after the shift, by ${String(box?.w ?? 0)} px across`
+              : `the shift row first changed ${String(round1(at - (shown?.t_ms ?? at)))} ms from the frame that showed the shift`,
+      };
+    };
+
+    const flashControl = (defect: Extract<Defect, { kind: 'flash' }>, cue: string): Control => {
+      const { step, metrics } = analyse(cue, geometry.stage);
+      const shown = byId.get(defect.frame);
+      const filmed = shown !== undefined;
+      const flash = (metrics?.flashes ?? []).find(
+        (each) =>
+          shown !== undefined &&
+          Math.abs(metrics!.anchor_ms + each.at_ms - shown.t_ms) < SAME_FRAME_MS,
+      );
+      // How much of the stage the flash covered: its box against the stage's, within the
+      // cells JPEG ringing can add or take at each edge.
+      const cover = flash === undefined ? 0 : overlap(flash.box, geometry.stage, tolerance);
+      const frames = flash?.frames ?? null;
+      return {
+        kind: 'flash',
+        cue,
+        step,
+        frame: defect.frame,
+        filmed,
+        expected: 1,
+        measured: frames,
+        score: controlScore('flash', 1, frames) * cover,
+        unit: 'frames',
+        note: !filmed
+          ? 'the camera did not film the flash frame'
+          : flash === undefined
+            ? 'no flash in the stage at the frame that showed it'
+            : cover === 1
+              ? `a flash over the stage, shown ${String(flash.shown_ms)} ms`
+              : `a flash over ${String(Math.round(100 * cover))}% of the stage`,
+      };
+    };
+
+    // Every control the stage's constants say it injects, each from its first defect; one
+    // the page never injected scores 0, so a page or a cue that failed is not a pass.
+    for (const [cue, spec] of Object.entries(snapshot.constants.cues)) {
+      if (!CONTROL_KINDS.includes(spec.kind)) {
+        continue;
+      }
+      const defect = snapshot.defects.find(
+        (each) => cueOf(each) === cue && (each.kind !== 'shift' || each.dx > 0),
+      );
+      if (defect?.kind === 'hitch') {
+        controls.push(hitchControl(defect, cue));
+      } else if (defect?.kind === 'shift') {
+        controls.push(shiftControl(defect, cue));
+      } else if (defect?.kind === 'flash') {
+        controls.push(flashControl(defect, cue));
       } else {
-        const cue = cueName(defect.frame);
-        const { step, metrics } = analyse(cue, geometry.stage);
-        const shown = byId.get(defect.frame);
-        const filmed = shown !== undefined;
-        const flash = (metrics?.flashes ?? []).find(
-          (each) =>
-            shown !== undefined &&
-            Math.abs(metrics!.anchor_ms + each.at_ms - shown.t_ms) < SAME_FRAME_MS,
-        );
-        const tolerance = CONTROL_CELLS * sequence.cell_css;
-        const covers =
-          flash !== undefined &&
-          Math.abs(flash.box.x - geometry.stage.x) <= tolerance &&
-          Math.abs(flash.box.y - geometry.stage.y) <= tolerance &&
-          Math.abs(flash.box.w - geometry.stage.w) <= tolerance &&
-          Math.abs(flash.box.h - geometry.stage.h) <= tolerance;
+        const kind = spec.kind as ControlKind;
+        const rejected = snapshot.cues.find((each) => each.name === cue)?.rejected;
         controls.push({
-          kind: 'flash',
+          kind,
           cue,
-          step,
-          frame: defect.frame,
-          filmed,
-          found: covers,
-          expected: 1,
-          measured: flash?.frames ?? null,
-          unit: 'frames',
-          note: !filmed
-            ? 'the camera did not film the flash frame'
-            : flash === undefined
-              ? 'no flash in the stage at the frame that showed it'
-              : covers
-                ? `a flash over the stage, shown ${String(flash.shown_ms)} ms`
-                : 'a flash, but not over the whole stage',
+          step: cueStep(records, cue),
+          frame: null,
+          filmed: false,
+          expected:
+            kind === 'hitch'
+              ? (spec.frames ?? 1)
+              : kind === 'shift'
+                ? snapshot.constants.shift.dx
+                : 1,
+          measured: null,
+          score: 0,
+          unit: kind === 'shift' ? 'px' : 'frames',
+          note:
+            rejected === undefined
+              ? 'the page never injected it: its cue did not run'
+              : `the page never injected it: ${rejected}`,
         });
       }
     }
@@ -910,9 +1109,13 @@ export function profileRun(
       barcode_interval_ms: barcodeMedian,
       hz: barcodeMedian === null ? null : round1(1000 / barcodeMedian),
     },
-    holds: delivery(true),
-    boundaries: delivery(false),
+    delivery: delivery('all'),
+    holds: delivery('hold'),
+    boundaries: delivery('boundary'),
     timestamp_error_ms: timestampError,
+    timing,
+    pacing,
+    floor,
     out_of_order: { arrival, page },
     inputs,
     input_to_first_frame_ms: stats(
@@ -937,249 +1140,3 @@ export function profileRun(
     load: machine.success ? machine.data : null,
   };
 }
-
-/** One scalar measure over a profile's runs: each run's value, their median, and spread. */
-export interface Measure {
-  runs: (number | null)[];
-  median: number | null;
-  /** The largest minus the smallest: the run-to-run noise floor. */
-  spread: number | null;
-}
-
-/**
- * What a capture cannot tell apart from its own noise. `vidtk audit --calibration` reads
- * a metric no larger than these as below resolution; null when a profile cannot say.
- */
-export interface Resolution {
-  /** A latency or settle time: one capture time's jitter (p95 less median), plus the median's spread over runs. */
-  latency_ms: number | null;
-  /** A stall: the camera's own longest run of missed frames during holds, or a hitch size's largest error. */
-  stall_frames: number | null;
-  /** Hitch time per second: the camera's own during holds. */
-  hitch_ms_per_s: number | null;
-  /** Dropped frames in the worst window: the camera's own during holds. */
-  dropped_pct: number | null;
-}
-
-export interface CalibrationProfile<R = unknown> {
-  kind: 'vidtk.calibration';
-  calibration_version: typeof CALIBRATION_VERSION;
-  backend: string;
-  camera: string;
-  window: { width: number; height: number; scale: number } | null;
-  /** The engine filmed, as the take's receipt names it. */
-  engine: string | null;
-  repeats: number;
-  /** The interval the frame analysers judge pacing against: the refresh the camera saw. */
-  expected_interval_ms: number;
-  refresh_hz: number | null;
-  measures: Record<string, Measure>;
-  resolution: Resolution;
-  floors: Record<string, number>;
-  verdict: { ok: boolean; reasons: string[] };
-  runs: R[];
-}
-
-/** A measure from each run's value. */
-export function measureOf(values: readonly (number | null)[]): Measure {
-  const present = values.filter(
-    (value): value is number => value !== null && Number.isFinite(value),
-  );
-  return {
-    runs: [...values],
-    median: stats(present).median,
-    spread: present.length === 0 ? null : round1(Math.max(...present) - Math.min(...present)),
-  };
-}
-
-/** The measures of a GUI profile, by name, from each run. */
-const GUI_MEASURES: Record<string, (run: RunProfile) => number | null> = {
-  refresh_ms: (run) => run.refresh.barcode_interval_ms,
-  hold_delivered_pct: (run) => run.holds.delivered_pct,
-  hold_delivered_fps: (run) => run.holds.delivered_fps,
-  hold_longest_miss_frames: (run) => run.holds.longest_miss,
-  hold_worst_window_dropped_pct: (run) => run.holds.worst_window_dropped_pct,
-  hold_hitch_ms_per_s: (run) => run.holds.hitch_ms_per_s,
-  boundary_delivered_pct: (run) => run.boundaries.delivered_pct,
-  boundary_longest_miss_frames: (run) => run.boundaries.longest_miss,
-  repeated_frames: (run) => run.holds.repeated + run.boundaries.repeated,
-  partial_frames: (run) => run.holds.partial + run.boundaries.partial,
-  timestamp_error_median_ms: (run) => run.timestamp_error_ms.median,
-  timestamp_error_p95_ms: (run) => run.timestamp_error_ms.p95,
-  timestamp_error_max_ms: (run) => run.timestamp_error_ms.max,
-  input_to_first_frame_median_ms: (run) => run.input_to_first_frame_ms.median,
-  input_to_first_frame_max_ms: (run) => run.input_to_first_frame_ms.max,
-  readable_pct: (run) => run.fidelity.readable_pct,
-  hitch_size_error_frames: (run) => {
-    const errors = run.controls
-      .filter((control) => control.kind === 'hitch' && control.measured !== null)
-      .map((control) => Math.abs(control.measured! - control.expected));
-    return errors.length === 0 ? null : Math.max(...errors);
-  },
-  overhead_camera_on_p95_ms: (run) => run.overhead?.camera_on.p95 ?? null,
-  overhead_camera_off_p95_ms: (run) => run.overhead?.camera_off.p95 ?? null,
-  overhead_camera_on_late_pct: (run) => run.overhead?.camera_on.late_pct ?? null,
-  overhead_camera_off_late_pct: (run) => run.overhead?.camera_off.late_pct ?? null,
-};
-
-const maxOf = (values: readonly (number | null)[]): number | null => {
-  const present = values.filter((value): value is number => value !== null);
-  return present.length === 0 ? null : Math.max(...present);
-};
-
-/** The positive controls a run missed although the camera filmed them, as reasons. */
-function controlReasons(runs: readonly RunProfile[]): string[] {
-  const reasons: string[] = [];
-  for (const run of runs) {
-    for (const control of run.controls.filter((each) => each.filmed && !each.found)) {
-      reasons.push(
-        `run ${String(run.run)}: the ${control.cue} control was filmed but not found: ${control.note}`,
-      );
-    }
-  }
-  const cues = [...new Set(runs.flatMap((run) => run.controls.map((control) => control.cue)))];
-  for (const cue of cues) {
-    if (
-      runs.every((run) =>
-        run.controls.filter((c) => c.cue === cue).every((c) => !c.filmed && !c.found),
-      )
-    ) {
-      reasons.push(`the ${cue} control was never filmed cleanly in ${String(runs.length)} runs`);
-    }
-  }
-  return reasons;
-}
-
-/** Aggregate a GUI camera's runs into its profile, with its verdict. */
-export function guiProfile(
-  runs: readonly RunProfile[],
-  about: {
-    backend: string;
-    camera: string;
-    window: CalibrationProfile['window'];
-    engine: string | null;
-    /** Each run's take failures, in the order of `runs`. */
-    takeFailures: readonly string[][];
-  },
-): CalibrationProfile<RunProfile> {
-  const measures = Object.fromEntries(
-    Object.entries(GUI_MEASURES).map(([name, of]) => [name, measureOf(runs.map(of))]),
-  );
-  const interval = measures.refresh_ms?.median ?? DEFAULT_PARAMETERS.expected_interval_ms;
-  const jitter = maxOf(
-    runs.map((run) =>
-      run.timestamp_error_ms.p95 === null || run.timestamp_error_ms.median === null
-        ? null
-        : run.timestamp_error_ms.p95 - run.timestamp_error_ms.median,
-    ),
-  );
-  const reasons = [
-    ...about.takeFailures.flatMap((failures, i) =>
-      failures.map(
-        (failure) => `run ${String(runs[i]?.run ?? i + 1)}: the take failed: ${failure}`,
-      ),
-    ),
-    ...runs
-      .filter((run) => run.holds.delivered_pct < DELIVERED_FLOOR_PCT)
-      .map(
-        (run) =>
-          `run ${String(run.run)}: the camera delivered ${String(run.holds.delivered_pct)}% of the page's frames during holds, under the floor of ${String(DELIVERED_FLOOR_PCT)}%`,
-      ),
-    ...runs
-      .filter((run) => run.fidelity.readable_pct < READABLE_FLOOR_PCT)
-      .map(
-        (run) =>
-          `run ${String(run.run)}: ${String(run.fidelity.readable_pct)}% of its frames read, under the floor of ${String(READABLE_FLOOR_PCT)}%`,
-      ),
-    ...runs
-      .filter((run) => run.page_errors > 0)
-      .map(
-        (run) =>
-          `run ${String(run.run)}: the page logged ${String(run.page_errors)} errors while drawing`,
-      ),
-    ...controlReasons(runs),
-  ];
-  return {
-    kind: 'vidtk.calibration',
-    calibration_version: CALIBRATION_VERSION,
-    backend: about.backend,
-    camera: about.camera,
-    window: about.window,
-    engine: about.engine,
-    repeats: runs.length,
-    expected_interval_ms: interval,
-    refresh_hz: round1(1000 / interval),
-    measures,
-    resolution: {
-      latency_ms:
-        jitter === null ? null : round1(jitter + (measures.timestamp_error_median_ms?.spread ?? 0)),
-      stall_frames: maxOf([
-        ...(measures.hold_longest_miss_frames?.runs ?? []),
-        ...(measures.hitch_size_error_frames?.runs ?? []),
-      ]),
-      hitch_ms_per_s: maxOf(measures.hold_hitch_ms_per_s?.runs ?? []),
-      dropped_pct: maxOf(measures.hold_worst_window_dropped_pct?.runs ?? []),
-    },
-    floors: { delivered_pct: DELIVERED_FLOOR_PCT, readable_pct: READABLE_FLOOR_PCT },
-    verdict: { ok: reasons.length === 0, reasons },
-    runs: [...runs],
-  };
-}
-
-/** A measure that two profiles bracketing a run disagree on by more than their noise. */
-export interface Drift {
-  measure: string;
-  before: number;
-  after: number;
-  /** The larger of the two profiles' spreads for it. */
-  noise_floor: number;
-}
-
-/**
- * Compare the profiles taken before and after a measurement run. The run is unstable
- * when a measure's medians differ by more than the larger of the two profiles' spreads:
- * the machine or the camera changed under it. A profile of one run has no spread, so any
- * difference counts; bracket with profiles of two runs or more.
- */
-export function bracket(
-  before: Pick<CalibrationProfile, 'measures'>,
-  after: Pick<CalibrationProfile, 'measures'>,
-): { stable: boolean; drifts: Drift[] } {
-  const drifts: Drift[] = [];
-  for (const [name, a] of Object.entries(before.measures)) {
-    const b = after.measures[name];
-    if (b === undefined || a.median === null || b.median === null) {
-      continue;
-    }
-    const floor = Math.max(a.spread ?? 0, b.spread ?? 0);
-    if (Math.abs(a.median - b.median) > floor) {
-      drifts.push({ measure: name, before: a.median, after: b.median, noise_floor: floor });
-    }
-  }
-  return { stable: drifts.length === 0, drifts };
-}
-
-/** The profile fields a reader needs, checked when `calibration.json` is read back. */
-export const ProfileSchema = z.looseObject({
-  kind: z.literal('vidtk.calibration'),
-  calibration_version: z.literal(CALIBRATION_VERSION),
-  backend: z.string(),
-  camera: z.string(),
-  expected_interval_ms: z.number().positive(),
-  measures: z.record(
-    z.string(),
-    z.object({
-      runs: z.array(z.number().nullable()),
-      median: z.number().nullable(),
-      spread: z.number().nullable(),
-    }),
-  ),
-  resolution: z.object({
-    latency_ms: z.number().nullable(),
-    stall_frames: z.number().nullable(),
-    hitch_ms_per_s: z.number().nullable(),
-    dropped_pct: z.number().nullable(),
-  }),
-  verdict: z.object({ ok: z.boolean(), reasons: z.array(z.string()) }),
-});
-export type ProfileSummary = z.infer<typeof ProfileSchema>;

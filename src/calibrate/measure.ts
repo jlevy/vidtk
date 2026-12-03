@@ -19,17 +19,19 @@ import { luma, readFrame } from '../measure/barcode.js';
 import {
   ANALYSIS_SCALE,
   CALIBRATION_VERSION,
-  type CalibrationProfile,
   type DecodedFrame,
   decodeFrame,
-  guiProfile,
-  ProfileSchema,
-  type ProfileSummary,
   profileRun,
   type RunProfile,
   type Snapshot,
   SnapshotSchema,
 } from '../measure/calibration.js';
+import {
+  type CalibrationProfile,
+  guiProfile,
+  ProfileSchema,
+  type ProfileSummary,
+} from '../measure/quality.js';
 import { CELL_CSS_PX } from '../measure/decode.js';
 import { eachRgbFrame } from '../measure/rgb.js';
 import { runFiles } from './film.js';
@@ -110,10 +112,10 @@ if (1 / ANALYSIS_SCALE !== CELL_CSS_PX) {
 export async function measureRun(dir: string, run: number): Promise<RunProfile> {
   const on = runFiles(dir, run, 'on');
   const off = runFiles(dir, run, 'off');
-  const snapshot = readSnapshot(on.snapshot);
+  const snapshot = readSnapshot(on.record);
   const records = readTrack(join(on.take, 'track.jsonl'));
   const { decoded, sequence } = await readTakeFrames(on.take, records, snapshot);
-  const offTaken = existsSync(off.snapshot) && existsSync(join(off.take, 'track.jsonl'));
+  const offTaken = existsSync(off.record) && existsSync(join(off.take, 'track.jsonl'));
   return profileRun({
     run,
     snapshot,
@@ -121,7 +123,7 @@ export async function measureRun(dir: string, run: number): Promise<RunProfile> 
     decoded,
     sequence,
     off: offTaken
-      ? { snapshot: readSnapshot(off.snapshot), records: readTrack(join(off.take, 'track.jsonl')) }
+      ? { snapshot: readSnapshot(off.record), records: readTrack(join(off.take, 'track.jsonl')) }
       : null,
   });
 }
@@ -138,58 +140,76 @@ const FilmedSchema = z.looseObject({
 type Filmed = z.infer<typeof FilmedSchema>;
 
 /** A take's receipt as the profile reads it, or why it cannot be read. */
-function readFilmed(takeDir: string): Filmed {
+function readFilmed(takeDir: string): Filmed | string {
   const file = join(takeDir, 'receipt.json');
   if (!existsSync(file)) {
-    throw new CliError(
-      `${takeDir} has no receipt.json: the take did not finish`,
-      EXIT_CHECK_FAILED,
-    );
+    return existsSync(takeDir) ? 'its take has no receipt: it did not finish' : 'it has no take';
   }
   const parsed = FilmedSchema.safeParse(JSON.parse(readFileSync(file, 'utf8')));
-  if (!parsed.success) {
-    throw new CliError(
-      `${file}: not a GUI take receipt (${parsed.error.issues[0]?.message ?? ''})`,
-    );
-  }
-  return parsed.data;
+  return parsed.success
+    ? parsed.data
+    : `its receipt is not a GUI take's (${parsed.error.issues[0]?.message ?? ''})`;
 }
 
 /**
  * Profile the runs of a calibration directory: `runs`, or every run it holds. Each run
- * is measured in turn, so one run's frames are in memory at a time.
+ * is measured in turn, so one run's frames are in memory at a time. A run that cannot be
+ * measured (no take, no page record, frames that do not read) is recorded as failed,
+ * with `errors` that kept it from filming; only a directory with no run measured fails.
  */
 export async function profileCalibration(
   dir: string,
   runs: readonly number[] = runsIn(dir),
   log: (line: string) => void = () => undefined,
+  errors: ReadonlyMap<number, readonly string[]> = new Map(),
 ): Promise<CalibrationProfile<RunProfile>> {
   if (runs.length === 0) {
     throw new CliError(`${dir} holds no calibration runs (run-<n>.take)`);
   }
-  const filmed = runs.map((run) => {
+  const profiles: RunProfile[] = [];
+  const failed: { run: number; reasons: string[] }[] = [];
+  let first: Filmed | null = null;
+  for (const run of runs) {
     const on = readFilmed(runFiles(dir, run, 'on').take);
     const offDir = runFiles(dir, run, 'off').take;
     const off = existsSync(offDir) ? readFilmed(offDir) : null;
-    return {
-      on,
-      failures: [
-        ...on.failures,
-        ...(off?.failures ?? []).map((failure) => `camera off: ${failure}`),
-      ],
-    };
-  });
-  const first = filmed[0]!.on;
-  const profiles: RunProfile[] = [];
-  for (const run of runs) {
-    if (!existsSync(runFiles(dir, run, 'on').snapshot)) {
-      throw new CliError(
-        `run ${String(run)} has no snapshot of the page: its take failed (${filmed[profiles.length]!.failures.join('; ') || 'no reason recorded'})`,
-        EXIT_CHECK_FAILED,
-      );
+    const reasons = [
+      ...(errors.get(run) ?? []),
+      ...(typeof on === 'string' ? [on] : on.failures),
+      ...(off === null ? [] : typeof off === 'string' ? [off] : off.failures).map(
+        (failure) => `camera off: ${failure}`,
+      ),
+    ];
+    if (typeof on === 'string') {
+      failed.push({ run, reasons });
+      continue;
+    }
+    first ??= on;
+    if (!existsSync(runFiles(dir, run, 'on').record)) {
+      failed.push({ run, reasons: [...reasons, 'its take has no record of what the page drew'] });
+      continue;
     }
     log(`measuring run ${String(run)}`);
-    profiles.push(await measureRun(dir, run));
+    try {
+      profiles.push(await measureRun(dir, run));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      failed.push({ run, reasons: [...reasons, `its frames could not be measured: ${message}`] });
+      continue;
+    }
+    for (const reason of reasons) {
+      log(`run ${String(run)}: the take reported: ${reason}`);
+    }
+  }
+  if (first === null || profiles.length === 0) {
+    throw new CliError(
+      `no run in ${dir} could be measured: ${failed
+        .map(
+          (each) => `run ${String(each.run)}: ${each.reasons.join('; ') || 'no reason recorded'}`,
+        )
+        .join('; ')}`,
+      EXIT_CHECK_FAILED,
+    );
   }
   // The engine filmed: what the receipt names besides Node.
   const engine = Object.entries(first.tools)
@@ -201,7 +221,7 @@ export async function profileCalibration(
     camera: first.camera.name,
     window: { width: first.window.width, height: first.window.height, scale: first.window.scale },
     engine: engine === '' ? null : engine,
-    takeFailures: filmed.map((each) => each.failures),
+    failed,
   });
 }
 

@@ -7,7 +7,9 @@
  * decodes the frames with ffmpeg; without it, or when the frames cannot be measured, the
  * audit lists the rest, says why the frames were not measured, and exits 0. With a
  * camera's profile from `vidtk calibrate`, pacing is judged at the refresh the camera saw,
- * and a metric within the camera's resolution reads as below resolution.
+ * a metric within the camera's resolution reads as below resolution, and the header
+ * gives the profile's quality score with its weak dimensions. A profile of another
+ * backend or camera than the take's is refused: its resolution says nothing about it.
  */
 
 import { join } from 'node:path';
@@ -20,7 +22,7 @@ import { ofKind, readTrack, type TrackRecord } from '../../core/track.js';
 import { isTakeDir, takeSettings } from '../../gui/receipt.js';
 import { readProfile } from '../../calibrate/measure.js';
 import { DEFAULT_PARAMETERS, type MeasureParameters } from '../../measure/analyse.js';
-import type { ProfileSummary } from '../../measure/calibration.js';
+import { type ProfileSummary, weakDimensions } from '../../measure/quality.js';
 import { metricsSummary, stepMetricLines } from '../../measure/report.js';
 import { METRICS_FILE, type Metrics, measureTake } from '../../measure/take.js';
 import { type AuditReport, auditTrack } from '../../verify/audit.js';
@@ -83,8 +85,20 @@ function auditLines(
 ): string[] {
   const { totals } = report;
   const { metrics } = measured;
+  const weak =
+    profile === null
+      ? []
+      : weakDimensions(profile.quality).map(
+          (each) => `${each.name} ${String(Math.round(each.score))} ${each.grade}`,
+        );
   const lines = [
     `${report.title ?? 'a take'} on ${report.backend ?? '?'}, ${String(report.duration_seconds ?? '?')} s`,
+    ...(profile === null
+      ? []
+      : [
+          `calibration: ${profile.camera} ${String(Math.round(profile.quality.score ?? 0))} of 100 (${profile.quality.grade ?? 'not scored'})` +
+            (weak.length === 0 ? '' : `; weak: ${weak.join(', ')}`),
+        ]),
     `${String(totals.busy_steps)} steps showed a busy state; ${String(totals.reads)} reads, ` +
       `${String(totals.again)} of them again`,
     metrics === null ? measured.unmeasured : metricsSummary(metrics),
@@ -160,10 +174,15 @@ export function registerAudit(program: Command): void {
       const ignore = settings.audit.ignore.map((source) => new RegExp(source));
       const records = readTrack(join(takeDir, 'track.jsonl'));
       const report = auditTrack(records, ignore);
-      if (profile !== null && profile.backend !== report.backend) {
-        out.warn(
-          `${opts.calibration ?? ''} profiles the ${profile.backend} backend, not this take's ${report.backend ?? '?'}`,
-        );
+      if (profile !== null) {
+        const take = records.find((record) => record.kind === 'take') as
+          { camera?: { name?: unknown } | null } | undefined;
+        const camera = typeof take?.camera?.name === 'string' ? take.camera.name : null;
+        if (profile.backend !== report.backend || profile.camera !== camera) {
+          throw new CliError(
+            `${opts.calibration ?? ''} profiles the ${profile.backend} backend's ${profile.camera} camera, not this take's ${report.backend ?? '?'} ${camera ?? '?'}; calibrate the camera the take used`,
+          );
+        }
       }
       const measured = measure(
         takeDir,
@@ -195,6 +214,11 @@ export function registerAudit(program: Command): void {
             : {
                 calibration: {
                   file: opts.calibration,
+                  camera: profile.camera,
+                  score: profile.quality.score,
+                  grade: profile.quality.grade,
+                  weak: weakDimensions(profile.quality),
+                  summary: profile.summary,
                   expected_interval_ms: profile.expected_interval_ms,
                   resolution: profile.resolution,
                 },

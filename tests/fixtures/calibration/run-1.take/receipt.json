@@ -15,30 +15,30 @@
   "camera": {
     "name": "screencast-jpeg-q90",
     "real_time": true,
-    "frames": 956,
+    "frames": 1315,
     "width": 2400,
     "height": 1640
   },
   "frames": {
-    "captured": 956,
-    "kept": 956,
-    "bytes_before": 65384518,
-    "bytes_after": 65384518
+    "captured": 1315,
+    "kept": 1315,
+    "bytes_before": 90614104,
+    "bytes_after": 90614104
   },
   "clock": {
-    "epoch_ms": 1796275392529.6504,
-    "page_ahead_ms": -0.02,
-    "round_trip_ms": 0.197,
-    "wall_ahead_ms": -0.8
+    "epoch_ms": 1796275738930.1082,
+    "page_ahead_ms": 0.073,
+    "round_trip_ms": 0.319,
+    "wall_ahead_ms": -0.1
   },
-  "duration_seconds": 16.222,
+  "duration_seconds": 22.283,
   "machine": {
     "platform": "darwin arm64",
     "cpus": 10,
     "loadavg": [
-      7.37,
-      6.82,
-      7.38
+      12.08,
+      9.83,
+      8.67
     ]
   },
   "scenario": "calibrate.yaml",

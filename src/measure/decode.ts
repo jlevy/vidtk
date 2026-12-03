@@ -47,7 +47,7 @@ export const MAX_DECODED_BYTES = 128 * 1024 * 1024;
  * first byte over (Node 24, `sh -c` writing 100 bytes to stdout and 5 to stderr under a
  * bound of 101). A bound of exactly the decoded bytes failed every PNG take: ffmpeg's
  * concat demuxer gives each PNG (`png_pipe`) no duration, so every frame after the first
- * drew a "non monotonically increasing dts" line, 4680 bytes over 42 frames of
+ * drew a "non monotonically increasing dts" line, 2285 bytes over the 26 frames of
  * `tests/fixtures/calibration/run-1.take` (ffmpeg 7.1.1). Each file now has a duration in
  * the list, which silences those lines and leaves the decoded bytes as they were, so
  * stderr holds only errors; 64 KiB holds hundreds of them, more than `said` can use.

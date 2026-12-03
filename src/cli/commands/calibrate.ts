@@ -7,8 +7,11 @@
  * can resolve; `vidtk audit --calibration` reads metrics against it. The terminal backend
  * has no camera: its profile times the cast against a script that writes on a schedule.
  *
- * A camera that misses a positive control, delivers fewer frames than its floor, or
- * cannot be read fails the command (exit 1) with the reasons.
+ * The profile scores how near the capture came to what the page drew, dimension by
+ * dimension (src/measure/quality.ts); it passes or fails nothing. The command exits 0
+ * whenever it writes a profile, 1 when no run could be filmed or measured or the profile
+ * scores under a `--min-quality`, and 2 on a usage error. `--compare` reads two profiles
+ * and says whether their scores held within their noise.
  */
 
 import { mkdirSync } from 'node:fs';
@@ -16,13 +19,19 @@ import { join } from 'node:path';
 import { type Command, Option } from 'commander';
 import { guiBackend } from '../../backends/registry.js';
 import { filmCalibration } from '../../calibrate/film.js';
-import { profileCalibration } from '../../calibrate/measure.js';
-import { guiProfileLines } from '../../calibrate/report.js';
+import { profileCalibration, readProfile } from '../../calibrate/measure.js';
+import { compareLines, guiProfileLines } from '../../calibrate/report.js';
 import { CALIBRATION_REPEATS, CALIBRATION_SCALE } from '../../calibrate/scenario.js';
 import { calibrateTerminal, terminalProfileLines } from '../../calibrate/terminal.js';
 import { CliError, EXIT_CHECK_FAILED } from '../../core/errors.js';
 import { writeJsonAtomic } from '../../core/fsutil.js';
 import { CALIBRATION_FILE } from '../../measure/calibration.js';
+import {
+  type CalibrationProfile,
+  compareProfiles,
+  type Dimension,
+  parseMinQuality,
+} from '../../measure/quality.js';
 import { context, integer } from '../lib/context.js';
 import type { Output } from '../lib/output.js';
 
@@ -36,28 +45,57 @@ interface CalibrateOptions {
   from?: string;
   overhead: boolean;
   chrome?: string;
+  minQuality: string[];
+  compare?: string[];
 }
 
-/** Print the profile, its file, and its verdict; a failed verdict fails the command. */
+const collect = (value: string, previous: string[]): string[] => [...previous, value];
+
+/** The minimums asked for, checked before anything is filmed. */
+function minimums(texts: readonly string[]): { dimension: Dimension | 'overall'; score: number }[] {
+  return texts.map((text) => {
+    const minimum = parseMinQuality(text);
+    if (minimum === null) {
+      throw new CliError(
+        `--min-quality ${text}: expected a score out of 100, a grade (excellent, good, fair, poor), or <dimension>=either`,
+      );
+    }
+    return minimum;
+  });
+}
+
+/**
+ * Print the profile and its file; a score under a minimum asked for fails the command,
+ * after the profile is written and printed.
+ */
 function report(
   out: Output,
   file: string,
-  profile: { verdict: { ok: boolean; reasons: string[] } },
+  profile: CalibrationProfile,
   lines: string[],
+  wanted: readonly { dimension: Dimension | 'overall'; score: number }[],
 ): void {
-  out.note(`wrote ${file}`);
-  const verdict = profile.verdict.ok
-    ? out.colors.success('calibrated')
-    : out.colors.error('calibration failed:');
+  const short = wanted.flatMap(({ dimension, score }) => {
+    const got =
+      dimension === 'overall'
+        ? profile.quality.score
+        : (profile.quality.dimensions[dimension]?.score ?? null);
+    return got !== null && got >= score
+      ? []
+      : [
+          `${dimension} ${got === null ? 'not scored' : String(got)}, under the minimum of ${String(score)}`,
+        ];
+  });
   out.result(
-    { ...profile, file },
+    { ...profile, file, below_minimum: short },
     [
       ...lines,
-      `${verdict} ${out.colors.path(file)}`,
-      ...profile.verdict.reasons.map((reason) => `  ${reason}`),
+      '',
+      `wrote ${out.colors.path(file)}`,
+      ...short.map((each) => `${out.colors.error('below minimum:')} ${each}`),
     ].join('\n'),
   );
-  if (!profile.verdict.ok) {
+  if (short.length > 0) {
     process.exitCode = EXIT_CHECK_FAILED;
   }
 }
@@ -89,13 +127,39 @@ export function registerCalibrate(program: Command): void {
       '--chrome <path>',
       'Chrome executable (default: CHROME_PATH, then the usual install places)',
     )
+    .option(
+      '--min-quality <score>',
+      'fail (exit 1) when the profile scores under this: 0 to 100, a grade, or <dimension>=either; repeatable',
+      collect,
+      [],
+    )
+    .option(
+      '--compare <profiles...>',
+      'compare two calibration.json files score by score against their noise, filming nothing',
+    )
     .addHelpText(
       'after',
-      '\nExit status: 0 when the camera passed, 1 when it missed a control or fell below a floor.\n' +
+      '\nThe profile scores each dimension (delivery, timing, pacing, controls, fidelity, overhead,\n' +
+        'stability) from 0 to 100 by how near the capture came to what the page drew.\n' +
+        'Exit status: 0 when a profile was written, 1 when no run could be filmed or measured or\n' +
+        'the profile scored under --min-quality, 2 on a usage error.\n' +
         '`vidtk audit <take> --calibration <dir>/calibration.json` reads metrics against it.',
     )
     .action(async (opts: CalibrateOptions, command: Command) => {
       const { out } = context(command);
+      const wanted = minimums(opts.minQuality);
+      if (opts.compare !== undefined) {
+        if (opts.compare.length !== 2) {
+          throw new CliError('--compare takes two calibration.json files: before and after');
+        }
+        const [before, after] = opts.compare as [string, string];
+        const result = compareProfiles(readProfile(before), readProfile(after));
+        out.result(
+          { before, after, ...result },
+          compareLines([before, after], result.drift, result.changes).join('\n'),
+        );
+        return;
+      }
       const dir = opts.from ?? opts.out ?? join('out', 'calibrate', opts.backend);
       const file = join(dir, CALIBRATION_FILE);
       const log = (line: string): void => {
@@ -109,10 +173,11 @@ export function registerCalibrate(program: Command): void {
           log,
         });
         writeJsonAtomic(file, profile);
-        report(out, file, profile, terminalProfileLines(profile));
+        report(out, file, profile, terminalProfileLines(profile), wanted);
         return;
       }
       let runs: number[] | undefined;
+      const errors = new Map<number, string[]>();
       if (opts.from === undefined) {
         const backend = guiBackend(opts.backend);
         if (backend === undefined) {
@@ -130,9 +195,12 @@ export function registerCalibrate(program: Command): void {
           log,
         });
         runs = filmed.map((each) => each.run);
+        for (const each of filmed) {
+          errors.set(each.run, each.errors);
+        }
       }
-      const profile = await profileCalibration(dir, runs, log);
+      const profile = await profileCalibration(dir, runs, log, errors);
       writeJsonAtomic(file, profile);
-      report(out, file, profile, guiProfileLines(profile));
+      report(out, file, profile, guiProfileLines(profile), wanted);
     });
 }

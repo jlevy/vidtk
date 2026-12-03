@@ -24,26 +24,30 @@ import { CliError } from '../core/errors.js';
 import { writeFileAtomic } from '../core/fsutil.js';
 import { STAGE_DIR } from '../core/paths.js';
 import { DEFAULTS } from '../core/settings.js';
+import { CALIBRATION_VERSION, type Stats, stats } from '../measure/calibration.js';
 import {
-  CALIBRATION_VERSION,
   type CalibrationProfile,
+  type Cause,
+  combine,
+  type Dimension,
+  GRADE_MIN,
   measureOf,
-  type Stats,
-  stats,
-} from '../measure/calibration.js';
-import { measureText } from './report.js';
+  type Quality,
+} from '../measure/quality.js';
+import { causeLines, qualityTable } from './report.js';
 
 /** The script, under the package's `stage/` directory. */
 export const TERMINAL_SCRIPT = 'calibrate-terminal.mjs';
 
 /**
- * The most a cast's time for a line may be off, p95, before the calibration fails: one
- * frame at the render's default rate (`video.fps`), since an error under a frame moves
- * output by at most one frame in the video. asciinema 3.2.1 on an M-series Mac was off by
- * 0.4 to 1.2 ms at p95 and at most 5.9 ms, in three runs at load average 12
- * (docs/project/research/research-2026-12-02-capture-calibration.md).
+ * A frame of the render at its default rate (`video.fps`), the unit a cast's timing and
+ * pacing are scored in: a line is in the right frame when its time is within half of one
+ * of the script's, once the clocks' offset is out. asciinema 3.2.1 on an M-series Mac was
+ * off by 0.4 to 1.2 ms at p95 and at most 5.9 ms, in three runs at load average 12
+ * (docs/project/research/research-2026-12-02-capture-calibration.md), all inside half a
+ * frame (8.3 ms at 60 fps).
  */
-export const TERMINAL_ERROR_FLOOR_MS = 1000 / DEFAULTS.video.fps;
+export const TERMINAL_FRAME_MS = 1000 / DEFAULTS.video.fps;
 
 /** What the script's header says it will write. */
 export interface ScriptPlan {
@@ -72,6 +76,13 @@ export interface TerminalRun {
   lines: { expected: number; found: number; delivered_pct: number };
   /** The cast's time for each counter line less the script's, after their median difference. */
   timestamp_error_ms: Stats;
+  /** Counter lines whose time is within half a render frame of the script's: in the right frame. */
+  timing: { lines: number; within_half_frame: number };
+  /**
+   * Each interval between consecutive counter lines in the cast against the script's,
+   * in render frames: pairs that round to the same, and the mean difference.
+   */
+  pacing: { pairs: number; matched: number; mean_error_frames: number | null };
   /** The script's own lateness against its schedule, which the cast cannot be blamed for. */
   script_late_ms: Stats;
   bursts: { events_max: number; spread_max_ms: number | null };
@@ -154,6 +165,16 @@ export function profileTerminalRun(run: number, castText: string): TerminalRun {
   }
   const burstLines = [...byBurst.values()];
   const expected = p.count + p.bursts * p.burst_lines;
+  const deviations = offsets.map((value) => Math.abs(value - offset));
+  let matched = 0;
+  let errorFrames = 0;
+  for (let i = 1; i < counters.length; i++) {
+    const cast = (counters[i]!.cast_ms - counters[i - 1]!.cast_ms) / TERMINAL_FRAME_MS;
+    const written = (counters[i]!.written_ms - counters[i - 1]!.written_ms) / TERMINAL_FRAME_MS;
+    matched += Math.round(cast) === Math.round(written) ? 1 : 0;
+    errorFrames += Math.abs(cast - written);
+  }
+  const pairs = Math.max(0, counters.length - 1);
   return {
     run,
     plan: p,
@@ -162,7 +183,16 @@ export function profileTerminalRun(run: number, castText: string): TerminalRun {
       found: lines.length,
       delivered_pct: round1((100 * lines.length) / expected),
     },
-    timestamp_error_ms: stats(offsets.map((value) => Math.abs(value - offset))),
+    timestamp_error_ms: stats(deviations),
+    timing: {
+      lines: deviations.length,
+      within_half_frame: deviations.filter((value) => value <= TERMINAL_FRAME_MS / 2).length,
+    },
+    pacing: {
+      pairs,
+      matched,
+      mean_error_frames: pairs === 0 ? null : Math.round((100 * errorFrames) / pairs) / 100,
+    },
     script_late_ms: stats(
       first === undefined
         ? []
@@ -194,6 +224,7 @@ export function profileTerminalRun(run: number, castText: string): TerminalRun {
 /** The measures of a terminal profile, by name, from each run. */
 const TERMINAL_MEASURES: Record<string, (run: TerminalRun) => number | null> = {
   delivered_pct: (run) => run.lines.delivered_pct,
+  pacing_error_frames: (run) => run.pacing.mean_error_frames,
   timestamp_error_median_ms: (run) => run.timestamp_error_ms.median,
   timestamp_error_p95_ms: (run) => run.timestamp_error_ms.p95,
   timestamp_error_max_ms: (run) => run.timestamp_error_ms.max,
@@ -205,7 +236,52 @@ export type TerminalProfile = CalibrationProfile<TerminalRun> & {
   render: { fps: number; frame_ms: number };
 };
 
-/** Aggregate a terminal calibration's runs into its profile, with its verdict. */
+/** A terminal run's score on each dimension it has, from 0 to 1. */
+function terminalRunScores(run: TerminalRun): Partial<Record<Dimension, number | null>> {
+  return {
+    delivery: run.lines.expected === 0 ? null : Math.min(1, run.lines.found / run.lines.expected),
+    timing: run.timing.lines === 0 ? null : run.timing.within_half_frame / run.timing.lines,
+    pacing: run.pacing.pairs === 0 ? null : run.pacing.matched / run.pacing.pairs,
+  };
+}
+
+/** The likely causes of each dimension below good, and what to try. */
+function terminalCauses(quality: Quality, runs: readonly TerminalRun[]): Cause[] {
+  const causes: Cause[] = [];
+  const weak = (dimension: Dimension): boolean =>
+    (quality.dimensions[dimension]?.score ?? 100) < GRADE_MIN.good;
+  if (weak('delivery')) {
+    const lost = runs.filter((run) => run.lines.found < run.lines.expected);
+    causes.push({
+      dimension: 'delivery',
+      cause: `the cast lost lines the script wrote in ${String(lost.length)} of ${String(runs.length)} runs`,
+      remedy: 'check the recorder: `vidtk doctor` names the asciinema it uses',
+    });
+  }
+  if (weak('timing') || weak('pacing')) {
+    causes.push({
+      dimension: weak('timing') ? 'timing' : 'pacing',
+      cause: `the cast's times were off by up to ${String(Math.max(...runs.map((run) => run.timestamp_error_ms.max ?? 0)))} ms`,
+      remedy: 'calibrate with less else running',
+    });
+  }
+  if (runs.length < 2) {
+    causes.push({
+      dimension: 'stability',
+      cause: 'one run has no noise floor',
+      remedy: 'take two or more repeats (--repeats 3)',
+    });
+  } else if (weak('stability')) {
+    causes.push({
+      dimension: 'stability',
+      cause: `the runs' overall scores spread ${String(quality.spread ?? 0)} points`,
+      remedy: 'take more repeats',
+    });
+  }
+  return causes;
+}
+
+/** Aggregate a terminal calibration's runs into its profile. */
 export function terminalProfile(
   runs: readonly TerminalRun[],
   engine: string | null,
@@ -213,20 +289,21 @@ export function terminalProfile(
   const measures = Object.fromEntries(
     Object.entries(TERMINAL_MEASURES).map(([name, of]) => [name, measureOf(runs.map(of))]),
   );
-  const rate = runs[0]?.plan.rate_hz ?? DEFAULTS.video.fps;
-  const reasons = runs.flatMap((run) => [
-    ...(run.lines.found < run.lines.expected
-      ? [
-          `run ${String(run.run)}: the cast holds ${String(run.lines.found)} of the ${String(run.lines.expected)} lines the script wrote`,
-        ]
-      : []),
-    ...((run.timestamp_error_ms.p95 ?? 0) > TERMINAL_ERROR_FLOOR_MS
-      ? [
-          `run ${String(run.run)}: the cast's times are off by ${String(run.timestamp_error_ms.p95)} ms at p95, over the floor of ${TERMINAL_ERROR_FLOOR_MS.toFixed(1)} ms (a frame)`,
-        ]
-      : []),
-  ]);
+  const m = measures;
+  const fixed = (value: number | null | undefined, digits = 1): string =>
+    value == null ? '?' : value.toFixed(digits);
+  const quality = combine(
+    runs.map(terminalRunScores),
+    {
+      delivery: `${fixed(m.delivered_pct?.median)}% of the lines the script wrote`,
+      timing: `p95 ${fixed(m.timestamp_error_p95_ms?.median)} ms from the script's times, half a frame ${(TERMINAL_FRAME_MS / 2).toFixed(1)} ms`,
+      pacing: `intervals off by ${fixed(m.pacing_error_frames?.median, 2)} frames on average`,
+    },
+    runs.length,
+  );
   const p95s = runs.map((run) => run.timestamp_error_ms.p95).filter((v): v is number => v !== null);
+  const latency = p95s.length === 0 ? null : Math.max(...p95s);
+  const grade = quality.grade ?? 'poor';
   return {
     kind: 'vidtk.calibration',
     calibration_version: CALIBRATION_VERSION,
@@ -235,36 +312,51 @@ export function terminalProfile(
     window: null,
     engine,
     repeats: runs.length,
-    expected_interval_ms: round1(1000 / rate),
-    refresh_hz: rate,
-    measures,
+    expected_interval_ms: round1(TERMINAL_FRAME_MS),
+    refresh_hz: DEFAULTS.video.fps,
+    summary:
+      `${grade.charAt(0).toUpperCase()}${grade.slice(1)} (${fixed(quality.score, 0)}): trust output timing to ±${fixed(latency)} ms` +
+      (latency !== null && latency <= TERMINAL_FRAME_MS / 2
+        ? `, inside a frame (${TERMINAL_FRAME_MS.toFixed(1)} ms at ${String(DEFAULTS.video.fps)} fps).`
+        : `; not single frames at ${String(DEFAULTS.video.fps)} fps.`),
+    quality,
     resolution: {
-      latency_ms: p95s.length === 0 ? null : Math.max(...p95s),
+      latency_ms: latency,
       stall_frames: null,
-      hitch_ms_per_s: null,
+      stall_frames_median: null,
+      missed_in_window: [],
       dropped_pct: null,
+      hitch_ms_per_s: null,
+      stall_size_error_frames: null,
+      transition_ms: null,
+      flash: null,
+      shift: null,
     },
-    floors: {
-      delivered_pct: 100,
-      timestamp_error_p95_ms: round1(TERMINAL_ERROR_FLOOR_MS),
-    },
-    verdict: { ok: reasons.length === 0, reasons },
+    causes: terminalCauses(quality, runs),
+    measures,
+    failed_runs: [],
     runs: [...runs],
-    render: { fps: DEFAULTS.video.fps, frame_ms: round1(1000 / DEFAULTS.video.fps) },
+    render: { fps: DEFAULTS.video.fps, frame_ms: round1(TERMINAL_FRAME_MS) },
   };
 }
 
 /** The profile as lines for a person. */
 export function terminalProfileLines(profile: TerminalProfile): string[] {
   const m = profile.measures;
+  const fixed = (value: number | null | undefined, digits = 1): string =>
+    value == null ? '?' : value.toFixed(digits);
   return [
     `terminal calibration, ${profile.engine ?? 'asciinema'}, ${String(profile.repeats)} runs`,
-    `  lines            delivered ${measureText(m.delivered_pct, '%')}`,
-    `  timestamp error  median ${measureText(m.timestamp_error_median_ms, ' ms')}, p95 ` +
-      `${measureText(m.timestamp_error_p95_ms, ' ms')}, max ${measureText(m.timestamp_error_max_ms, ' ms')}`,
-    `  bursts           spread at most ${measureText(m.burst_spread_max_ms, ' ms')}`,
-    `  script           late ${measureText(m.script_late_p95_ms, ' ms')} at p95 against its own schedule`,
-    `  render           at most one frame more, ${String(profile.render.frame_ms)} ms at ${String(profile.render.fps)} fps`,
+    profile.summary,
+    '',
+    'What this calibration can measure:',
+    `  output timing     to ±${fixed(profile.resolution.latency_ms)} ms (p95), a frame is ${String(profile.render.frame_ms)} ms at ${String(profile.render.fps)} fps`,
+    `  bursts            a burst's lines spread over at most ${fixed(m.burst_spread_max_ms?.median)} ms`,
+    `  the script        late ${fixed(m.script_late_p95_ms?.median)} ms at p95 against its own schedule, which the cast is not blamed for`,
+    `  the render        adds at most one frame, which \`vidtk verify\` checks frame by frame`,
+    '',
+    ...qualityTable(profile),
+    ...causeLines(profile),
   ];
 }
 

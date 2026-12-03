@@ -1,6 +1,6 @@
 /**
  * The calibration stage's frame decoder (src/measure/barcode.ts) on synthetic frames
- * painted from the page's own constants (the committed fixture's snapshot): a clean frame
+ * painted from the page's own constants (the committed fixture's page record): a clean frame
  * reads, and a torn frame, a blend of two frames, a wrong CRC, and a wrong guard never
  * read as a third id.
  */
@@ -23,7 +23,13 @@ import {
 } from '../src/measure/barcode.js';
 import { ANALYSIS_SCALE } from '../src/measure/calibration.js';
 
-const FIXTURE = join(import.meta.dirname, 'fixtures', 'calibration', 'run-1.snapshot.json');
+const FIXTURE = join(
+  import.meta.dirname,
+  'fixtures',
+  'calibration',
+  'run-1.take',
+  'page-record.json',
+);
 const snapshot = JSON.parse(readFileSync(FIXTURE, 'utf8')) as {
   constants: unknown;
   geometry: { viewport: { w: number; h: number } };

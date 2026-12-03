@@ -1,18 +1,21 @@
 /**
- * Make the calibration fixture (`tests/fixtures/calibration/`) from a real calibration
- * directory (`vidtk calibrate --out`): one step of one run, trimmed to that step's records
- * and the page's frames around it, with each kept frame read at the analysis size
- * (`ANALYSIS_SCALE`, the way `vidtk calibrate` reads a take) and stored as PNG. Frames
- * already at the analysis size are read in-process (src/measure/rgb.ts), so the golden
- * session and the unit tests measure the fixture where ffmpeg is not installed; making it
- * needs ffmpeg.
+ * Make a calibration fixture (`tests/fixtures/calibration` and its siblings) from a real calibration
+ * directory (`vidtk calibrate --out`): one step of one run, its frames trimmed to a window
+ * around the cue's defect, each read at the analysis size (`ANALYSIS_SCALE`, the way
+ * `vidtk calibrate` reads a take) and stored as PNG. Frames already at the analysis size
+ * are read in-process (src/measure/rgb.ts), so the golden session and the unit tests
+ * measure a fixture where ffmpeg is not installed; making one needs ffmpeg.
  *
- *   node dist/scripts/calibration-fixture.js <calibration dir> <run> <cue> <out dir>
+ *   node dist/scripts/calibration-fixture.js <calibration dir> <run> <cue> <out dir> [<before ms> <after ms>]
  *
- * The take record keeps what the profile reads; its settings, which name nothing the
- * profile uses, are dropped, and its scenario is named by file name alone. The page's
- * cues, defects, and inputs outside the kept frames are dropped, so the fixture's profile
- * judges the one control it filmed.
+ * The window runs from `before` ms before the page drew the cue's first defect (its first
+ * frame, for a cue with none) to `after` ms after it, on the take's clock; with no window,
+ * the whole step. Every other record of the step is kept, its closing scans and end among
+ * them, so its hold still starts and ends where it did. The take record keeps what the
+ * profile reads; its settings, which name nothing the profile uses, are dropped, and its
+ * scenario is named by file name alone. The page's log is trimmed to the frames around the
+ * kept ones, and its cues, defects, inputs, and the cues its constants declare to the
+ * one kept, so the fixture's profile judges the one control it filmed.
  */
 
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -28,7 +31,7 @@ import { eachRgbFrame } from '../src/measure/rgb.js';
 
 /** Records kept from before the step's first record, for the frames that lead into it. */
 const LEAD_S = 0.1;
-/** Page frames kept either side of the kept records, for the frames the camera delivered late. */
+/** The page frames kept either side of the kept records, for the frames the camera delivered late. */
 const PAGE_MARGIN_MS = 250;
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
@@ -132,9 +135,11 @@ const TAKE_KEPT = [
 ] as const;
 
 async function main(): Promise<void> {
-  const [dir, runText, cue, out] = process.argv.slice(2);
+  const [dir, runText, cue, out, beforeText, afterText] = process.argv.slice(2);
   if (dir === undefined || runText === undefined || cue === undefined || out === undefined) {
-    throw new Error('usage: calibration-fixture <calibration dir> <run> <cue> <out dir>');
+    throw new Error(
+      'usage: calibration-fixture <calibration dir> <run> <cue> <out dir> [<before ms> <after ms>]',
+    );
   }
   const files = runFiles(dir, Number(runText), 'on');
   const records = readTrack(join(files.take, 'track.jsonl'));
@@ -154,12 +159,31 @@ async function main(): Promise<void> {
   const to = end.t;
   const inWindow = (record: TrackRecord): boolean =>
     typeof record.t === 'number' && record.t >= from && record.t <= to;
-  const frames = ofKind(records, 'frame').filter(inWindow);
+  const snapshot = readSnapshot(files.record);
+  const take = records.find((record) => record.kind === 'take') as Record<string, unknown>;
+  const epoch = (take.clock as { epoch_ms: number }).epoch_ms;
+  const pageMs = (i: number): number => snapshot.time_origin_ms + snapshot.frames.t[i]! - epoch;
+  // The frames kept: the cue's window, or the whole step.
+  const kept = snapshot.cues.find((each) => each.name === cue);
+  const defect = snapshot.defects.find(
+    (each) => each.cue === kept?.seq && (each.kind !== 'shift' || each.dx > 0),
+  );
+  const at = defect?.frame ?? kept?.start_frame ?? null;
+  const window =
+    beforeText === undefined || at === null
+      ? null
+      : {
+          from: pageMs(at - snapshot.frames.first_id) / 1000 - Number(beforeText) / 1000,
+          to: pageMs(at - snapshot.frames.first_id) / 1000 + Number(afterText ?? beforeText) / 1000,
+        };
+  const frames = ofKind(records, 'frame')
+    .filter(inWindow)
+    .filter((frame) => window === null || (frame.t >= window.from && frame.t <= window.to));
+  const span = { from: frames[0]?.t ?? from, to: frames.at(-1)?.t ?? to };
 
   const fixture = runFiles(out, 1, 'on');
   rmSync(out, { recursive: true, force: true });
   mkdirSync(join(fixture.take, 'frames'), { recursive: true });
-  const snapshot = readSnapshot(files.snapshot);
   const { viewport } = snapshot.geometry;
   const size = {
     width: Math.round(viewport.w * ANALYSIS_SCALE),
@@ -176,10 +200,14 @@ async function main(): Promise<void> {
     },
   );
 
-  const take = records.find((record) => record.kind === 'take') as Record<string, unknown>;
   const nameOf = new Map(frames.map((frame, i) => [frame.file, names[i]]));
-  const kept = records
-    .filter((record) => record.kind !== 'take' && inWindow(record))
+  const keptRecords = records
+    .filter(
+      (record) =>
+        record.kind !== 'take' &&
+        inWindow(record) &&
+        (record.kind !== 'frame' || nameOf.has((record as { file: string }).file)),
+    )
     .map((record) =>
       record.kind === 'frame'
         ? { ...record, file: nameOf.get((record as { file: string }).file) }
@@ -192,7 +220,7 @@ async function main(): Promise<void> {
   };
   writeFileAtomic(
     join(fixture.take, 'track.jsonl'),
-    [takeRecord, ...kept].map((record) => JSON.stringify(record)).join('\n') + '\n',
+    [takeRecord, ...keptRecords].map((record) => JSON.stringify(record)).join('\n') + '\n',
   );
   const receipt = JSON.parse(readFileSync(join(files.take, 'receipt.json'), 'utf8')) as Record<
     string,
@@ -204,13 +232,13 @@ async function main(): Promise<void> {
     tools: receipt.tools,
   });
 
-  // The page's frames around the kept records, on the take's clock.
-  const epoch = (take.clock as { epoch_ms: number }).epoch_ms;
-  const pageMs = (i: number): number => snapshot.time_origin_ms + snapshot.frames.t[i]! - epoch;
+  // The page's frames around the kept frames, on the take's clock.
   const ids = snapshot.frames.t
     .map((_, i) => i)
     .filter(
-      (i) => pageMs(i) >= from * 1000 - PAGE_MARGIN_MS && pageMs(i) <= to * 1000 + PAGE_MARGIN_MS,
+      (i) =>
+        pageMs(i) >= span.from * 1000 - PAGE_MARGIN_MS &&
+        pageMs(i) <= span.to * 1000 + PAGE_MARGIN_MS,
     );
   const lo = ids[0]!;
   const hi = ids.at(-1)!;
@@ -218,28 +246,36 @@ async function main(): Promise<void> {
   const last = snapshot.frames.first_id + hi;
   const inRange = (frame: number | null | undefined): boolean =>
     typeof frame === 'number' && frame >= first && frame <= last;
-  const raw = JSON.parse(readFileSync(files.snapshot, 'utf8')) as Record<string, unknown> & {
+  const raw = JSON.parse(readFileSync(files.record, 'utf8')) as Record<string, unknown> & {
+    constants: Record<string, unknown> & { cues: Record<string, unknown> };
     frames: { t: number[]; cb: number[]; work: number[] };
+    cues: { name: string; start_frame?: number | null }[];
+    defects: { frame: number; cue?: number }[];
   };
-  const pageFrom = from * 1000 + epoch - snapshot.time_origin_ms - PAGE_MARGIN_MS;
-  const pageTo = to * 1000 + epoch - snapshot.time_origin_ms + PAGE_MARGIN_MS;
-  writeJsonAtomic(fixture.snapshot, {
+  const pageFrom = span.from * 1000 + epoch - snapshot.time_origin_ms - PAGE_MARGIN_MS;
+  const pageTo = span.to * 1000 + epoch - snapshot.time_origin_ms + PAGE_MARGIN_MS;
+  const cues = raw.cues.filter((each) => each.name === cue);
+  writeJsonAtomic(fixture.record, {
     ...raw,
+    constants: {
+      ...raw.constants,
+      cues: Object.fromEntries(Object.entries(raw.constants.cues).filter(([name]) => name === cue)),
+    },
     frames: {
       first_id: first,
       t: raw.frames.t.slice(lo, hi + 1),
       cb: raw.frames.cb.slice(lo, hi + 1),
       work: raw.frames.work.slice(lo, hi + 1),
     },
-    cues: (raw.cues as { start_frame?: number | null }[]).filter((c) => inRange(c.start_frame)),
-    defects: (raw.defects as { frame: number }[]).filter((d) => inRange(d.frame)),
+    cues,
+    defects: raw.defects.filter((d) => d.cue === kept?.seq && inRange(d.frame)),
     inputs: (raw.inputs as { t: number }[]).filter((i) => i.t >= pageFrom && i.t <= pageTo),
     layout_shifts: (raw.layout_shifts as { t?: number }[] | undefined)?.filter(
       (shift) => typeof shift.t === 'number' && shift.t >= pageFrom && shift.t <= pageTo,
     ),
   });
   console.log(
-    `${out}: step ${String(begin.step)} (${cue}), ${String(frames.length)} frames, page frames ${String(first)} to ${String(last)}`,
+    `${out}: step ${String(begin.step)} (${cue}), ${String(frames.length)} frames from ${span.from.toFixed(3)} to ${span.to.toFixed(3)} s, page frames ${String(first)} to ${String(last)}`,
   );
 }
 

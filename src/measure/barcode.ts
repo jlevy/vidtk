@@ -82,13 +82,34 @@ export const ZERO_MAX_LUMA = 96;
  */
 export const BAR_MAX_DISTANCE = 60;
 
-/** Patches read down the colour bar, evenly spaced; all must agree. */
+/**
+ * Patches read down the colour bar, evenly spaced; all must agree. Eight, 102.5 CSS px
+ * apart down an 820 px viewport: a frame torn anywhere from inside the frame row's read
+ * cells (y 13) to the last patch (y 772) splits the bar or sets a barcode row against it,
+ * so it reads as unreadable (tests/calibrate.test.ts tears a frame at every analysis row).
+ * A tear in the 47 px below the last patch, the panel's lower part, reads as the frame
+ * above it; more patches would narrow that band, by half for each doubling. No frame of
+ * the six Chrome runs profiled (docs/project/research/research-2026-12-02-capture-calibration.md)
+ * was torn.
+ */
 export const BAR_PATCHES = 8;
 
-/** CSS pixels a bar patch covers: the bar's middle half across, this tall. */
+/**
+ * CSS pixels a bar patch covers: the bar's middle half across, this tall, so a patch is 4
+ * by 2 image pixels at `ANALYSIS_SCALE` (src/measure/calibration.ts). Patches 4, 8, and 16
+ * CSS px tall all read within 1.4 of their colour over the 2,613 frames of the first runs
+ * of the two Chrome profiles; 8 averages twice the pixels of 4 for a camera noisier than
+ * Chrome's JPEG q90, and keeps a patch a twelfth of the gap between two.
+ */
 export const BAR_PATCH_CSS_PX = 8;
 
-/** CSS pixels kept clear of the marker's edges when its colour is read. */
+/**
+ * CSS pixels kept clear of the marker's edges when its colour is read: two image pixels
+ * at `ANALYSIS_SCALE`, so the mean takes no pixel the black band beside the marker blends
+ * into when a frame is scaled or rings at the edge. Over the same 2,613 frames every inset
+ * from 0 to 12 read within 1.4 of the marker's colour; the inset is for a camera whose
+ * frame lands a pixel off, and leaves 10 by 8 pixels to average.
+ */
 export const MARKER_INSET_CSS_PX = 8;
 
 /** The marker reads as the nearest of its three colours within this distance. */

@@ -5,8 +5,8 @@
  */
 
 import type { Metrics } from './take.js';
-import type { Box, StepMetrics } from './analyse.js';
-import type { Resolution } from './calibration.js';
+import { type Box, DROP_WINDOW_MS, type StepMetrics } from './analyse.js';
+import type { Resolution } from './quality.js';
 
 const ms = (value: number): string => `${String(Math.round(value))} ms`;
 const box = (b: Box): string =>
@@ -42,16 +42,35 @@ const BELOW = 'below resolution';
 const resolved = (value: number, floor: number | null | undefined, text: string): string =>
   floor != null && value <= floor ? BELOW : text;
 
+/** The resolution fields a step's metrics are read against. */
+type StepResolution = Pick<
+  Resolution,
+  'latency_ms' | 'stall_frames' | 'missed_in_window' | 'dropped_pct' | 'hitch_ms_per_s'
+>;
+
+/**
+ * The most frames the camera alone made look missed in a window of at least `slots` page
+ * frames (the smallest it counted that is no shorter), or null past its longest window.
+ */
+function cameraMissed(resolution: StepResolution, slots: number): number | null {
+  const window = resolution.missed_in_window.find((each) => each.slots >= slots);
+  return window?.missed ?? null;
+}
+
 /**
  * A step's measured frames, each line indented to sit under the step's own line. Every
  * time on the frames line counts from the step's anchor, the page's own included. With a
- * camera's resolution (`vidtk audit --calibration`), a metric no larger than it, which
- * the camera's own noise could make, reads "below resolution".
+ * camera's resolution (`vidtk audit --calibration`), a metric the camera's own error
+ * could make reads "below resolution", each compared like with like: a latency with the
+ * capture times' spread; a step's pacing as a whole, when its longest stall is no longer
+ * than any the camera made alone and it missed no more frames than the camera alone made
+ * look missed in a window of the step's length; and its dropped percentage and hitch
+ * rate, which are averages, only over a step of at least `DROP_WINDOW_MS` of motion.
  */
 export function stepMetricLines(
   step: StepMetrics,
   indent = '     ',
-  resolution: Resolution | null = null,
+  resolution: StepResolution | null = null,
   interval_ms: number | null = null,
 ): string[] {
   const r = resolution;
@@ -72,13 +91,40 @@ export function stepMetricLines(
   }
   const pacing = step.pacing;
   if (pacing !== null) {
-    lines.push(
-      `pacing: ${plural(pacing.intervals_ms.length + pacing.runs, 'change')} over ${ms(pacing.motion_ms)}, ` +
-        `longest stall ${resolved(interval_ms === null ? Number.POSITIVE_INFINITY : Math.round(pacing.longest_stall_ms / interval_ms) - 1, r?.stall_frames, ms(pacing.longest_stall_ms))}, ` +
-        `${plural(pacing.missed_frames, 'frame')} missed, ` +
-        `hitch ${resolved(pacing.hitch_ms_per_s, r?.hitch_ms_per_s, `${String(Math.round(pacing.hitch_ms_per_s))} ms/s`)}, ` +
-        `dropped ${resolved(pacing.dropped_pct.worst, r?.dropped_pct, `${String(pacing.dropped_pct.worst)}% worst`)}, ${String(pacing.dropped_pct.p95)}% p95`,
-    );
+    const changes = `pacing: ${plural(pacing.intervals_ms.length + pacing.runs, 'change')} over ${ms(pacing.motion_ms)}`;
+    // The step's page frames: each interval, and each frame it missed.
+    const slots = pacing.intervals_ms.length + pacing.missed_frames;
+    const stallFrames =
+      interval_ms === null
+        ? null
+        : Math.max(0, Math.round(pacing.longest_stall_ms / interval_ms) - 1);
+    const cameraAlone = r === null ? null : cameraMissed(r, slots);
+    const long = pacing.motion_ms >= DROP_WINDOW_MS;
+    if (
+      r !== null &&
+      pacing.missed_frames > 0 &&
+      stallFrames !== null &&
+      r.stall_frames !== null &&
+      stallFrames <= r.stall_frames &&
+      cameraAlone !== null &&
+      pacing.missed_frames <= cameraAlone
+    ) {
+      lines.push(
+        `${changes}, ${plural(pacing.missed_frames, 'frame')} missed: ${BELOW}, ` +
+          `the camera alone made ${String(cameraAlone)} look missed in ${String(slots)}`,
+      );
+    } else {
+      const dropped =
+        r !== null && long && r.dropped_pct !== null && pacing.dropped_pct.worst <= r.dropped_pct
+          ? BELOW
+          : `${String(pacing.dropped_pct.worst)}% worst, ${String(pacing.dropped_pct.p95)}% p95`;
+      lines.push(
+        `${changes}, longest stall ${ms(pacing.longest_stall_ms)}, ` +
+          `${plural(pacing.missed_frames, 'frame')} missed, ` +
+          `hitch ${resolved(long ? pacing.hitch_ms_per_s : Number.POSITIVE_INFINITY, r?.hitch_ms_per_s, `${String(Math.round(pacing.hitch_ms_per_s))} ms/s`)}, ` +
+          `dropped ${dropped}`,
+      );
+    }
   }
   for (const flash of step.flashes) {
     lines.push(

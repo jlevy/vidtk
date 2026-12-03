@@ -156,21 +156,35 @@ export interface GuiTakeOptions {
   /**
    * Run with the page still open, once the camera has stopped and before the engine
    * closes, for what only the page can say about the take, such as the calibration
-   * stage's own record of the frames it drew (src/calibrate/film.ts). A failure fails the
-   * take.
+   * stage's own record of the frames it drew (src/calibrate/film.ts). `takeDir` is the
+   * take being written, which is published or kept whole with what this writes into it
+   * (`PAGE_RECORD_FILE`). A failure fails the take.
    */
-  beforeClose?: (page: Transport) => Promise<void>;
+  beforeClose?: (page: Transport, takeDir: string) => Promise<void>;
 }
 
 /** The take directory's receipt. */
 export const takeReceiptPath = (takeDir: string): string => join(takeDir, 'receipt.json');
 
 /**
+ * The page's own record of a take, which a `beforeClose` hook writes into the take
+ * (`vidtk calibrate`'s snapshot of the frames the page drew), so the record and the
+ * frames it describes are published, replaced, or kept together.
+ */
+export const PAGE_RECORD_FILE = 'page-record.json';
+
+/**
  * The files a take directory may hold besides `frames/`: what a take writes, and the
  * metrics `vidtk audit` writes into it. A retake replaces the whole directory, so the
  * metrics of the take it replaces go with it.
  */
-const TAKE_FILES: readonly string[] = ['receipt.json', 'track.jsonl', 'failure.png', METRICS_FILE];
+const TAKE_FILES: readonly string[] = [
+  'receipt.json',
+  'track.jsonl',
+  'failure.png',
+  METRICS_FILE,
+  PAGE_RECORD_FILE,
+];
 
 /** Only directories and files a GUI take produced can be replaced on a retake. */
 function takeDestination(out: string): 'absent' | 'empty' | 'take' {
@@ -560,7 +574,7 @@ async function recordGuiTake(
     }
     if (options.beforeClose !== undefined) {
       try {
-        await options.beforeClose(opened);
+        await options.beforeClose(opened, out);
       } catch (error) {
         failures.push(`before close: ${error instanceof Error ? error.message : String(error)}`);
       }
