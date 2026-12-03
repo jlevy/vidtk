@@ -5,7 +5,7 @@ title: "Phase 2: GUI backends (Chrome and macOS)"
 kind: epic
 status: in_progress
 priority: 2
-version: 21
+version: 24
 delegate: claude-code@spud10
 labels: []
 dependencies: []
@@ -29,9 +29,12 @@ child_order_hints:
   - is-01m8whyhhm7kc65890rpe9xgas
   - is-01m8whyk0h7thep3mjhaetsgph
   - is-01m8wnt825zweewx5fz6ce0428
+  - is-01m8wq7wpa04tjcybdx8fv6yjj
+  - is-01m8wq7xftdgfcxj971yvqkr0w
+  - is-01m8wq7ydhf8gcykyeg56hdxzx
 hold: null
 hold_until: null
 created_at: 2026-12-02T18:19:25.570Z
-updated_at: 2026-12-03T00:45:34.147Z
+updated_at: 2026-12-03T01:10:31.593Z
 started_at: 2026-12-02T18:22:45.157Z
 ---

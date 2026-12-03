@@ -5,17 +5,17 @@ title: Stabilize and verify vidtk main stack and downstream submodules
 kind: task
 status: in_progress
 priority: 1
-version: 3
+version: 4
 delegate: codex-vidtk-stabilization
 labels: []
 dependencies: []
 hold: null
 hold_until: null
 created_at: 2026-12-03T00:33:13.769Z
-updated_at: 2026-12-03T00:39:54.033Z
+updated_at: 2026-12-03T01:28:03.581Z
 started_at: 2026-12-03T00:33:25.887Z
 ---
 
 ## Notes
 
-Scope: stabilize and merge vidtk stack 7, verify FDU and Metabrowser at durable submodule pins, and leave main usable without publishing a release. At review start: #3 c92f696 fixes publish findings; the separate gui worktree is propagating it into #5. At repo-setup: working changes cover checkout onboarding, changelog footers, GUI receipts, camera failures, take-directory safety, and screenshot retention. Required local scratch /Volumes/spud-ext2 is unavailable. Both downstream sets of demo scenarios passed dry-run or validation; actual new recordings remain pending. Native macOS branch ce7bd25 is required for Metabrowser and is outside the stack.
+User authorized coordinated stabilization, pushes and merges plus scratch on spud-ext1, then asked this session to own the work. Vidtk stack 7 contains #1 → #2 → #3 → #5 → #4 → #6 → #8 → #9. The first six published heads passed every hosted check. The #8 restack restored GitHub merge refs. Its macOS GUI job caught Homebrew ffmpeg without animated WebP. eb24af5 selects and verifies ffmpeg-full and awaits exact-head CI. Local terminal/embed E2E and 79 goldens passed at 56b391d. The prior native d488de9 passed 470 unit tests, 78 goldens, packed read-only zero-install, and real native window plus full tour. The native layer is being reconciled to eb24af5. FDU #249 e09d5d8b passed 21 applicable hosted checks plus a real 2676-frame FDU take at vidtk 03ee3a1 (37 expected and observed changes, zero missing/unexpected). Metabrowser stack 988 preserves #1014 hosting/60fps WebP choices and #1016 fixes locally in b24a4e6d7; real filming on the combined native candidate is in progress with an owner-only sparse image on the authorized scratch drive. Main and final downstream pins remain pending exact-head verification. The verified orphaned Chrome process from the earlier take was terminated.
