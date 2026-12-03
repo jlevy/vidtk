@@ -90,7 +90,7 @@ Quality: 100 of 100 (excellent), 0 short of a capture identical to what was draw
   controls   100.0         excellent  1 of 1 measured near their size
   fidelity   100.0         excellent  100.0% of frames read
 
-Controls, the injected size against what each run measured:
+Controls: the size injected, the size the page drew where it differed, and what each run measured:
   hitch2   2 frames injected; measured 2; score 100
 
 Causes and remedies:

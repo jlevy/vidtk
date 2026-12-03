@@ -61,7 +61,10 @@ export function causeLines(profile: CalibrationProfile): string[] {
       ];
 }
 
-/** Each control's injected size and what each run measured of it, with its scores. */
+/**
+ * Each control's injected size, the size each run's page drew where any differed, and
+ * what each run measured of it, with its scores against what the page drew.
+ */
 function controlLines(runs: readonly RunProfile[]): string[] {
   const cues = [...new Set(runs.flatMap((run) => run.controls.map((control) => control.cue)))];
   return cues.map((cue) => {
@@ -75,8 +78,13 @@ function controlLines(runs: readonly RunProfile[]): string[] {
     const scores = controls.map((control) =>
       fixed(control === undefined ? null : 100 * control.score, 0),
     );
+    const drawn = controls.some(
+      (control) => control !== undefined && control.expected !== control.injected,
+    )
+      ? `, drawn as ${controls.map((control) => (control === undefined ? '-' : String(control.expected))).join(', ')}`
+      : '';
     return (
-      `  ${cue.padEnd(8)} ${String(known.expected)} ${known.unit === 'frames' && known.expected === 1 ? 'frame' : known.unit} injected; measured ${measured}; ` +
+      `  ${cue.padEnd(8)} ${String(known.injected)} ${known.unit === 'frames' && known.injected === 1 ? 'frame' : known.unit} injected${drawn}; measured ${measured}; ` +
       `score ${scores.join(', ')}`
     );
   });
@@ -125,7 +133,7 @@ export function guiProfileLines(profile: CalibrationProfile<RunProfile>): string
     '',
     ...qualityTable(profile),
     '',
-    'Controls, the injected size against what each run measured:',
+    'Controls: the size injected, the size the page drew where it differed, and what each run measured:',
     ...controlLines(profile.runs),
     ...causeLines(profile),
   ];

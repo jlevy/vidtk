@@ -157,7 +157,10 @@ It scores how near the capture came to the page on each dimension, from 0 to 100
 delivery, the share of the page’s frames captured; timing, the share captured within
 half a frame of when the page drew them; pacing, the share of intervals between frames
 that match the page’s to the frame; controls, how near each injected defect’s measured
-size is to its real one; fidelity, overhead, and stability across the runs.
+size is to the size the page drew; fidelity, overhead, and stability across the runs.
+A busy machine can run a hitch’s block long, so the page’s own clock, not the size
+injected, is what the camera is held to, and the report names the stretch as a busy
+machine.
 Each dimension gets a grade from its score, and the overall score weighs them as
 `WEIGHTS` in `src/measure/quality.ts` says, with the bands in `GRADE_MIN` beside it.
 

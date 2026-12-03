@@ -245,14 +245,29 @@ export interface Control {
   step: number | null;
   /** The page frame the defect began at; null when the page never injected it. */
   frame: number | null;
-  /** Whether the camera filmed the frames that show it: the frame before, it, and the frame after. */
-  filmed: boolean;
-  /** The defect's size as the page made it, and as the analysers measured it. */
+  /**
+   * The page frames a reading of it needs that the camera did not capture: for a hitch the
+   * frame before the block, the blocked frame, and the frame after it; for a shift the
+   * frame before it and the frame that shows it; for a flash the flash frame. 0 when the
+   * camera captured them all; null when the page never injected it. The analysers can
+   * still measure a hitch or a shift the camera missed a frame of, from the frames either
+   * side, but the size they read then includes the camera's miss.
+   */
+  camera_missed: number | null;
+  /** The size the cue asked the page for. */
+  injected: number;
+  /**
+   * The size the page drew, by its own record: for a hitch, the frames its own clock
+   * missed across the block (`pageHitchFrames`), which a busy machine stretches past
+   * the injected size; for a shift, the distance the page moved the block; for a flash,
+   * one frame. What the capture is scored against.
+   */
   expected: number;
+  /** The size the analysers measured. */
   measured: number | null;
   /**
-   * How near the measured size is to the injected one, from 0 (not measured) to 1 (the
-   * size it was): `controlScore`.
+   * How near the measured size is to the size the page drew, from 0 (not measured) to 1
+   * (the size it was): `controlScore`.
    */
   score: number;
   /**
@@ -568,7 +583,24 @@ export function changedBox(
 }
 
 /**
- * How near a control's measured size is to the injected one, from 0 to 1: the smaller
+ * The frames a hitch's page missed by its own clock: the gap it saw from the blocked
+ * frame to the next, in its own refresh intervals, less the one a frame always takes.
+ * The page blocks for the injected frames and `hitchEnd` more, so on a machine that
+ * keeps up this is the injected size; a busy one runs the block long, and a CI runner on
+ * 2026-12-03 drew a 1-frame hitch as 50.1 ms, 2 frames missed. Null when the page never
+ * drew the frame after the block.
+ */
+export function pageHitchFrames(defect: {
+  interval_ms: number;
+  observed_gap_ms: number | null;
+}): number | null {
+  return defect.observed_gap_ms === null || defect.interval_ms <= 0
+    ? null
+    : Math.max(0, Math.round(defect.observed_gap_ms / defect.interval_ms) - 1);
+}
+
+/**
+ * How near a control's measured size is to the size the page drew, from 0 to 1: the smaller
  * over the larger. A hitch compares the display gaps its counts mean (n missed frames
  * hold the display for n + 1), so a one-frame hitch read as two scores 2/3, not 1/2: the
  * gap is what a viewer sees and what the analysers time. A control not measured, or
@@ -896,7 +928,8 @@ export function profileRun(
     const hitchControl = (defect: Extract<Defect, { kind: 'hitch' }>, cue: string): Control => {
       const step = cueStep(records, cue);
       const s = defect.frame;
-      const filmed = [s - 1, s, s + 1].every((id) => byId.has(id));
+      const missed = [s - 1, s, s + 1].filter((id) => !byId.has(id)).length;
+      const drawn = pageHitchFrames(defect) ?? defect.frames;
       // The display stalls from the last frame filmed before the hitch to the first after it.
       let lastBefore: DecodedFrame | undefined;
       for (let id = s - 1; id >= firstId && lastBefore === undefined; id--) {
@@ -938,26 +971,31 @@ export function profileRun(
           ? null
           : filmedFrom(s)!.t_ms - lastBefore.t_ms;
       const measuredFrames = stall?.missed ?? null;
+      const stretched =
+        drawn === defect.frames
+          ? ''
+          : `; the page's own block ran ${String(drawn)} frames, not the ${String(defect.frames)} injected`;
       return {
         kind: 'hitch',
         cue,
         step,
         frame: s,
-        filmed,
-        expected: defect.frames,
+        camera_missed: missed,
+        injected: defect.frames,
+        expected: drawn,
         measured: measuredFrames,
-        score: controlScore('hitch', defect.frames, measuredFrames),
+        score: controlScore('hitch', drawn, measuredFrames),
         camera_measured:
-          filmed && gap !== null ? Math.max(0, Math.round(gap / interval) - 2) : null,
+          missed === 0 && gap !== null ? Math.max(0, Math.round(gap / interval) - 2) : null,
         unit: 'frames',
         note:
-          stall !== undefined
+          (stall !== undefined
             ? `a stall of ${String(stall.gap_ms)} ms; the page saw ${String(round1(defect.observed_gap_ms ?? 0))} ms between its frames`
-            : !filmed
-              ? 'no stall: the camera did not film the frames either side of it'
+            : missed > 0
+              ? `no stall: the camera did not film ${String(missed)} of the frames around the block`
               : longest !== null && longest > measured.still_window_ms
                 ? `no stall: the display did not change for ${String(round1(longest))} ms, longer than the analysers' still window of ${String(measured.still_window_ms)} ms, and they took it as a pause`
-                : 'no stall in the lanes where the page blocked',
+                : 'no stall in the lanes where the page blocked') + stretched,
       };
     };
 
@@ -965,7 +1003,7 @@ export function profileRun(
       const region = bound([defect.before, defect.after]);
       const { step, metrics } = analyse(cue, region);
       const shown = filmedFrom(defect.frame);
-      const filmed = shown !== undefined && byId.has(defect.frame - 1);
+      const missed = [defect.frame - 1, defect.frame].filter((id) => !byId.has(id)).length;
       const at =
         metrics?.first_change_ms == null ? null : metrics.anchor_ms + metrics.first_change_ms;
       const onTime =
@@ -981,7 +1019,8 @@ export function profileRun(
         cue,
         step,
         frame: defect.frame,
-        filmed,
+        camera_missed: missed,
+        injected: snapshot.constants.shift.dx,
         expected: defect.dx,
         measured: dx,
         score: controlScore('shift', defect.dx, dx),
@@ -1013,7 +1052,8 @@ export function profileRun(
         cue,
         step,
         frame: defect.frame,
-        filmed,
+        camera_missed: filmed ? 0 : 1,
+        injected: 1,
         expected: 1,
         measured: frames,
         score: controlScore('flash', 1, frames) * cover,
@@ -1045,19 +1085,21 @@ export function profileRun(
         controls.push(flashControl(defect, cue));
       } else {
         const kind = spec.kind as ControlKind;
+        const injected =
+          kind === 'hitch'
+            ? (spec.frames ?? 1)
+            : kind === 'shift'
+              ? snapshot.constants.shift.dx
+              : 1;
         const rejected = snapshot.cues.find((each) => each.name === cue)?.rejected;
         controls.push({
           kind,
           cue,
           step: cueStep(records, cue),
           frame: null,
-          filmed: false,
-          expected:
-            kind === 'hitch'
-              ? (spec.frames ?? 1)
-              : kind === 'shift'
-                ? snapshot.constants.shift.dx
-                : 1,
+          camera_missed: null,
+          injected,
+          expected: injected,
           measured: null,
           score: 0,
           unit: kind === 'shift' ? 'px' : 'frames',

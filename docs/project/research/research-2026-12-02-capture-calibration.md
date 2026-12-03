@@ -58,7 +58,7 @@ Each run scores each dimension from 0 to 1 against what the page drew (`guiRunSc
 | delivery | page frames captured ÷ page frames drawn, over the whole take |
 | timing | frames captured within half a refresh of the page’s draw time, once the run’s median delay is taken out |
 | pacing | intervals between captured frames that match the page’s to the frame |
-| controls | each injected defect’s measured size against its real one, averaged; a defect not measured scores 0 |
+| controls | each injected defect’s measured size against the size the page drew by its own record, averaged; a defect not measured scores 0 |
 | fidelity | captured frames whose barcode, bar, and marker all read |
 | overhead | the page’s on-time frames with the camera on, against with it off |
 | stability | runs measured ÷ runs attempted, times 100 less the spread of the runs’ overall scores |
@@ -172,6 +172,11 @@ Two findings come from the scores rather than the old pass or fail:
 | Layout shift of 48 px | 48, 48, 48 | 48, 48, 48 | 48, 48 |
 | One-frame flash | 1, 1, 1 | 1, 1, 1 | 1, 1 |
 
+A hitch is scored against the frames the page’s own clock missed across its block
+(`pageHitchFrames` in `src/measure/calibration.ts`), not the size injected, since a busy
+machine can run the block long; in all eight runs here the page’s gaps matched the
+injected sizes (33.3 to 33.4, 49.9 to 50.0, and 83.2 to 83.4 ms), so no score changed
+when that rule came in.
 The display gap gives every hitch’s size exactly, in all eight runs: the time from the
 last frame before the blocked one to the first after it, in frame intervals, less two.
 As first scored, the frame analysers (`src/measure/analyse.ts`) missed that size at 13

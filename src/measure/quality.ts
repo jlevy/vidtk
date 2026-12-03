@@ -502,6 +502,29 @@ export function guiCauses(
       load === null ? `${SMALLER}, or take more repeats` : REDUCE_LOAD,
     );
   }
+  // A hitch the page drew longer than it was asked to: the machine ran the page's own
+  // block long. Each control is scored against what the page drew, so this costs the
+  // camera nothing, and it is named whatever the controls score, since it says the
+  // machine was busy enough to stretch the page itself.
+  for (const run of runs) {
+    for (const control of run.controls) {
+      if (
+        control.kind === 'hitch' &&
+        control.frame !== null &&
+        control.expected !== control.injected
+      ) {
+        const own =
+          run.load === null || run.load.cpus === 0
+            ? ''
+            : ` (load ${fixed(run.load.loadavg[0])} on ${String(run.load.cpus)} cores)`;
+        add(
+          'controls',
+          `${control.cue} (run ${String(run.run)}): the page's own block ran ${String(control.expected)} frames, not the ${String(control.injected)} injected: the machine was busy${own}; scored against what the page drew, not against the camera`,
+          REDUCE_LOAD,
+        );
+      }
+    }
+  }
   if (below(quality, 'controls') !== undefined) {
     const cues = [...new Set(runs.flatMap((run) => run.controls.map((control) => control.cue)))];
     for (const cue of cues) {
@@ -527,10 +550,12 @@ export function guiCauses(
         );
       } else if (control.frame === null) {
         add('controls', `${at}: ${control.note}`, 'run the calibration again');
-      } else if (!control.filmed) {
+      } else if ((control.camera_missed ?? 0) > 0) {
         add(
           'controls',
-          `${at}: the camera did not film the frames that show it`,
+          control.measured === null
+            ? `${at}: the camera did not film the frames that show it`
+            : `${at}: measured ${String(control.measured)} ${control.unit} of ${String(control.expected)}, with ${String(control.camera_missed)} of the page frames around it not filmed, which the size read includes`,
           load === null ? `${SMALLER}, or take more repeats` : REDUCE_LOAD,
         );
       } else {

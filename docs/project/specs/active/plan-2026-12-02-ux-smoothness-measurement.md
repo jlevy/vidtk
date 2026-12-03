@@ -196,14 +196,14 @@ calibration scenario and writes `calibration.json`:
 | Fidelity | Barcode readability and its luma margin; the colour bar’s distance from its colour (SSIM of a still frame is deferred) |
 | Overhead | Page frame time with the camera on versus off, interleaved |
 | Noise floor | Run-to-run spread of each metric over N repeats |
-| Control recovery | Each injected defect’s measured size against its real one |
+| Control recovery | Each injected defect’s measured size against the size the page drew, by its own record |
 | Load | Load average and CPU count, as in the receipt (thermal state is not recorded yet) |
 
 A capture always differs from the page a little, so a profile passes or fails nothing.
 It scores each dimension from 0 to 100 by how near the capture came to what the page
 drew (the share of frames delivered, the share timed within half a frame, the share of
-intervals that match the page’s, each control’s measured size against its real one, and
-so on), grades each from its score, and weighs them into one overall score.
+intervals that match the page’s, each control’s measured size against the size the page
+drew, and so on), grades each from its score, and weighs them into one overall score.
 It says first what a profile of this camera can resolve (latency to so many
 milliseconds, stalls of so many frames or more, whether one-frame flashes and shifts
 show), and names the likely cause of any dimension below good with what to try.
