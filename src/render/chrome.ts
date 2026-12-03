@@ -22,6 +22,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CliError } from '../core/errors.js';
 import { whichProgram } from '../core/tools.js';
+import { onStop } from '../gui/lifecycle.js';
 
 /**
  * The bound on one protocol call. A screenshot of a 2× terminal stage answers in well
@@ -206,9 +207,12 @@ export async function launchChrome(
   });
   const exited = new Promise((resolve) => chrome.once('exit', resolve));
   const ended = (): boolean => chrome.exitCode !== null || chrome.signalCode !== null;
-  const fail = async (why: string): Promise<never> => {
+  const stopProcess = onStop(async () => {
     await stopChrome(chrome, exited);
     rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  });
+  const fail = async (why: string): Promise<never> => {
+    await stopProcess();
     const stderr = tail.trim() ? `\nChrome's stderr, the end:\n${tail.trimEnd()}` : '';
     throw new CliError(`cannot start Chrome (${executable}): ${why}${stderr}`);
   };
@@ -358,8 +362,7 @@ export async function launchChrome(
     }
     closed = true;
     socket.close();
-    await stopChrome(chrome, exited);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await stopProcess();
   };
 
   try {

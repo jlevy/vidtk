@@ -121,7 +121,10 @@ export function installPageHelper(config: HelperConfig): void {
   // --------------------------------------------------------------------------- targets
 
   /** An argument going inside a quoted attribute value. */
-  const quoted = (value: string): string => value.replace(/["\\]/g, '\\$&');
+  const quoted = (value: string): string =>
+    value
+      .replace(/['"\\]/g, '\\$&')
+      .replace(/[\n\r\f]/g, (character) => `\\${character.charCodeAt(0).toString(16)} `);
   const fill = (text: string, args: string[], how: (value: string) => string): string =>
     text.replace(/\$(\d)/g, (_whole, n: string) => how(args[Number(n) - 1] ?? ''));
 
@@ -439,7 +442,7 @@ export function installPageHelper(config: HelperConfig): void {
   window.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const t = epoch();
     const request = input instanceof Request ? input : null;
-    const raw = input instanceof Request ? input.url : input instanceof URL ? input.href : input;
+    const raw = request?.url ?? String(input);
     const url = raw.startsWith(location.origin) ? raw.slice(location.origin.length) : raw;
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
     const body = typeof init?.body === 'string' ? hash(init.body) : init?.body ? 'binary' : '';
@@ -481,9 +484,23 @@ export function installPageHelper(config: HelperConfig): void {
     if (!quiet && wait.firstChange === null) {
       wait.firstChange = now;
     }
+    const base = {
+      first_change: wait.firstChange,
+      frames: frameCount - wait.fromFrame,
+      input: wait.input,
+    };
     const builtIn = wait.name === 'settled' || wait.name === 'still';
     if (!builtIn) {
-      wait.failing = unmet(wait.name, wait.args);
+      try {
+        wait.failing = unmet(wait.name, wait.args);
+      } catch (error) {
+        if (!(error instanceof DOMException) || error.name !== 'SyntaxError') {
+          throw error;
+        }
+        waiting.delete(wait);
+        wait.resolve({ ok: false, failing: [error.message], resolved: now, ...base });
+        return;
+      }
     } else if (wait.name === 'settled' && wait.firstChange === null) {
       wait.failing = ['nothing has changed since the input'];
     } else {
@@ -496,11 +513,6 @@ export function installPageHelper(config: HelperConfig): void {
       wait.ready ??= now;
       wait.still = quiet ? wait.still + 1 : 0;
     }
-    const base = {
-      first_change: wait.firstChange,
-      frames: frameCount - wait.fromFrame,
-      input: wait.input,
-    };
     if (wait.still >= config.stillFrames) {
       waiting.delete(wait);
       wait.resolve({ ok: true, ready: wait.ready, resolved: now, ...base });

@@ -12,25 +12,10 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
+import { imageSize } from '../../core/frames.js';
 import { writeFileAtomicAsync } from '../../core/fsutil.js';
 import type { Camera, CapturedFrame } from '../camera.js';
 import type { ChromeSession } from './session.js';
-
-/** The pixel size of a PNG or JPEG, from its header. */
-export function imageSize(image: Buffer): { width: number; height: number } {
-  if (image.length >= 24 && image.readUInt32BE(0) === 0x89504e47) {
-    return { width: image.readUInt32BE(16), height: image.readUInt32BE(20) };
-  }
-  // JPEG: walk the segments to the start-of-frame marker, which holds the size.
-  for (let at = 2; at + 9 < image.length;) {
-    const marker = image[at + 1]!;
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      return { width: image.readUInt16BE(at + 7), height: image.readUInt16BE(at + 5) };
-    }
-    at += 2 + image.readUInt16BE(at + 2);
-  }
-  throw new Error('not a PNG or JPEG with a readable size');
-}
 
 /** A frame's file name: its index, zero-padded so a listing sorts in order. */
 export const frameFile = (index: number, format: 'jpeg' | 'png'): string =>
@@ -50,6 +35,7 @@ export function screencastCamera(options: {
   const { format, quality } = options;
   const frames: CapturedFrame[] = [];
   const writes: Promise<void>[] = [];
+  let frameError: Error | undefined;
   let filming: ChromeSession | null = null;
   let stopListening: (() => void) | null = null;
   let width = 0;
@@ -68,9 +54,17 @@ export function screencastCamera(options: {
         const { data, metadata, sessionId } = params as unknown as ScreencastFrame;
         // Unacknowledged frames stop the stream, and a late answer is only this frame's.
         session.call('Page.screencastFrameAck', { sessionId }).catch(() => undefined);
+        if (frameError !== undefined) {
+          return;
+        }
         const image = Buffer.from(data, 'base64');
         if (frames.length === 0) {
-          ({ width, height } = imageSize(image));
+          try {
+            ({ width, height } = imageSize(image));
+          } catch (error) {
+            frameError = error instanceof Error ? error : new Error(String(error));
+            return;
+          }
         }
         const index = frames.length;
         const file = frameFile(index, format);
@@ -83,7 +77,11 @@ export function screencastCamera(options: {
           file,
           bytes: image.length,
         });
-        writes.push(writeFileAtomicAsync(join(framesDir, file), image));
+        writes.push(
+          writeFileAtomicAsync(join(framesDir, file), image).catch((error: unknown) => {
+            frameError ??= error instanceof Error ? error : new Error(String(error));
+          }),
+        );
       });
       const { window } = session;
       await session.call('Page.startScreencast', {
@@ -97,9 +95,15 @@ export function screencastCamera(options: {
     async stop() {
       const session = filming;
       filming = null;
-      await session?.call('Page.stopScreencast');
       stopListening?.();
-      await Promise.all(writes);
+      try {
+        await session?.call('Page.stopScreencast');
+      } finally {
+        await Promise.all(writes);
+      }
+      if (frameError !== undefined) {
+        throw frameError;
+      }
       return { frames, width, height };
     },
   };

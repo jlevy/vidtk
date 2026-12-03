@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LOOK, type Look, type Rect, type StageData, type StageFrame } from './overlays.js';
 import { spawnSync } from './commands.js';
+import { imageSize } from './frames.js';
 import { findProgram } from './tools.js';
 import { ofKind, readTrack, type RecordOf } from './track.js';
 
@@ -31,8 +32,10 @@ export function captionMinSeconds(take: RecordOf<'take'>): number {
  */
 const DECODE_FRAME_BOUND_MS = 30_000;
 
-/** A frame file's pixels as packed RGB, decoded by ffmpeg. */
-function decode(file: string, bytes: number): Buffer {
+/** A frame file's actual pixel dimensions and pixels as packed RGB. */
+function decode(file: string): { width: number; height: number; pixels: Buffer } {
+  const { width, height } = imageSize(readFileSync(file));
+  const bytes = width * height * 3;
   const result = spawnSync(
     findProgram('ffmpeg'),
     ['-loglevel', 'error', '-i', file, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
@@ -42,7 +45,7 @@ function decode(file: string, bytes: number): Buffer {
     const why = result.stderr.toString().trim() || String(result.error ?? result.signal);
     throw new Error(`ffmpeg could not decode ${file}: ${why}`);
   }
-  return result.stdout;
+  return { width, height, pixels: result.stdout };
 }
 
 /**
@@ -210,23 +213,28 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
   // the frame before, by ffmpeg's decoding of the two.
   const zoomed = (t: number): boolean =>
     zooms.some((zoom) => t >= zoom.t0 && t <= zoom.t1 + look.zoom.ramp);
-  const pixelWidth = take.window.width * take.window.scale;
-  const pixelHeight = take.window.height * take.window.scale;
-  let decoded: { index: number; pixels: Buffer } | null = null;
+  let decoded: { index: number; frame: ReturnType<typeof decode> } | null = null;
   for (const [index, frame] of frames.entries()) {
     if (index === 0 || !zoomed(frame.t)) {
       continue;
     }
-    const size = pixelWidth * pixelHeight * 3;
     const before =
-      decoded?.index === index - 1
-        ? decoded.pixels
-        : decode(join(takeDir, frames[index - 1]!.file), size);
-    const after = decode(join(takeDir, frame.file), size);
-    const damage = damageBetween(before, after, pixelWidth, pixelHeight, take.window.scale);
+      decoded?.index === index - 1 ? decoded.frame : decode(join(takeDir, frames[index - 1]!.file));
+    const after = decode(join(takeDir, frame.file));
+    decoded = { index, frame: after };
+    if (before.width !== after.width || before.height !== after.height) {
+      // A change in the capture size invalidates the full picture.
+      continue;
+    }
+    const damage = damageBetween(
+      before.pixels,
+      after.pixels,
+      after.width,
+      after.height,
+      take.window.scale,
+    );
     // Two files that differ and decode alike change nothing anywhere.
     frame.damage = damage ?? { x: 0, y: 0, w: 0, h: 0 };
-    decoded = { index, pixels: after };
   }
 
   // The window's frame, when the camera filmed it: its title-bar stills, each from when it

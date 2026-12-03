@@ -13,6 +13,23 @@ Markdown formatting runs flowmark-rs through `uvx`, so install
 Read [SUPPLY-CHAIN-SECURITY.md](../SUPPLY-CHAIN-SECURITY.md) before adding or upgrading
 any dependency.
 
+## Use vidtk as a Submodule
+
+Commit the `vendor/vidtk` Git link in the consuming repository to pin its version.
+From that repository’s root, initialize the pinned checkout and build it from its
+committed lockfile:
+
+```sh
+git submodule update --init vendor/vidtk
+npm --prefix vendor/vidtk ci --ignore-scripts
+npm --prefix vendor/vidtk run build
+node vendor/vidtk/dist/src/cli/bin.cjs doctor
+```
+
+Run the same entry point from the consuming repository for `make`, `check`, and the rest
+of the CLI. For example, pass `make` a scenario path from that repository and an output
+directory such as `--out out/demo`. Build again when the Git link changes.
+
 ## The Gate
 
 One command in each mode:
@@ -99,7 +116,7 @@ gui-demo export with `node dist/scripts/pin-gui-demo.js <gui-demo dir>`; one tha
 not must leave them passing.
 
 Regenerate the JSON Schemas after a scenario or settings change with
-`node dist/src/cli/main.js schema > schemas/scenario.schema.json` (and `--targets` for
+`node dist/src/cli/bin.cjs schema > schemas/scenario.schema.json` (and `--targets` for
 `schemas/targets.schema.json`); `tests/schema.test.ts` fails until they are current.
 
 ## Layout

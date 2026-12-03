@@ -24,7 +24,8 @@ import { performance } from 'node:perf_hooks';
 import { CliError } from '../../core/errors.js';
 import { writeFileAtomic } from '../../core/fsutil.js';
 import type { Camera, CapturedFrame } from '../camera.js';
-import { frameFile, imageSize } from './camera-screencast.js';
+import { imageSize } from '../../core/frames.js';
+import { frameFile } from './camera-screencast.js';
 import type { ChromeSession } from './session.js';
 
 /**
@@ -95,10 +96,19 @@ export function steppedCamera(options: {
         );
       }, STEP_BOUND_MS);
     });
-    await session.call('Emulation.setVirtualTimePolicy', { policy: 'advance', budget: stepMs });
-    await ran.finally(() => {
+    try {
+      await Promise.all([
+        ran,
+        session.call(
+          'Emulation.setVirtualTimePolicy',
+          { policy: 'advance', budget: stepMs },
+          STEP_BOUND_MS,
+        ),
+      ]);
+    } finally {
       clearTimeout(bound);
-    });
+      expired = null;
+    }
     const shot = performance.now();
     grantMs += shot - granted;
     const { data } = (await session.call(

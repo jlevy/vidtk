@@ -1,19 +1,22 @@
 /**
  * End to end for a GUI scenario, through the real programs: `vidtk make` films
  * examples/chrome/tour.yaml in headless Chrome, renders its master, delivers the web MP4, a
- * GIF, and a still, and every check must pass; `vidtk verify` then passes on the same take
- * on its own, and `vidtk audit` reads it. Opt-in, since it needs Chrome and ffmpeg:
+ * GIF, WebP, and a still, and every check must pass. `vidtk verify` then passes on the
+ * same take on its own, `vidtk audit` reads it, and `vidtk prepare` accepts the
+ * deliveries. Opt-in, since it needs Chrome and ffmpeg:
  * `npm run e2e:gui` sets VIDTK_E2E=1.
  */
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, it } from 'vitest';
+import { composeStage } from '../src/core/composition.js';
 import { pictureHashes } from '../src/core/frames.js';
 import { findProgram } from '../src/core/tools.js';
+import type { PrepareResult } from '../src/publish/prepare.js';
 import type { AuditReport } from '../src/verify/audit.js';
 import type { GuiVerifyResult } from '../src/verify/gui.js';
 
@@ -60,9 +63,46 @@ describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
     assert.notEqual(hashes[2], hashes[4]);
   });
 
+  it('uses the captured pixel size to find damage at a fractional scale', () => {
+    const take = join(dir, 'fractional-scale.take');
+    const frames = join(take, 'frames');
+    mkdirSync(frames, { recursive: true });
+    for (const colour of ['red', 'blue']) {
+      const result = spawnSync(findProgram('ffmpeg'), [
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        `color=c=${colour}:s=6x6`,
+        '-frames:v',
+        '1',
+        join(frames, `${colour}.png`),
+      ]);
+      assert.equal(result.status, 0, result.stderr.toString());
+    }
+    const records = [
+      {
+        t: 0,
+        kind: 'take',
+        title: 'Fractional scale',
+        window: { width: 5, height: 5, scale: 1.25 },
+      },
+      { t: 0, kind: 'frame', file: 'red.png' },
+      { t: 0, kind: 'zoom', rect: { x: 0, y: 0, w: 3, h: 3 }, scale: 2 },
+      { t: 1, kind: 'frame', file: 'blue.png' },
+      { t: 2, kind: 'end' },
+    ];
+    writeFileSync(
+      join(take, 'track.jsonl'),
+      `${records.map((record) => JSON.stringify(record)).join('\n')}\n`,
+    );
+    assert.deepEqual(composeStage(take).frames[1]?.damage, { x: 0, y: 0, w: 4.8, h: 4.8 });
+  });
+
   it('makes the example tour, and every check passes', { timeout: 900_000 }, () => {
     const out = join(dir, 'out');
-    const made = vidtk(['make', TOUR, '--out', out, '--gif', '--still', '--json']);
+    const made = vidtk(['make', TOUR, '--out', out, '--gif', '--webp', '--still', '--json']);
     assert.equal(made.status, 0, `${made.stderr}\n${made.stdout.slice(0, 4000)}`);
     const result = JSON.parse(made.stdout) as { verify: GuiVerifyResult };
     const failed = result.verify.checks.filter((check) => !check.ok);
@@ -91,6 +131,8 @@ describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
       'tour.mp4.json',
       'tour.gif',
       'tour.gif.json',
+      'tour.webp',
+      'tour.webp.json',
       'tour.png',
       'tour.png.json',
     ]) {
@@ -115,5 +157,21 @@ describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
     const report = JSON.parse(audited.stdout) as AuditReport;
     assert.equal(report.steps.length, 1 + 7);
     assert.equal(report.totals.busy_steps, 0);
+
+    const prepared = vidtk([
+      'prepare',
+      TOUR,
+      '--out',
+      out,
+      '--set',
+      'publish.fallback=gif',
+      '--json',
+    ]);
+    assert.equal(prepared.status, 0, prepared.stderr);
+    const set = JSON.parse(prepared.stdout) as PrepareResult;
+    assert.deepEqual(
+      set.members.map(({ role }) => role),
+      ['webp', 'gif', 'still', 'video', 'manifest'],
+    );
   });
 });
