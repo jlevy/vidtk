@@ -44,13 +44,13 @@
  * gap while the page is still is correct: pacing is judged only inside runs of display
  * changes. A gap up to the still window holds a run together; a longer one, up to
  * `STALL_MAX_MS`, holds it when the evidence says the motion stalled across it
- * (`STILL_WINDOW_MS`): the change after it goes on with the change before it, and the
- * page's own frames, where the track has them, do not say it was quiet. A gap with an
- * input in it, such as the pause between two keys or two wheel turns, always ends a run:
- * the display was waiting on the input, not missing frames. A camera that delivers repeats
- * has them pruned after the take (`pruneRepeatedFrames`, src/core/frames.ts), so a repeat
- * shows here only as a jump in the camera's frame numbers; its interval is counted from
- * the frames that changed, which is the same.
+ * (`STILL_WINDOW_MS`): the display moved on both sides of it, the change after it goes on
+ * with the change before it, and the page's own frames do not say it was quiet. A gap
+ * with an input in it, such as the pause between two keys or two wheel turns, always
+ * ends a run: the display was waiting on the input, not missing frames. A camera that
+ * delivers repeats has them pruned after the take (`pruneRepeatedFrames`,
+ * src/core/frames.ts), so a repeat shows here only as a jump in the camera's frame
+ * numbers; its interval is counted from the frames that changed, which is the same.
  *
  * Every threshold is a named constant with the measurement that set it. They are
  * provisional: Phase B's calibration (docs/project/specs/active/
@@ -224,7 +224,11 @@ export const NOISE_DELTA = 0;
  * docs/project/research/research-2026-12-02-capture-calibration.md, so no length parts a
  * stall from a pause. Inside a run, with no input in it, a longer gap is a stall when:
  *
- * - **it is no longer than `STALL_MAX_MS`**, the longest stall measured;
+ * - **it is no longer than `STALL_MAX_MS`**;
+ * - **the display moved on both sides of it**: another display change came within this
+ *   window before it and after it. A stall interrupts motion; a pause between two changes
+ *   of one frame each, such as a loading message and the results drawn over it, has none
+ *   on either side, whatever the page's main thread did in it;
  * - **the motion goes on across it**: the change across the gap moved at least
  *   `CHANGE_MIN_CELLS` of the cells the change into it moved. A frozen slide, fade, or
  *   scroll picks up in the cells it left; a second effect elsewhere moves other cells.
@@ -233,12 +237,18 @@ export const NOISE_DELTA = 0;
  * - **and the page's own frames do not say it was quiet** (`PAGE_SHARE`): a page that
  *   drew quiet frames over the gap had nothing to show, so the motion after it is another
  *   one. A page that drew no frame for most of the gap had its main thread blocked, and
- *   one that drew changing frames was moving; a take without the page's frames (a
- *   terminal's) has only the first two tests.
+ *   one that drew changing frames was moving. Every GUI backend's take logs the page's
+ *   frames; where they do not reach across a gap, as when a page navigates and its helper
+ *   is not yet back, only the first three tests apply.
  *
- * The helper does not see a canvas drawn, so a page that draws its motion there reports
- * quiet frames while it moves, and a camera's own stall in that motion longer than this
- * window reads as a pause, as it did before; a block still reads as a stall.
+ * What these cannot tell apart: a page that changes its DOM every frame without showing
+ * it never reads quiet, so a pause of up to `STALL_MAX_MS` between two motions in the
+ * same cells reads as a stall. A stall before a motion's last frame, with no change after
+ * it within this window, reads as its end, and so does one in a motion that moves on to
+ * other cells, such as a fill or a wipe. The helper does not see a canvas drawn, so a
+ * page that draws its motion there reports quiet frames while it moves, and a camera's
+ * own stall in that motion longer than this window reads as a pause; a block still reads
+ * as a stall.
  */
 export const STILL_WINDOW_MS = 100;
 
@@ -256,14 +266,22 @@ export const STILL_WINDOW_MS = 100;
 export const PAGE_SHARE = 0.5;
 
 /**
- * The longest gap a stall can be: 300 ms, 18 frames at 60 Hz. The longest display gap
- * measured inside continuous motion was 288 ms, the screencast's own stall of 16 frames
- * while the page drew every one (profile A's run 1), so every stall measured so far can
- * read as one. A longer gap is a pause whatever the page says: a page that drew changing
- * frames may have changed nothing visible, and one that drew none may have been loading
- * the next page, and no stall that long has been measured to tell them apart.
+ * The longest gap a stall can be: 150 ms, 9 frames at 60 Hz. With no bound, the other
+ * tests (`STILL_WINDOW_MS`) held two gaps past the still window in the eight Chrome runs
+ * of docs/project/research/research-2026-12-02-capture-calibration.md, over the whole
+ * frame and in the lanes: the 4-frame hitches of 100.1 and 100.3 ms in profile A's run 2
+ * and profile C's run 1. Half again the longer leaves three intervals of margin: room
+ * for a block of 6 frames, which holds the display for 7 to 8 intervals as the 4-frame
+ * hitches held it for 5 to 6 (85.8 to 100.3 ms).
+ *
+ * A longer gap is a pause whatever the page says. A page that changes what it does not
+ * show never reads quiet, and the bound keeps short the pause it can make read as a
+ * stall. The cost is a camera's own stall longer than this, which reads as a pause even
+ * where the page drew every frame; the longest measured, 288 ms in profile A's run 1,
+ * was in canvas motion the helper does not see, so it reads as a pause whatever the
+ * bound.
  */
-export const STALL_MAX_MS = 300;
+export const STALL_MAX_MS = 150;
 
 /**
  * A change that reverts within this many expected frame intervals is a flash: 3, 50 ms at
@@ -720,6 +738,22 @@ export function analyseFrames(
       }
       return false;
     };
+    /**
+     * Whether another display change came within the still window of frame `i`, before it
+     * (`dir` -1) or after it (1): the display was moving there.
+     */
+    const movingBeside = (i: number, dir: -1 | 1): boolean => {
+      for (
+        let k = i + dir;
+        k > 0 && k < frames.length && Math.abs(at(k) - at(i)) <= still;
+        k += dir
+      ) {
+        if (display(k)) {
+          return true;
+        }
+      }
+      return false;
+    };
     const pageFrames = window.page_frames;
     /**
      * Whether the page's own frames say it was quiet from `from` to `to`: they reach both
@@ -751,7 +785,14 @@ export function analyseFrames(
      */
     const oneMotion = (a: number, b: number): boolean => {
       const gap = at(b) - at(a);
-      return gap <= still || (gap <= stallMax && goesOn(a, b) && !pageQuiet(at(a), at(b)));
+      return (
+        gap <= still ||
+        (gap <= stallMax &&
+          movingBeside(a, -1) &&
+          movingBeside(b, 1) &&
+          goesOn(a, b) &&
+          !pageQuiet(at(a), at(b)))
+      );
     };
 
     // The baseline: the last frame drawn by the anchor, or else the step's first frame.

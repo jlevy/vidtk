@@ -124,13 +124,21 @@ function heldUntil(before: number, n: number, heldMs: number, bunchMs: number): 
   ];
 }
 
+/** How the page helper's log over a fixture goes (`pageLog`). */
+interface PageLog {
+  /** Every frame changing, as a page that changes its DOM every frame without showing it. */
+  busy?: boolean;
+  /** The first frame logged, counted from the input, as a helper that loaded late. */
+  from_ms?: number;
+}
+
 /**
  * The page helper's log over a fixture: a frame every refresh from 100 ms before the input
  * to the step's end, `PAGE_LAG_MS` before the camera's time for it, changing while a slide
  * runs (its motion is the page's own, as a CSS transition's is) and quiet otherwise; none
  * for a frame the page never drew.
  */
-function pageLog(slides: readonly Slide[]): PageFrame[] {
+function pageLog(slides: readonly Slide[], options: PageLog = {}): PageFrame[] {
   const log: PageFrame[] = [];
   for (let k = -6; INPUT_MS + k * FRAME_MS <= END_MS; k++) {
     const t = k * FRAME_MS;
@@ -138,10 +146,13 @@ function pageLog(slides: readonly Slide[]): PageFrame[] {
       (each) => t > each.start_ms - 1 && t < each.start_ms + each.frames * FRAME_MS - 1,
     );
     const n = slide === undefined ? null : Math.round((t - slide.start_ms) / FRAME_MS);
-    if (slide?.blocked?.includes(n!) === true) {
+    if (slide?.blocked?.includes(n!) === true || t - PAGE_LAG_MS < (options.from_ms ?? -Infinity)) {
       continue;
     }
-    log.push({ t_ms: INPUT_MS + t - PAGE_LAG_MS, quiet: slide === undefined });
+    log.push({
+      t_ms: INPUT_MS + t - PAGE_LAG_MS,
+      quiet: slide === undefined && options.busy !== true,
+    });
   }
   return log;
 }
@@ -183,7 +194,11 @@ function stepWindow(
 function fixture(
   about: string,
   slides: readonly Slide[],
-  options: { repeats?: number; pageStillMs?: number; page?: boolean } = {},
+  options: {
+    repeats?: number;
+    pageStillMs?: number;
+    page?: boolean | PageLog;
+  } = {},
 ): Fixture {
   const frames: LumaFrame[] = [
     { t_ms: INPUT_MS - 100, index: 0, luma: paint({ bar: SLIDE_FROM }) },
@@ -221,12 +236,20 @@ function fixture(
     sequence: { width: WIDTH, height: HEIGHT, cell_css: 1, frames },
     window: stepWindow(about, {
       pageStillMs: options.pageStillMs,
-      ...(options.page === true ? { pageFrames: pageLog(slides) } : {}),
+      ...(options.page === undefined || options.page === false
+        ? {}
+        : { pageFrames: pageLog(slides, options.page === true ? {} : options.page) }),
     }),
   };
 }
 
 const SLIDE: Slide = { start_ms: 2 * FRAME_MS, frames: 10 };
+
+/** Two slides of 5 frames 120 ms apart: past the still window, inside `STALL_MAX_MS`. */
+const PAUSE: readonly Slide[] = [
+  { start_ms: 2 * FRAME_MS, frames: 5 },
+  { start_ms: 2 * FRAME_MS + 4 * FRAME_MS + 120, frames: 5 },
+];
 
 /** Frames `from` to `from + count - 1`. */
 const span = (from: number, count: number): number[] =>
@@ -317,6 +340,38 @@ function slowTyping(about: string): Fixture {
   };
 }
 
+/**
+ * A loading message drawn a frame after the input, and `gapMs` later the results drawn
+ * over it, each in one frame: two effects with a pause between them. The page helper's
+ * log is quiet while the page waits on the network, then has no frame for `blockMs` while
+ * its main thread renders the response, up to the frame that draws the results.
+ */
+export function blockPause(about: string, gapMs: number, blockMs: number): Fixture {
+  const loading = field(0, 0);
+  fill(loading, 4, 14, 30, 16, INK);
+  const results = field(0, 0);
+  fill(results, 4, 14, 60, 30, FLASH_GRAY);
+  const loadAt = 2 * FRAME_MS;
+  const frames: LumaFrame[] = [
+    { t_ms: INPUT_MS - 100, index: 0, luma: field(0, 0) },
+    { t_ms: INPUT_MS + loadAt, index: 1, luma: loading },
+    { t_ms: INPUT_MS + loadAt + gapMs, index: 2, luma: results },
+  ];
+  const drawn = [loadAt, loadAt + gapMs].map((t) => INPUT_MS + t - PAGE_LAG_MS);
+  const pageFrames: PageFrame[] = [];
+  for (let t = INPUT_MS - 100; t <= END_MS; t += FRAME_MS) {
+    if (t > drawn[1]! - blockMs && t < drawn[1]! - FRAME_MS / 2) {
+      continue;
+    }
+    pageFrames.push({ t_ms: t, quiet: !drawn.some((at) => Math.abs(t - at) < FRAME_MS / 2) });
+  }
+  return {
+    about,
+    sequence: { width: WIDTH, height: HEIGHT, cell_css: 1, frames },
+    window: stepWindow(about, { pageStillMs: loadAt + gapMs + 100, pageFrames }),
+  };
+}
+
 /** How far the fade dims the page's paper, of 255, and over how many frames. */
 const FADE_LEVELS = 80;
 const FADE_FRAMES = 30;
@@ -378,13 +433,26 @@ export const FIXTURES = {
   'stall6-long': fixture('a slide of 14 frames, blocked for 6, with no page log', [
     { ...SLIDE, frames: 14, blocked: span(4, 6) },
   ]),
-  pause: fixture(
-    'two slides 200 ms apart, the page helper’s log quiet between them',
+  pause: fixture('two slides 120 ms apart, the page helper’s log quiet between them', PAUSE, {
+    pageStillMs: 500,
+    page: true,
+  }),
+  'pause-busy': fixture(
+    'two slides 200 ms apart, the page helper’s log changing throughout',
     [
       { start_ms: 2 * FRAME_MS, frames: 5 },
       { start_ms: 2 * FRAME_MS + 4 * FRAME_MS + 200, frames: 5 },
     ],
-    { pageStillMs: 500, page: true },
+    { pageStillMs: 500, page: { busy: true } },
+  ),
+  'pause-late-log': fixture('the pause, the page helper’s log starting 5 ms into it', PAUSE, {
+    pageStillMs: 500,
+    page: { from_ms: 6 * FRAME_MS + 5 },
+  }),
+  'block-pause': blockPause(
+    'a loading message, and 120 ms later the results over it, the page blocked for 60',
+    120,
+    60,
   ),
   flash: fixture('the slide, with a box drawn for one frame elsewhere on the page', [
     { ...SLIDE, flash: 4 },

@@ -2,9 +2,10 @@
  * The frame analysers (src/measure/): each defect's synthetic fixture
  * (`scripts/measure-fixtures.ts`) must trip its analyser and the clean control must trip
  * none; a stall must count the frames it missed, however its frames were bunched and
- * however long it held the display; a gap while the page is still must not read as a
- * stall; the track places each step as the page helper does; and, where ffmpeg is
- * installed, the real fixture take decodes and measures to its pinned numbers.
+ * however long it held the display; a gap while the page is still, or between effects
+ * with no motion beside it, must not read as a stall; the track places each step as the
+ * page helper does; and, where ffmpeg is installed, the real fixture take decodes and
+ * measures to its pinned numbers.
  */
 
 import assert from 'node:assert/strict';
@@ -25,6 +26,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   BUNCH_MS,
+  blockPause,
   END_MS,
   FIXTURES,
   FLASH_BOX,
@@ -306,13 +308,53 @@ describe('stalls and pauses on synthetic frames', () => {
     assert.equal(pause.pacing?.runs, 2);
     assert.equal(pause.pacing.missed_frames, 0);
     assert.equal(pause.pacing.longest_stall_ms, 0);
-    near(pause.settle_ms, 6 * FRAME_MS + 200 + 4 * FRAME_MS);
-    // Without the page's log, a gap this short in the same cells is a stall: nothing else
-    // parts the two.
+    near(pause.settle_ms, 6 * FRAME_MS + 120 + 4 * FRAME_MS);
+    // Without the page's log, a gap this short between motions in the same cells is a
+    // stall: nothing else parts the two.
     const { sequence, window } = FIXTURES.pause;
     const [unlogged] = analyseFrames(sequence, [{ ...window, page_frames: [] }]).steps;
     assert.equal(unlogged?.pacing?.runs, 1);
-    assert.equal(unlogged.pacing.missed_frames, 11);
+    assert.equal(unlogged.pacing.missed_frames, 6);
+  });
+
+  it('take the page’s log as quiet across a gap only where it reaches both ends', () => {
+    // The log starts 5 ms into the gap: quiet over most of it, but silent on its start.
+    const late = measureFixture('pause-late-log');
+    assert.equal(late.pacing?.runs, 1);
+    assert.equal(late.pacing.missed_frames, 6, 'read as no log, as above');
+    assert.equal(measureFixture('pause').pacing?.missed_frames, 0, 'the log over all of it');
+  });
+
+  it('count a pause up to STALL_MAX_MS as a stall where the page changed what it did not show', () => {
+    // A limit: the page's log changing throughout, it never reads quiet, so only the bound
+    // parts two motions in the same cells.
+    const { sequence, window } = FIXTURES.pause;
+    const [busy] = analyseFrames(sequence, [{ ...window, page_frames: changing }]).steps;
+    assert.equal(busy?.pacing?.runs, 1);
+    assert.equal(busy.pacing.missed_frames, 6, 'the 120 ms pause, read as a stall');
+    const longer = measureFixture('pause-busy');
+    assert.equal(longer.pacing?.runs, 2, 'a pause of 200 ms, past the bound');
+    assert.equal(longer.pacing.missed_frames, 0);
+  });
+
+  it('do not count the wait between a still message and the results drawn over it', () => {
+    // Each is drawn in one frame, so no motion runs on either side of the gap, whatever
+    // the page's log says of it: blocked, it logged no frames for the end of the wait.
+    const wait = measureFixture('block-pause');
+    assert.equal(wait.changes, 2);
+    assert.equal(wait.pacing, null);
+    for (const [gap, blocked] of [
+      [230, 150],
+      [280, 140],
+    ] as const) {
+      const { sequence, window } = blockPause('', gap, blocked);
+      const about = `${String(gap)} ms apart, blocked for ${String(blocked)}`;
+      for (const pageFrames of [window.page_frames, []]) {
+        const [step] = analyseFrames(sequence, [{ ...window, page_frames: pageFrames }]).steps;
+        assert.equal(step?.changes, 2, about);
+        assert.equal(step.pacing, null, about);
+      }
+    }
   });
 
   it('do not count a gap longer than STALL_MAX_MS as a stall, whatever the page drew', () => {
@@ -327,7 +369,7 @@ describe('stalls and pauses on synthetic frames', () => {
   });
 
   it('do not count a gap as a stall when the change after it moved other cells', () => {
-    // A dot crosses the top row, and 200 ms later another crosses the bottom one.
+    // A dot crosses the top row, and 120 ms later another crosses the bottom one.
     const dot = (row: number, x: number): Uint8Array => {
       const luma = new Uint8Array(16 * 8).fill(240);
       luma[row * 16 + x] = 40;
@@ -341,7 +383,7 @@ describe('stalls and pauses on synthetic frames', () => {
     for (let n = 1; n <= 5; n++) {
       const luma = dot(0, 10);
       luma.set(dot(7, 2 * n).subarray(7 * 16), 7 * 16);
-      frames.push({ t_ms: 1000 + 5 * FRAME_MS + 200 + n * FRAME_MS, index: null, luma });
+      frames.push({ t_ms: 1000 + 5 * FRAME_MS + 120 + n * FRAME_MS, index: null, luma });
     }
     const [two] = analyseFrames({ width: 16, height: 8, cell_css: 1, frames }, [
       step({ page_still_at_ms: 1500 }),
@@ -352,13 +394,16 @@ describe('stalls and pauses on synthetic frames', () => {
 
   it('do not count the pause between keys as a stall, though the change goes on across it', () => {
     const slow = measureFixture('typing-slow');
-    assert.equal(slow.changes, 5);
     assert.equal(slow.pacing, null, 'each key’s response is a run of one frame');
-    // Only the keys part them: without, the change goes on, the page changing throughout.
+    assert.equal(slow.changes, 1, 'the transition is the first key’s response');
+    near(slow.settle_ms, FRAME_MS);
+    assert.equal(slow.later_changes, 4);
+    // Without the keys, still a pause: no motion runs on either side of each gap, though
+    // the change goes on across it and the page changes throughout.
     const { sequence, window } = FIXTURES['typing-slow'];
     const [unkeyed] = analyseFrames(sequence, [{ ...window, inputs_ms: [INPUT_MS] }]).steps;
-    assert.equal(unkeyed?.pacing?.runs, 1);
-    assert.equal(unkeyed.pacing.missed_frames, 4 * 8);
+    assert.equal(unkeyed?.pacing, null);
+    assert.equal(unkeyed.later_changes, 4);
     assert.equal(measureFixture('typing').pacing?.missed_frames, 0, 'the control');
   });
 });

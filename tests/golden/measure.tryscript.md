@@ -23,12 +23,20 @@ before, on a refresh of its own, and the stall keeps its size.
 A block that holds the display past the still window is still a stall: `stall4-long`,
 whose page helper drew no frame through it, and `stall6-long`, with no page log, by its
 length.
-A gap while the page is still is not a stall: `pause`’s two slides are 200 ms apart with
+A gap while the page is still is not a stall: `pause`’s two slides are 120 ms apart with
 the page helper’s log quiet between them, `still-gap`’s are 400 ms apart, and pacing
 counts no frame missed.
+`pause-late-log`’s log starts 5 ms into the gap and says nothing of its start, so the
+gap reads as a stall, as it does with no log.
+A page that changes what it does not show never reads quiet: `pause-busy`’s 200 ms pause
+is longer than a stall may hold.
+`block-pause` draws a loading message and, 120 ms later, the results over it, each in
+one frame: with no motion on either side, the wait is no stall, though the blocked page
+logged no frames for the end of it.
 Nor is the pause between two keys: `typing` judges each key’s response on its own, and
 `typing-stall` still finds the frame one of them missed; `typing-slow`’s keys are 150
-ms apart, each redrawing what the last drew, and the keys alone part them.
+ms apart, each redrawing what the last drew, and its transition is the first key’s
+response, the other four later changes.
 A fade moves most frames by no more than the change threshold, so `fade` finds its first
 change against the frame before the input and its settle against its final frame, and
 counts every frame between as a change.
@@ -62,9 +70,17 @@ stall4-long: the slide, blocked for 4 frames and held 100.3 ms, with the page he
 stall6-long: a slide of 14 frames, blocked for 6, with no page log
   frames after the first input: first change 33 ms, settle 250 ms
   pacing: 8 changes over 217 ms, longest stall 117 ms, 6 frames missed, hitch 462 ms/s, dropped 46.2% worst, 46.2% p95
-pause: two slides 200 ms apart, the page helper’s log quiet between them
+pause: two slides 120 ms apart, the page helper’s log quiet between them
+  frames after the first input: first change 33 ms, settle 287 ms
+  pacing: 10 changes over 133 ms, longest stall 0 ms, 0 frames missed, hitch 0 ms/s, dropped 0% worst, 0% p95
+pause-busy: two slides 200 ms apart, the page helper’s log changing throughout
   frames after the first input: first change 33 ms, settle 367 ms
   pacing: 10 changes over 133 ms, longest stall 0 ms, 0 frames missed, hitch 0 ms/s, dropped 0% worst, 0% p95
+pause-late-log: the pause, the page helper’s log starting 5 ms into it
+  frames after the first input: first change 33 ms, settle 287 ms
+  pacing: 10 changes over 253 ms, longest stall 120 ms, 6 frames missed, hitch 395 ms/s, dropped 40% worst, 40% p95
+block-pause: a loading message, and 120 ms later the results over it, the page blocked for 60
+  frames after the first input: first change 33 ms, settle 153 ms
 flash: the slide, with a box drawn for one frame elsewhere on the page
   frames after the first input: first change 33 ms, settle 183 ms
   pacing: 10 changes over 150 ms, longest stall 0 ms, 0 frames missed, hitch 0 ms/s, dropped 0% worst, 0% p95
@@ -89,7 +105,8 @@ typing-stall: the typing, with the third key’s row of results drawn a frame la
   frames after the first input: first change 17 ms, settle 253 ms
   pacing: 10 changes over 100 ms, longest stall 33 ms, 1 frame missed, hitch 167 ms/s, dropped 16.7% worst, 16.7% p95
 typing-slow: 5 keys 150 ms apart, each redrawing the results, the page changing throughout
-  frames after the first input: first change 17 ms, settle 617 ms
+  frames after the first input: first change 17 ms, settle 17 ms
+  4 later changes after the transition
 fade: the page dims over 30 frames with ease-in-out, by at most 5 levels a frame
   frames after the first input: first change 117 ms, settle 433 ms
   pacing: 20 changes over 317 ms, longest stall 0 ms, 0 frames missed, hitch 0 ms/s, dropped 0% worst, 0% p95
@@ -153,6 +170,6 @@ $ measure-fixtures --json stall
 
 ```console
 $ measure-fixtures nonesuch 2>&1
-measure-fixtures: no fixture named nonesuch; the fixtures are clean, stall, late1, late2, late4, stall-fast, clean-page, stall4-long, stall6-long, pause, flash, blank, latency, slow-settle, still-gap, typing, typing-stall, typing-slow, fade, fade-stall
+measure-fixtures: no fixture named nonesuch; the fixtures are clean, stall, late1, late2, late4, stall-fast, clean-page, stall4-long, stall6-long, pause, pause-busy, pause-late-log, block-pause, flash, blank, latency, slow-settle, still-gap, typing, typing-stall, typing-slow, fade, fade-stall
 ? 2
 ```
