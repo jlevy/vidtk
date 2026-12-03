@@ -33,7 +33,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path';
 import { settingsRecord } from '../backends/terminal/take.js';
 import type { Camera, Capture, GuiBackend } from '../backends/camera.js';
 import { Driver, profiles, type ClockSync } from '../backends/chrome/driver.js';
-import type { Session } from '../backends/transport.js';
+import type { Session, Transport } from '../backends/transport.js';
 import { CliError } from '../core/errors.js';
 import { pruneRepeatedFrames } from '../core/frames.js';
 import { writeFileAtomic, writeJsonAtomic } from '../core/fsutil.js';
@@ -152,6 +152,13 @@ export interface GuiTakeOptions {
   /** The engine to run, when the user named one (`--chrome`). */
   executable?: string;
   log?: (line: string) => void;
+  /**
+   * Run with the page still open, once the camera has stopped and before the engine
+   * closes, for what only the page can say about the take, such as the calibration
+   * stage's own record of the frames it drew (src/calibrate/film.ts). A failure fails the
+   * take.
+   */
+  beforeClose?: (page: Transport) => Promise<void>;
 }
 
 /** The take directory's receipt. */
@@ -541,6 +548,13 @@ async function recordGuiTake(
         capture = await camera.stop();
       } catch (error) {
         failures.push(`camera: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    if (options.beforeClose !== undefined) {
+      try {
+        await options.beforeClose(opened);
+      } catch (error) {
+        failures.push(`before close: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
     if (backend.after !== undefined) {
