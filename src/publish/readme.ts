@@ -16,7 +16,8 @@
  * link of its own, which orphans the WebP source (checked 2026-12-02). The MP4 is linked
  * on its own line instead. What no reader sees, HTML comments and fenced code blocks (an
  * unclosed fence runs to the end, as CommonMark has it), never counts as an embed or a
- * reference.
+ * reference. Inline code is seen: a `<!--` inside a code span starts no comment. A marker
+ * is a comment alone on its line, so prose that names the markers is never a block.
  */
 
 import { CliError } from '../core/errors.js';
@@ -36,13 +37,22 @@ interface Segment {
   end: number;
 }
 
+/**
+ * A comment, a fenced block, or an inline code span. A code span is text a reader sees,
+ * but it is matched so that a `<!--` or a fence inside it, as in `` `<!--` ``, starts
+ * nothing: CommonMark reads the span first. A span ends at a run of as many backticks as
+ * opened it, and never runs across a blank line.
+ */
 const HIDDEN =
-  /<!--[\s\S]*?(?:-->|$(?![\s\S]))|^ {0,3}(?<fence>`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\k<fence>[`~]*[ \t\r]*$|$(?![\s\S]))/gm;
+  /<!--[\s\S]*?(?:-->|$(?![\s\S]))|^ {0,3}(?<fence>`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\k<fence>[`~]*[ \t\r]*$|$(?![\s\S]))|(?<!`)(?<tick>`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\k<tick>(?!`)/gm;
 
 function segments(text: string): Segment[] {
   const out: Segment[] = [];
   let at = 0;
   for (const match of text.matchAll(HIDDEN)) {
+    if (match.groups?.tick !== undefined) {
+      continue; // a code span: text, already part of the stretch since `at`
+    }
     if (match.index > at) {
       out.push({ kind: 'text', start: at, end: match.index });
     }
@@ -74,6 +84,21 @@ const commentWords = (text: string, s: Segment): string =>
     .replace(/-->$/, '')
     .trim();
 
+/**
+ * Whether a comment stands alone on its lines, as a marker does: a comment that shares a
+ * line with other text is part of a sentence, such as one that names the markers.
+ */
+function ownLine(text: string, s: Segment): boolean {
+  const start = s.start === 0 ? 0 : text.lastIndexOf('\n', s.start - 1) + 1;
+  const newline = text.indexOf('\n', s.end);
+  const end = newline < 0 ? text.length : newline;
+  return text.slice(start, s.start).trim() === '' && text.slice(s.end, end).trim() === '';
+}
+
+/** The comments that can be markers: those alone on their lines. */
+const markerSegments = (text: string): Segment[] =>
+  segments(text).filter((s) => s.kind === 'comment' && ownLine(text, s));
+
 /** The comment pair around a demo, as the README holds it. */
 export function markerComments(marker: string): { begin: string; end: string } {
   return { begin: `<!-- ${marker} -->`, end: `<!-- /${marker} -->` };
@@ -84,9 +109,12 @@ type BlockSearch =
   | { kind: 'absent' }
   | { kind: 'broken'; problem: string };
 
-/** The one visible `<!-- marker -->` … `<!-- /marker -->` pair, if the README holds it. */
+/**
+ * The one `<!-- marker -->` … `<!-- /marker -->` pair, each comment on its own line and
+ * outside code, if the README holds it.
+ */
 function findBlock(text: string, marker: string, readme: string): BlockSearch {
-  const comments = segments(text).filter((s) => s.kind === 'comment');
+  const comments = markerSegments(text);
   const begins = comments.filter((s) => commentWords(text, s) === marker);
   const ends = comments.filter((s) => commentWords(text, s) === `/${marker}`);
   const { begin, end } = markerComments(marker);
@@ -106,8 +134,7 @@ function findBlock(text: string, marker: string, readme: string): BlockSearch {
 
 /** The begin markers a reader cannot see in the README, by name. */
 export function markersIn(text: string): string[] {
-  return segments(text)
-    .filter((s) => s.kind === 'comment')
+  return markerSegments(text)
     .map((s) => commentWords(text, s))
     .filter((words) => /^[A-Za-z0-9][A-Za-z0-9:._-]*$/.test(words));
 }
@@ -149,8 +176,21 @@ function urlOf(set: EmbeddedSet, role: Role): string {
   return url;
 }
 
-/** The demo block, markers included, for the set served from its base URL. */
+/**
+ * The demo block, markers included, for the set served from its base URL. The alt text
+ * and the link text must each be one line: a line break would end the `<picture>`'s HTML
+ * or the link in Markdown, and a blank line would leave the rest as text.
+ */
 export function embedBlock(set: EmbeddedSet, options: EmbedOptions): string {
+  const texts = [
+    ['alt text', options.alt, 'publish.alt, or the scenario’s title'],
+    ['link text', options.linkText, 'publish.link_text'],
+  ] as const;
+  for (const [what, value, source] of texts) {
+    if (/[\r\n]/.test(value)) {
+      throw new CliError(`the ${what} must be one line (${source}); got ${JSON.stringify(value)}`);
+    }
+  }
   const { begin, end } = markerComments(set.marker);
   const img = [
     `src="${urlOf(set, fallbackRole(set.manifest))}"`,
@@ -228,6 +268,13 @@ function pictureProblems(shown: string, set: EmbeddedSet, readme: string): strin
   }
   const picture = pictures[0]!;
   const problems: string[] = [];
+  const rest = shown.slice(0, picture.index) + shown.slice(picture.index + picture[0].length);
+  if (/<(?:img|source|video)\b|!\[[^\]]*\]\(/i.test(rest)) {
+    problems.push(
+      `${readme}'s demo block shows an image besides its <picture>. Write the embed again ` +
+        'with vidtk embed --write',
+    );
+  }
   const before = shown.slice(0, picture.index);
   if ((before.match(/<a\b/gi)?.length ?? 0) > (before.match(/<\/a\s*>/gi)?.length ?? 0)) {
     problems.push(

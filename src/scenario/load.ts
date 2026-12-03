@@ -6,8 +6,16 @@
 import type { GuiBackendName } from '../backends/camera.js';
 import type { Override } from '../core/settings.js';
 import { documentBackend, readDocument } from './envelope.js';
-import { type GuiScenario, parseGuiScenario } from './gui.js';
-import { type Scenario, terminalScenario } from './terminal.js';
+import { type GuiScenario, GuiScenarioSchema, parseGuiScenario } from './gui.js';
+import { type Scenario, ScenarioSchema, terminalScenario } from './terminal.js';
+
+/**
+ * Every top-level key a scenario file may hold, whatever its backend: the settings and
+ * what each backend's take runs. A settings file may be any scenario.
+ */
+export const SCENARIO_KEYS: readonly string[] = [
+  ...new Set([...Object.keys(ScenarioSchema.shape), ...Object.keys(GuiScenarioSchema.shape)]),
+];
 
 export type LoadedScenario =
   { backend: 'terminal'; scenario: Scenario } | { backend: GuiBackendName; scenario: GuiScenario };

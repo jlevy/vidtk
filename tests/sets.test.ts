@@ -293,7 +293,7 @@ describe('checkRemote', () => {
     const manifest = prepared();
     const failing: Download = () => Promise.reject(new DownloadError('connection refused'));
     const down = await checkRemote('demo', manifest, BASE, { download: failing, timeoutMs: 1000 });
-    assert.equal(down.verdict, 'mismatch');
+    assert.equal(down.verdict, 'unreachable', 'a host that cannot be read holds no wrong bytes');
     assert.match(down.problems[0]!, /cannot read .*: connection refused/);
     const forbidden: Download = () =>
       Promise.resolve({ status: 403, contentType: '', size: 0, sha256: '', redirectedTo: null });
@@ -301,6 +301,7 @@ describe('checkRemote', () => {
       download: forbidden,
       timeoutMs: 1000,
     });
+    assert.equal(refused.verdict, 'unreachable');
     assert.match(refused.problems[0]!, /answered HTTP 403/);
     // Anything but a host that cannot be read is a fault, and is not turned into a verdict.
     const broken: Download = () => Promise.reject(new RangeError('a bug'));
@@ -420,11 +421,11 @@ describe('members served from their own URLs', () => {
     assert.equal(remote.remote[0]!.verdict, 'complete');
 
     const readme = readFileSync(join(root, 'README.md'), 'utf8');
-    assert.deepEqual(referencedSets(readme, 12), [], 'no member name is in the README');
+    assert.deepEqual(referencedSets([readme]), [], 'no member name is in the README');
     const { urls, warnings } = declaredUrls(root, settings().declaration);
     assert.deepEqual(warnings, []);
     assert.deepEqual(
-      referencedSets(readme, 12, urls).map((ref) => [ref.key, ref.files.length]),
+      referencedSets([readme], urls).map((ref) => [ref.key, ref.files.length]),
       [[`demo-${manifest.set}`, 4]],
     );
   });
@@ -523,12 +524,14 @@ describe('referenced', () => {
       '![a](https://h/x/demo-0123456789ab.webp) and demo-0123456789ab.mp4',
       '<!-- demo-aaaaaaaaaaaa.png -->',
       '```\nother-bbbbbbbbbbbb.gif\n```',
-      'tool-cccccccccccc.json, not-a-set-123.png, demo-0123456789abc.png',
+      'tool-cccccccccccc.json, not-a-set-123.png, demo-0123456789abcdef.png',
     ].join('\n');
+    // A set id of any length a set can have, 8 to 64 digits, whatever publish.set_id_length is.
     assert.deepEqual(
-      referencedSets(text, 12).map((r) => [r.key, r.files]),
+      referencedSets([text]).map((r) => [r.key, r.files]),
       [
         ['demo-0123456789ab', ['demo-0123456789ab.mp4', 'demo-0123456789ab.webp']],
+        ['demo-0123456789abcdef', ['demo-0123456789abcdef.png']],
         ['tool-cccccccccccc', ['tool-cccccccccccc.json']],
       ],
     );
@@ -542,7 +545,7 @@ describe('referenced', () => {
     const known = setsInDirectory(join(root, 'out', 'sets'));
     assert.deepEqual(known.map((r) => r.set).sort(), [one.set, two.set].sort());
     const readme = `![d](${BASE}demo-${two.set}.webp)`;
-    const prune = unreferencedSets(referencedSets(readme, 12), known);
+    const prune = unreferencedSets(referencedSets([readme]), known);
     assert.deepEqual(
       prune.map((r) => r.set),
       [one.set],
@@ -550,22 +553,27 @@ describe('referenced', () => {
     assert.equal(prune[0]!.files.length, 5);
   });
 
-  it('takes a set from a listing only when its manifest is listed', () => {
+  it('takes a set from a listing only when the listing holds it whole', () => {
     const listing = [
       'https://h/x/demo-0123456789ab.webp',
+      'demo-0123456789ab.png',
+      'demo-0123456789ab.mp4',
       'demo-0123456789ab.json',
+      // A file that only looks like a set: another project's, with a manifest-shaped name.
       'other-bbbbbbbbbbbb.png',
+      'other-bbbbbbbbbbbb.json',
+      'lone-cccccccccccc.webp',
       'notes.txt',
       '',
     ].join('\n');
-    const { sets, unconfirmed } = setsInListing(listing, 12);
+    const { sets, unconfirmed } = setsInListing(listing);
     assert.deepEqual(
       sets.map((r) => r.key),
       ['demo-0123456789ab'],
     );
     assert.deepEqual(
       unconfirmed.map((r) => r.key),
-      ['other-bbbbbbbbbbbb'],
+      ['lone-cccccccccccc', 'other-bbbbbbbbbbbb'],
     );
   });
 });

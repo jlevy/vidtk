@@ -7,14 +7,17 @@
  */
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, vi } from 'vitest';
 import { runCli } from '../src/cli/program.js';
+import { renderGuide } from '../src/core/guide.js';
+import { CLI_MAIN } from '../src/core/paths.js';
+import { gitEnvironment } from '../src/core/tools.js';
 import { type AssetServer, startAssetServer } from './fixtures/publish/asset-server.mjs';
-import { gitInit } from './harness/git.js';
+import { git, gitInit } from './harness/git.js';
 
 const FAKE_DELIVERIES = join(import.meta.dirname, 'fixtures', 'publish', 'fake-deliveries.mjs');
 const README = '# Demo\n\n<!-- vidtk:demo -->\n<!-- /vidtk:demo -->\n';
@@ -277,6 +280,127 @@ describe('check, embed, and referenced', () => {
     const empty = await vidtk('check');
     assert.equal(empty.code, 0);
     assert.match(empty.stdout, /no demo set is declared/);
+  });
+});
+
+describe('pruning', () => {
+  /** The shell lines of github.md's prune step, which the guide tells a user to run. */
+  function pruneSteps(): string[] {
+    const step = /\*\*Prune, later\.\*\*[\s\S]*?```sh\n([\s\S]*?)```/.exec(
+      renderGuide('github').text,
+    );
+    assert.ok(step, 'github.md has a prune step');
+    return step[1]!
+      .replace(/\\\n\s*/g, ' ')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '' && !line.startsWith('#'));
+  }
+
+  it('lists, run as the guide says, no set that main or a branch embeds', async () => {
+    // Main embeds the first set and this branch the second; the third is embedded nowhere.
+    const keys: string[] = [];
+    for (const take of ['take-1', 'take-2', 'take-3']) {
+      execFileSync(process.execPath, [FAKE_DELIVERIES, 'out', 'demo', '--take', take]);
+      const { manifest } = await prepare();
+      keys.push(basename(manifest, '.json'));
+      if (take !== 'take-3') {
+        const run = await vidtk(
+          'embed',
+          base(),
+          '--manifest',
+          manifest,
+          '--settings',
+          'demo.yaml',
+          '--write',
+        );
+        assert.equal(run.code, 0, run.stderr);
+      }
+      if (take === 'take-1') {
+        git(root, 'add', 'README.md', 'docs', 'demo.yaml');
+        git(root, 'commit', '-q', '-m', 'Show the first set');
+        git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+      }
+    }
+    // The release's listing, as the guide's gh release view writes it.
+    writeFileSync('assets.txt', `${readdirSync('out/sets').join('\n')}\n`);
+    const bin = mkdtempSync(join(tmpdir(), 'vidtk-bin-'));
+    try {
+      writeFileSync(
+        join(bin, 'vidtk'),
+        `#!/bin/sh\nexec "${process.execPath}" "${CLI_MAIN}" "$@"\n`,
+        {
+          mode: 0o755,
+        },
+      );
+      const listed = new Set<string>();
+      const local = pruneSteps().filter((line) => !line.startsWith('gh '));
+      assert.ok(
+        local.some((line) => line.includes('vidtk referenced')),
+        local.join('\n'),
+      );
+      for (const line of local) {
+        const run = spawnSync('sh', ['-c', line], {
+          cwd: root,
+          encoding: 'utf8',
+          env: { ...gitEnvironment(), PATH: `${bin}:${process.env.PATH ?? ''}` },
+        });
+        assert.equal(run.status, 0, `${line}\n${run.stderr}`);
+        run.stdout
+          .split('\n')
+          .filter(Boolean)
+          .forEach((name) => listed.add(name));
+      }
+      // Deleting every name listed deletes the old set whole, and nothing either README shows.
+      assert.deepEqual(
+        [...listed].sort(),
+        readdirSync('out/sets')
+          .filter((name) => name.startsWith(`${keys[2]!}.`))
+          .sort(),
+      );
+    } finally {
+      rmSync(bin, { recursive: true, force: true });
+    }
+  });
+
+  it('reads each file on its own: an unclosed fence in one hides nothing in the next', async () => {
+    writeFileSync('NOTES.md', 'Notes\n\n```sh\nvidtk make demo.yaml\n');
+    writeFileSync('README.md', '![demo](https://h.example/d/demo-0123456789ab.webp)\n');
+    const run = await vidtk('referenced', 'NOTES.md', 'README.md');
+    assert.equal(run.code, 0, run.stderr);
+    assert.equal(run.stdout, 'demo-0123456789ab\n');
+  });
+
+  it('keeps a set of any id length, and prints each step with the scenario’s settings', async () => {
+    writeFileSync('demo.yaml', `${SCENARIO}publish: { set_id_length: 16 }\n`);
+    const run = await vidtk('--json', 'prepare', 'demo.yaml', '--base-url', base());
+    assert.equal(run.code, 0, run.stderr);
+    const result = JSON.parse(run.stdout) as {
+      manifest: string;
+      next: { command: string | null }[];
+    };
+    const calls = result.next
+      .flatMap((step) => (step.command === null ? [] : step.command.split(/&&|\|/)))
+      .map((call) => call.trim())
+      .filter((call) => call.startsWith('vidtk '));
+    assert.ok(calls.length >= 3, calls.join('\n'));
+    for (const call of calls) {
+      assert.match(call, / --settings demo\.yaml( |$)/, call);
+    }
+    const written = await vidtk(
+      'embed',
+      base(),
+      '--manifest',
+      result.manifest,
+      '--settings',
+      'demo.yaml',
+      '--write',
+    );
+    assert.equal(written.code, 0, written.stderr);
+    // Typed by hand, without the settings, the command still keeps the set the README shows.
+    const prune = await vidtk('referenced', 'README.md', '--unreferenced', 'out/sets');
+    assert.equal(prune.code, 0, prune.stderr);
+    assert.equal(prune.stdout, '');
   });
 });
 

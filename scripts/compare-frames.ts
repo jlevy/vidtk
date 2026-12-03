@@ -52,7 +52,11 @@ function probeSize(video: string): Promise<[number, number]> {
   });
 }
 
-/** Decoded RGB frames of `video`, one Buffer of `frameBytes` at a time. */
+/**
+ * Decoded RGB frames of `video`, one Buffer of `frameBytes` at a time. A decoder that
+ * fails, or stops partway through a frame, is an error: otherwise a video that cannot be
+ * decoded would read as one with no frames, and two of them would compare equal.
+ */
 async function* frames(video: string, frameBytes: number): AsyncGenerator<Buffer> {
   const child = spawn(
     'ffmpeg',
@@ -61,6 +65,10 @@ async function* frames(video: string, frameBytes: number): AsyncGenerator<Buffer
       stdio: ['ignore', 'pipe', 'inherit'],
     },
   );
+  const status = new Promise<number | null>((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', resolve);
+  });
   let pending = Buffer.alloc(0);
   for await (const chunk of child.stdout) {
     pending = Buffer.concat([pending, chunk as Buffer]);
@@ -68,6 +76,13 @@ async function* frames(video: string, frameBytes: number): AsyncGenerator<Buffer
       yield pending.subarray(0, frameBytes);
       pending = pending.subarray(frameBytes);
     }
+  }
+  const code = await status;
+  if (code !== 0) {
+    throw new Error(`ffmpeg could not decode ${video} (status ${String(code)})`);
+  }
+  if (pending.length > 0) {
+    throw new Error(`${video} ended partway through a frame`);
   }
 }
 
@@ -126,6 +141,9 @@ export async function compare(a: string, b: string): Promise<Summary> {
     } else {
       summary.beyond_tolerance.push({ frame, max_difference: difference });
     }
+  }
+  if (summary.frames[0] === 0) {
+    throw new Error(`no frames decoded from ${a}`);
   }
   summary.ok = summary.frames[0] === summary.frames[1] && summary.beyond_tolerance.length === 0;
   return summary;

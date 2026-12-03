@@ -89,6 +89,32 @@
                   "type": "null"
                 }
               ]
+            },
+            "max_width": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "max_height": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "additionalProperties": false
@@ -367,8 +393,8 @@
             },
             "scale": {
               "default": 2,
-              "type": "number",
-              "exclusiveMinimum": 0,
+              "type": "integer",
+              "minimum": 1,
               "maximum": 4
             },
             "margin": {
@@ -391,7 +417,7 @@
                   "anyOf": [
                     {
                       "type": "number",
-                      "exclusiveMinimum": 0,
+                      "minimum": 1,
                       "maximum": 120
                     },
                     {
@@ -404,7 +430,7 @@
                   "anyOf": [
                     {
                       "type": "number",
-                      "exclusiveMinimum": 0,
+                      "minimum": 0.25,
                       "maximum": 4
                     },
                     {
@@ -446,7 +472,6 @@
                   ]
                 },
                 "level": {
-                  "default": "auto",
                   "type": "string",
                   "enum": [
                     "auto",
@@ -506,7 +531,7 @@
                 "fps": {
                   "default": 25,
                   "type": "number",
-                  "exclusiveMinimum": 0
+                  "minimum": 1
                 },
                 "width": {
                   "default": null,
@@ -655,7 +680,7 @@
                   "anyOf": [
                     {
                       "type": "number",
-                      "exclusiveMinimum": 0,
+                      "minimum": 1,
                       "maximum": 120
                     },
                     {
@@ -668,7 +693,7 @@
                   "anyOf": [
                     {
                       "type": "number",
-                      "exclusiveMinimum": 0,
+                      "minimum": 0.25,
                       "maximum": 4
                     },
                     {
@@ -1141,6 +1166,32 @@
                   "type": "null"
                 }
               ]
+            },
+            "max_width": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "max_height": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "additionalProperties": false
@@ -1420,8 +1471,8 @@
             },
             "scale": {
               "default": 2,
-              "type": "number",
-              "exclusiveMinimum": 0,
+              "type": "integer",
+              "minimum": 1,
               "maximum": 4
             },
             "margin": {
@@ -1444,7 +1495,7 @@
                   "anyOf": [
                     {
                       "type": "number",
-                      "exclusiveMinimum": 0,
+                      "minimum": 1,
                       "maximum": 120
                     },
                     {
@@ -1457,7 +1508,7 @@
                   "anyOf": [
                     {
                       "type": "number",
-                      "exclusiveMinimum": 0,
+                      "minimum": 0.25,
                       "maximum": 4
                     },
                     {
@@ -1499,7 +1550,6 @@
                   ]
                 },
                 "level": {
-                  "default": "auto",
                   "type": "string",
                   "enum": [
                     "auto",
@@ -1559,7 +1609,7 @@
                 "fps": {
                   "default": 25,
                   "type": "number",
-                  "exclusiveMinimum": 0
+                  "minimum": 1
                 },
                 "width": {
                   "default": null,
@@ -1708,7 +1758,7 @@
                   "anyOf": [
                     {
                       "type": "number",
-                      "exclusiveMinimum": 0,
+                      "minimum": 1,
                       "maximum": 120
                     },
                     {
@@ -1721,7 +1771,7 @@
                   "anyOf": [
                     {
                       "type": "number",
-                      "exclusiveMinimum": 0,
+                      "minimum": 0.25,
                       "maximum": 4
                     },
                     {

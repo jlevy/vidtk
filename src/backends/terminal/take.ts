@@ -17,6 +17,7 @@ import {
   provenance,
   receiptRelative,
   sourceName,
+  type SourceState,
   sourceState,
 } from '../../core/provenance.js';
 import { loadScenario } from '../../scenario/terminal.js';
@@ -46,6 +47,9 @@ export function shellQuote(arg: string): string {
   return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
+/** What `asciinema --version` prints for 3.x: "asciinema 3.2.1"; 2.x prints "asciinema 2.3.0". */
+export const ASCIINEMA_3 = /^asciinema 3\.\d+/;
+
 export function receiptPath(castPath: string): string {
   return castPath.replace(/\.cast$/, '') + '.receipt.json';
 }
@@ -63,16 +67,28 @@ export function settingsRecord(
   );
 }
 
+/**
+ * Take `scenarioFile` into `castPath`. `source` is the scenario repository's state from
+ * before anything ran, when the caller sampled it (as `make` does, for its render
+ * receipts too); otherwise it is sampled here, before setup, since setup, the steps, and
+ * the cast itself may write into the tree.
+ */
 export function take(
   scenarioFile: string,
   castPath: string,
-  options: { quiet?: boolean; overrides?: readonly Override[] } = {},
+  options: {
+    quiet?: boolean;
+    overrides?: readonly Override[];
+    source?: SourceState | null;
+  } = {},
 ): TakeReceipt {
   const overrides = options.overrides ?? [];
   const scenario = loadScenario(scenarioFile, process.env, overrides);
+  const source =
+    options.source === undefined ? sourceState(dirname(scenario.file)) : options.source;
   const asciinema = findProgram('asciinema');
   const version = programVersion(asciinema, ['--version']);
-  if (!/\b3\.\d+/.test(version)) {
+  if (!ASCIINEMA_3.test(version)) {
     throw new CliError(`asciinema 3.x is required; found "${version}"`);
   }
 
@@ -137,7 +153,7 @@ export function take(
     const receipt: TakeReceipt = {
       kind: 'vidtk.take',
       cast: receiptRelative(receiptFile, castPath),
-      scenario: sourceName(scenario.file, sourceState(dirname(scenario.file))),
+      scenario: sourceName(scenario.file, source),
       title: scenario.title,
       terminal: `${scenario.terminal.cols}x${scenario.terminal.rows}`,
       duration_seconds: events.at(-1)?.time ?? 0,
@@ -154,7 +170,7 @@ export function take(
         .sort(),
       steps: timings.map((step) => ({ ...step, cast_seconds: marks.get(step.label) ?? null })),
       tools: { asciinema: version, node: process.version },
-      provenance: provenance(receiptFile, dirname(scenario.file), {
+      provenance: provenance(receiptFile, source, {
         sources: [scenario.file],
         outputs: [castPath],
       }),

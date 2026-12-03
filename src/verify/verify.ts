@@ -12,6 +12,7 @@ import { parseCast } from '../backends/terminal/cast.js';
 import { CliError } from '../core/errors.js';
 import { expectedChangeFrames, parseChangedFrames } from '../core/frames.js';
 import { findProgram } from '../core/tools.js';
+import { masterInfo } from '../render/capture.js';
 
 export interface VerifyResult {
   ok: boolean;
@@ -21,7 +22,11 @@ export interface VerifyResult {
   unexpected: number[];
 }
 
-export function verify(castPath: string, videoPath: string, fps = 60): VerifyResult {
+/**
+ * Check `videoPath` against `castPath` at `fps`, which defaults to the video's own frame
+ * rate: a master is captured at `video.fps`, and its stream records which.
+ */
+export function verify(castPath: string, videoPath: string, fps?: number): VerifyResult {
   // Inputs first, so a wrong path is reported as one whatever the host has installed.
   if (!existsSync(castPath)) {
     throw new CliError(`cast not found: ${castPath}`);
@@ -31,9 +36,10 @@ export function verify(castPath: string, videoPath: string, fps = 60): VerifyRes
     throw new CliError(`video not found: ${videoPath}`);
   }
   const ffmpeg = findProgram('ffmpeg');
+  const rate = fps ?? masterInfo(videoPath, 1).fps;
   const expected = expectedChangeFrames(
     cast.events.filter((e) => e.code === 'o').map((e) => e.time),
-    fps,
+    rate,
   );
   const result = spawnSync(
     ffmpeg,

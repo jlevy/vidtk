@@ -4,7 +4,7 @@
  * It prints a prompt, types each step with the keystroke model, runs the command in the
  * same PTY (so colours, widths and progress lines behave as they do for a person), and
  * writes an in-band marker at each step boundary. Command wall times go to a sidecar
- * file that `record` folds into the receipt.
+ * file that `take` folds into the receipt.
  */
 
 import { spawn, spawnSync } from 'node:child_process';
