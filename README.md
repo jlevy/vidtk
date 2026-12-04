@@ -62,9 +62,9 @@ This demo runs `ls -l`, prints the YAML that drove the session, then records the
 script again and lists the replay MP4.
 
 <!-- vidtk:record-a-demo -->
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-4/record-a-demo-57c4e06c9e1b.png"><source srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-4/record-a-demo-57c4e06c9e1b.webp" type="image/webp"><img src="https://github.com/jlevy/vidtk/releases/download/demo-terminal-4/record-a-demo-57c4e06c9e1b.gif" alt="From YAML to a terminal video"></picture>
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-5/record-a-demo-2f7a55ee11c1.png"><source srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-5/record-a-demo-2f7a55ee11c1.webp" type="image/webp"><img src="https://github.com/jlevy/vidtk/releases/download/demo-terminal-5/record-a-demo-2f7a55ee11c1.gif" alt="From YAML to a terminal video"></picture>
 
-[Watch the demo as an MP4 video](https://github.com/jlevy/vidtk/releases/download/demo-terminal-4/record-a-demo-57c4e06c9e1b.mp4)
+[Watch the demo as an MP4 video](https://github.com/jlevy/vidtk/releases/download/demo-terminal-5/record-a-demo-2f7a55ee11c1.mp4)
 
 <!-- /vidtk:record-a-demo -->
 
