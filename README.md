@@ -58,8 +58,8 @@ asciinema records their output and timing.
 [xterm.js](https://github.com/xtermjs/xterm.js) renders the recording frame by frame, so
 a command that took two seconds on your machine takes two seconds in the video.
 
-In this recording, vidtk runs from npm, prints the YAML scenario, and records its
-commands into another video.
+The YAML below made this video.
+It prints its own source and runs vidtk on itself once.
 
 <!-- vidtk:record-a-demo -->
 <picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-2/record-a-demo-c90ed260b97f.png"><source srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-2/record-a-demo-c90ed260b97f.webp" type="image/webp"><img src="https://github.com/jlevy/vidtk/releases/download/demo-terminal-2/record-a-demo-c90ed260b97f.gif" alt="A terminal runs vidtk from npm, shows the YAML scenario, and makes an MP4."></picture>
@@ -68,59 +68,35 @@ commands into another video.
 
 <!-- /vidtk:record-a-demo -->
 
-Save the scenario shown in the video as `commands.yaml`.
+Save the script as [`record-a-demo.yaml`](examples/terminal/record-a-demo.yaml).
 
 ```yaml
-title: 'A short shell session'
-terminal: { cols: 48, rows: 8 }
+title: 'This YAML records itself'
+terminal: { cols: 76, rows: 24 }
 video: { fps: 30, scale: 1 }
-hold: 0.8
-steps:
-  - run: echo "Hello!"
-  - run: node --version
-```
-
-```sh
-npx vidtk-cli@0.2.0 make commands.yaml
-```
-
-Open `out/commands.mp4` to watch the shell session.
-
-<details>
-<summary>Scenario that records the video above</summary>
-
-Save this as `record-a-demo.yaml` next to `commands.yaml`. A `comment` step types a line
-for the viewer. A `run` step types a command and executes it.
-
-```yaml
-title: 'Record a terminal demo with vidtk'
-terminal: { cols: 74, rows: 26 }
 env: { npm_config_yes: 'true' }
-video: { scale: 1, webp: { width: 1100 } }
-publish:
-  alt: 'A terminal runs vidtk from npm, shows the YAML scenario, and makes an MP4.'
+pass_env: [VIDTK_REPLAY]
 steps:
-  - comment: '# vidtk recorded the video you are watching.'
-  - comment: '# List your shell commands in a YAML file.'
-  - run: cat commands.yaml
+  - comment: '# This file made the video you are watching.'
+  - run: cat record-a-demo.yaml
     hold: 2
-  - run: npx vidtk-cli@0.2.0 make commands.yaml
-    hold: 3
+  - label: replay
+    run: >-
+      [ "$VIDTK_REPLAY" ] || VIDTK_REPLAY=1
+      npx vidtk-cli@0.2.0 --quiet make record-a-demo.yaml --out out/replay
+    hold: 2
 ```
-
-The README preset needs an FFmpeg build with `libwebp_anim`. `vidtk doctor` checks for
-it.
 
 ```sh
-npx vidtk-cli@0.2.0 make record-a-demo.yaml --out out/readme --channel github-readme
+npx vidtk-cli@0.2.0 make record-a-demo.yaml
 ```
 
-The scenario sets `npm_config_yes` so npm can run unattended.
+The main video goes to `out/record-a-demo.mp4`. The same script runs once more with
+`VIDTK_REPLAY` set and writes `out/replay/record-a-demo.mp4`. The inner run skips the
+recursive call.
 
-Both files are in the
-[terminal examples](https://github.com/jlevy/vidtk/tree/main/examples/terminal).
-
-</details>
+Add `--channel github-readme` to make the README formats.
+The preset needs an FFmpeg build with `libwebp_anim`.
 
 ### Web
 
