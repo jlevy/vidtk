@@ -1,0 +1,1 @@
+- The terminal demo runs vidtk with one `npx` command.

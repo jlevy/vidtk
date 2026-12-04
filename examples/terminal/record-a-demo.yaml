@@ -1,15 +1,13 @@
 title: 'Record a terminal demo with vidtk'
-terminal: { cols: 74, rows: 25 }
-typing: { seed: 27 }
+terminal: { cols: 74, rows: 26 }
+env: { npm_config_yes: 'true' }
 video: { scale: 1, webp: { width: 1100 } }
 publish:
   alt: 'A terminal runs vidtk from npm, shows the YAML scenario, and makes an MP4.'
 steps:
   - comment: '# vidtk recorded the video you are watching.'
-  - run: npm install --ignore-scripts --save-exact vidtk-cli@0.2.0
-  - run: npx vidtk --version
-  - comment: '# List the commands you want to record in YAML.'
+  - comment: '# List your shell commands in a YAML file.'
   - run: cat commands.yaml
     hold: 2
-  - run: npx vidtk --quiet make commands.yaml --out out
+  - run: npx vidtk-cli@0.2.0 make commands.yaml
     hold: 3

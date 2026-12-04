@@ -1,27 +1,27 @@
 {
   "assets": {
     "gif": {
-      "name": "record-a-demo-720dab754d90.gif",
-      "sha256": "9edc2c22d19f2f30bacb6cd43efae6f81b5720bc104688a961fc4e6a3f5bd0a9",
-      "size": 112476
+      "name": "record-a-demo-c90ed260b97f.gif",
+      "sha256": "5918dba6b9336a0d5a20c6b93855ddd00a6a14e297e1e235073bb0d6374c8e1a",
+      "size": 213704
     },
     "still": {
-      "name": "record-a-demo-720dab754d90.png",
-      "sha256": "3763decc07cfe2df14faadf345c217fd18cd3c2a62dd5141edc5e80bb7ff3e4b",
-      "size": 87475
+      "name": "record-a-demo-c90ed260b97f.png",
+      "sha256": "1f85ed2918a82569d7d359a4732688d87d21c5c3756fc93876dc42dd42a55e7a",
+      "size": 97520
     },
     "video": {
-      "name": "record-a-demo-720dab754d90.mp4",
-      "sha256": "bc412425a7af46ef231d33eb7028715fc74fc56261de61fbdb07e1e66f710206",
-      "size": 622749
+      "name": "record-a-demo-c90ed260b97f.mp4",
+      "sha256": "6eca96d49afd6a38a3ba20797f5fa2386a4c33ca0b4e87f8eb42950cad051f35",
+      "size": 607848
     },
     "webp": {
-      "name": "record-a-demo-720dab754d90.webp",
-      "sha256": "4cad2094006c584a934ff16536defa067e9bb1baf9298936e6821453146fc674",
-      "size": 94346
+      "name": "record-a-demo-c90ed260b97f.webp",
+      "sha256": "a6cff8893f0227f4a26959847f736dd205c7133e243630cf76855f710146b239",
+      "size": 169588
     }
   },
-  "base_url": "https://github.com/jlevy/vidtk/releases/download/demo-terminal-1/",
-  "release": "demo-terminal-1",
-  "set": "720dab754d90"
+  "base_url": "https://github.com/jlevy/vidtk/releases/download/demo-terminal-2/",
+  "release": "demo-terminal-2",
+  "set": "c90ed260b97f"
 }

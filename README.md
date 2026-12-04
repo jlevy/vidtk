@@ -19,15 +19,11 @@ Terminal demos also need [asciinema](https://github.com/asciinema/asciinema) 3.x
 native macOS window, use macOS 14.4 or later and Swift 6 or later.
 `vidtk doctor` reports the tools it finds.
 
-The npm package `vidtk-cli` installs the `vidtk` command.
-From a project directory, run
+Run vidtk directly from npm.
 
 ```sh
-npm install --ignore-scripts --save-exact vidtk-cli@0.2.0
-npx vidtk doctor
+npx vidtk-cli@latest doctor
 ```
-
-To try it without adding a dependency, use `npx vidtk-cli@latest doctor`.
 
 <details>
 <summary>Build from a checkout</summary>
@@ -66,14 +62,13 @@ In this recording, vidtk runs from npm, prints the YAML scenario, and records it
 commands into another video.
 
 <!-- vidtk:record-a-demo -->
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-1/record-a-demo-720dab754d90.png"><source srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-1/record-a-demo-720dab754d90.webp" type="image/webp"><img src="https://github.com/jlevy/vidtk/releases/download/demo-terminal-1/record-a-demo-720dab754d90.gif" alt="A terminal runs vidtk from npm, shows the YAML scenario, and makes an MP4."></picture>
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-2/record-a-demo-c90ed260b97f.png"><source srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-2/record-a-demo-c90ed260b97f.webp" type="image/webp"><img src="https://github.com/jlevy/vidtk/releases/download/demo-terminal-2/record-a-demo-c90ed260b97f.gif" alt="A terminal runs vidtk from npm, shows the YAML scenario, and makes an MP4."></picture>
 
-[Watch the demo as an MP4 video](https://github.com/jlevy/vidtk/releases/download/demo-terminal-1/record-a-demo-720dab754d90.mp4)
+[Watch the demo as an MP4 video](https://github.com/jlevy/vidtk/releases/download/demo-terminal-2/record-a-demo-c90ed260b97f.mp4)
 
 <!-- /vidtk:record-a-demo -->
 
-Save the scenario shown in the video as `commands.yaml` in the project where you
-installed vidtk.
+Save the scenario shown in the video as `commands.yaml`.
 
 ```yaml
 title: 'A short shell session'
@@ -86,7 +81,7 @@ steps:
 ```
 
 ```sh
-npx vidtk make commands.yaml --out out
+npx vidtk-cli@0.2.0 make commands.yaml
 ```
 
 Open `out/commands.mp4` to watch the shell session.
@@ -99,19 +94,17 @@ for the viewer. A `run` step types a command and executes it.
 
 ```yaml
 title: 'Record a terminal demo with vidtk'
-terminal: { cols: 74, rows: 25 }
-typing: { seed: 27 }
+terminal: { cols: 74, rows: 26 }
+env: { npm_config_yes: 'true' }
 video: { scale: 1, webp: { width: 1100 } }
 publish:
   alt: 'A terminal runs vidtk from npm, shows the YAML scenario, and makes an MP4.'
 steps:
   - comment: '# vidtk recorded the video you are watching.'
-  - run: npm install --ignore-scripts --save-exact vidtk-cli@0.2.0
-  - run: npx vidtk --version
-  - comment: '# List the commands you want to record in YAML.'
+  - comment: '# List your shell commands in a YAML file.'
   - run: cat commands.yaml
     hold: 2
-  - run: npx vidtk --quiet make commands.yaml --out out
+  - run: npx vidtk-cli@0.2.0 make commands.yaml
     hold: 3
 ```
 
@@ -119,11 +112,10 @@ The README preset needs an FFmpeg build with `libwebp_anim`. `vidtk doctor` chec
 it.
 
 ```sh
-npx vidtk make record-a-demo.yaml --out out/readme --channel github-readme
+npx vidtk-cli@0.2.0 make record-a-demo.yaml --out out/readme --channel github-readme
 ```
 
-To film a fresh install, put both files in an empty directory and pass the path to
-`record-a-demo.yaml` from your existing project.
+The scenario sets `npm_config_yes` so npm can run unattended.
 
 Both files are in the
 [terminal examples](https://github.com/jlevy/vidtk/tree/main/examples/terminal).
