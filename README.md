@@ -92,6 +92,9 @@ steps:
         ls -l out/replay/record-a-demo.mp4
       fi
   - comment: '# vidtk can also script web and native macOS apps.'
+  - comment: |-
+      # Just tell your agent to create a demo video using the vidtk skill at
+      # github.com/jlevy/vidtk
 ```
 
 ```sh
