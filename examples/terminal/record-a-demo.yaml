@@ -1,13 +1,14 @@
-title: 'Record a terminal demo with vidtk'
-terminal: { cols: 74, rows: 26 }
+title: 'This YAML records itself'
+terminal: { cols: 76, rows: 24 }
+video: { fps: 30, scale: 1 }
 env: { npm_config_yes: 'true' }
-video: { scale: 1, webp: { width: 1100 } }
-publish:
-  alt: 'A terminal runs vidtk from npm, shows the YAML scenario, and makes an MP4.'
+pass_env: [VIDTK_REPLAY]
 steps:
-  - comment: '# vidtk recorded the video you are watching.'
-  - comment: '# List your shell commands in a YAML file.'
-  - run: cat commands.yaml
+  - comment: '# This file made the video you are watching.'
+  - run: cat record-a-demo.yaml
     hold: 2
-  - run: npx vidtk-cli@0.2.0 make commands.yaml
-    hold: 3
+  - label: replay
+    run: >-
+      [ "$VIDTK_REPLAY" ] || VIDTK_REPLAY=1
+      npx vidtk-cli@0.2.0 --quiet make record-a-demo.yaml --out out/replay
+    hold: 2
