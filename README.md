@@ -62,9 +62,9 @@ The YAML below made this video.
 It prints its own source and runs vidtk on itself once.
 
 <!-- vidtk:record-a-demo -->
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-2/record-a-demo-c90ed260b97f.png"><source srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-2/record-a-demo-c90ed260b97f.webp" type="image/webp"><img src="https://github.com/jlevy/vidtk/releases/download/demo-terminal-2/record-a-demo-c90ed260b97f.gif" alt="A terminal runs vidtk from npm, shows the YAML scenario, and makes an MP4."></picture>
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-3/record-a-demo-bfb99b8da422.png"><source srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-3/record-a-demo-bfb99b8da422.webp" type="image/webp"><img src="https://github.com/jlevy/vidtk/releases/download/demo-terminal-3/record-a-demo-bfb99b8da422.gif" alt="This YAML records itself"></picture>
 
-[Watch the demo as an MP4 video](https://github.com/jlevy/vidtk/releases/download/demo-terminal-2/record-a-demo-c90ed260b97f.mp4)
+[Watch the demo as an MP4 video](https://github.com/jlevy/vidtk/releases/download/demo-terminal-3/record-a-demo-bfb99b8da422.mp4)
 
 <!-- /vidtk:record-a-demo -->
 
@@ -91,9 +91,8 @@ steps:
 npx vidtk-cli@0.2.0 make record-a-demo.yaml
 ```
 
-The main video goes to `out/record-a-demo.mp4`. The same script runs once more with
-`VIDTK_REPLAY` set and writes `out/replay/record-a-demo.mp4`. The inner run skips the
-recursive call.
+The first MP4 appears in `out/`. The replay appears in `out/replay/`. `VIDTK_REPLAY`
+tells the inner run to stop after one pass.
 
 Add `--channel github-readme` to make the README formats.
 The preset needs an FFmpeg build with `libwebp_anim`.
