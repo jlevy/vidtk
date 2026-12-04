@@ -4,18 +4,21 @@
  * deliveries are made first and the verdict decides the exit status.
  */
 
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Command } from 'commander';
-import { EXIT_CHECK_FAILED } from '../../core/errors.js';
+import { CliError, EXIT_CHECK_FAILED } from '../../core/errors.js';
+import { writeFileAtomic } from '../../core/fsutil.js';
 import { type DeliveryName, PROFILES } from '../../core/profiles.js';
 import { sourceState } from '../../core/provenance.js';
+import { formatCast, limitIdle, parseCast } from '../../backends/terminal/cast.js';
 import { take } from '../../backends/terminal/take.js';
 import { loadAnyScenario } from '../../scenario/load.js';
 import { capture, deliver, writeRenderReceipt } from '../../render/capture.js';
 import { limitWarnings, sizeWarnings } from '../../verify/limits.js';
 import { verify } from '../../verify/verify.js';
 import { findProgram, requireEncoderFor } from '../../core/tools.js';
-import { context, ensureFonts, stem } from '../lib/context.js';
+import { context, ensureFonts, positive, stem } from '../lib/context.js';
 import type { GuiBackendName } from '../../backends/camera.js';
 import { guiTake } from '../../gui/take.js';
 import { deliverGui, renderGuiMasterFile, stillGui } from '../../render/gui.js';
@@ -33,6 +36,7 @@ import {
 
 interface MakeOptions extends SettingsFlags {
   out: string;
+  idleLimit?: number;
   gif?: boolean;
   webp?: boolean;
   webm?: boolean;
@@ -46,6 +50,7 @@ export function registerMake(program: Command): void {
     .description('take, render, verify, and deliver in one step')
     .argument('<scenario>', 'scenario file: YAML, or Markdown with YAML front matter')
     .option('--out <dir>', 'output directory', 'out')
+    .option('--idle-limit <seconds>', 'cap time without terminal output in the video', positive)
     .option('--gif', 'also deliver an animated GIF')
     .option('--webp', 'also deliver an animated WebP')
     .option('--webm', 'also deliver AV1 in WebM')
@@ -60,6 +65,9 @@ export function registerMake(program: Command): void {
       const overrides = flagOverrides(opts);
       // Refuse a bad scenario or setting before any work.
       const loaded = loadAnyScenario(scenarioFile, process.env, overrides);
+      if (loaded.backend !== 'terminal' && opts.idleLimit !== undefined) {
+        throw new CliError('--idle-limit requires a terminal scenario');
+      }
       // The `deliveries` setting (a channel's, the file's, or the default), then the flags'.
       const flagged: DeliveryName[] = [
         ...(opts.gif ? (['gif'] as const) : []),
@@ -86,8 +94,16 @@ export function registerMake(program: Command): void {
         return;
       }
       const { scenario } = loaded;
+      const playback =
+        opts.idleLimit === undefined
+          ? undefined
+          : {
+              cast: join(opts.out, `${name}.playback.cast`),
+              idle_limit_seconds: opts.idleLimit,
+            };
+      const playbackResult = playback === undefined ? {} : { playback };
       if (opts.dryRun) {
-        printSettings(out, scenario.sources, { deliveries });
+        printSettings(out, scenario.sources, { deliveries, ...playbackResult });
         return;
       }
       const cast = join(opts.out, `${name}.cast`);
@@ -101,18 +117,32 @@ export function registerMake(program: Command): void {
         overrides,
         source,
       });
+      if (playback !== undefined) {
+        const original = parseCast(readFileSync(cast, 'utf8'));
+        writeFileAtomic(
+          playback.cast,
+          formatCast(limitIdle(original, playback.idle_limit_seconds)),
+        );
+      }
+      const captureInput = playback?.cast ?? cast;
       out.note(`capturing ${master}`);
-      const captured = await capture(cast, master, {
+      const captured = await capture(captureInput, master, {
         settings: scenario,
         ...(opts.chrome === undefined ? {} : { chromePath: opts.chrome }),
         onProgress: (done, total) => {
           out.note(`  frame ${done} / ${total}`);
         },
       });
-      const verified = verify(cast, master, scenario.video.fps);
+      const verified = verify(captureInput, master, scenario.video.fps);
       if (!verified.ok) {
         out.result(
-          { take: recorded, capture: captured, verify: verified, deliveries: [] },
+          {
+            take: recorded,
+            ...playbackResult,
+            capture: captured,
+            verify: verified,
+            deliveries: [],
+          },
           `${out.colors.error('timing mismatch')} in ${out.colors.path(master)}; nothing delivered\n` +
             `  missing ${JSON.stringify(verified.missing)} unexpected ${JSON.stringify(verified.unexpected)}`,
         );
@@ -128,7 +158,7 @@ export function registerMake(program: Command): void {
         const video = join(opts.out, `${name}${PROFILES[profileName].extension}`);
         out.note(`delivering ${video}`);
         const receipt = writeRenderReceipt(
-          cast,
+          captureInput,
           video,
           profileName,
           captured,
@@ -147,7 +177,14 @@ export function registerMake(program: Command): void {
         delivered.push({ video, size: receipt.size, limits: sized });
       }
       out.result(
-        { take: recorded, capture: captured, verify: verified, limits, deliveries: delivered },
+        {
+          take: recorded,
+          ...playbackResult,
+          capture: captured,
+          verify: verified,
+          limits,
+          deliveries: delivered,
+        },
         `${out.colors.success('made')} ${delivered.map((d) => out.colors.path(d.video)).join(', ')}\n` +
           recorded.steps
             .map((s) => `  ${s.label.padEnd(24)} ${s.wall_seconds.toFixed(3)} s`)

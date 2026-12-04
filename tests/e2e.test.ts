@@ -201,4 +201,49 @@ describe.skipIf(!enabled)('take, render, verify (VIDTK_E2E=1)', () => {
       }
     },
   );
+
+  it(
+    'makes a shorter, frame-verified video while keeping real timings',
+    { timeout: 120_000 },
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'vidtk-idle-limit-'));
+      const scenario = join(dir, 'idle.yaml');
+      writeFileSync(
+        scenario,
+        [
+          'title: Idle limit',
+          'terminal: { cols: 60, rows: 8 }',
+          'video: { fps: 30, hold_end: 0.2 }',
+          'steps:',
+          '  - run: printf "before\\n"; sleep 1; printf "after\\n"',
+        ].join('\n'),
+      );
+      const run = spawnSync(
+        process.execPath,
+        [CLI_MAIN, '--json', 'make', scenario, '--out', dir, '--idle-limit', '0.4'],
+        { encoding: 'utf8', timeout: 110_000 },
+      );
+      assert.equal(run.status, 0, run.stdout + run.stderr);
+      const result = JSON.parse(run.stdout) as {
+        take: { steps: { wall_seconds: number }[] };
+        playback: { cast: string; idle_limit_seconds: number };
+        verify: { ok: boolean };
+      };
+      assert.ok(result.take.steps[0]!.wall_seconds >= 1);
+      assert.deepEqual(result.playback, {
+        cast: join(dir, 'idle.playback.cast'),
+        idle_limit_seconds: 0.4,
+      });
+      assert.ok(result.verify.ok);
+      const gap = (path: string) => {
+        const output = parseCast(readFileSync(path, 'utf8')).events.filter((e) => e.code === 'o');
+        const before = output.find((e) => e.data.includes('before\r\n'));
+        const after = output.find((e) => e.data.includes('after\r\n'));
+        assert.ok(before && after, JSON.stringify(output));
+        return after.time - before.time;
+      };
+      assert.ok(gap(join(dir, 'idle.cast')) >= 0.9);
+      assert.ok(gap(result.playback.cast) <= 0.41);
+    },
+  );
 });

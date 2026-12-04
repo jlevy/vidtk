@@ -3,6 +3,7 @@ import { describe, it } from 'vitest';
 import {
   extractMarkers,
   formatCast,
+  limitIdle,
   markerSequence,
   markerTimes,
   parseCast,
@@ -37,6 +38,30 @@ describe('asciicast', () => {
       { time: 2, code: 'm', data: 'second' },
     ]);
     assert.equal(markerTimes(events).get('second'), 2);
+  });
+
+  it('caps leading, trailing, and silent gaps without dropping events', () => {
+    const raw = parseCast(
+      [
+        JSON.stringify(header),
+        '[5,"o","first"]',
+        '[0.25,"o","second"]',
+        '[1,"m","step"]',
+        '[5,"i","input"]',
+        '[3,"o","third"]',
+        '[5,"x","0"]',
+      ].join('\n'),
+    );
+    const edited = parseCast(formatCast(limitIdle(raw, 2)));
+    assert.deepEqual(edited.events, [
+      { time: 2, code: 'o', data: 'first' },
+      { time: 2.25, code: 'o', data: 'second' },
+      { time: 3.25, code: 'm', data: 'step' },
+      { time: 4.25, code: 'i', data: 'input' },
+      { time: 4.25, code: 'o', data: 'third' },
+      { time: 6.25, code: 'x', data: '0' },
+    ]);
+    assert.equal(raw.events.at(-1)?.time, 19.25);
   });
 
   it('keeps marker labels free of control characters', () => {
