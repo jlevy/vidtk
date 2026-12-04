@@ -3,17 +3,22 @@ type: is
 id: is-01m901qvbf61s87wmm5xgpfnyq
 title: Use a shell output-path check in the self-recording demo
 kind: task
-status: in_progress
+status: closed
 priority: 2
-version: 4
+version: 5
 delegate: codex@spud10
 labels: []
 dependencies: []
 hold: null
 hold_until: null
+review: null
 created_at: 2026-12-04T08:11:41.805Z
-updated_at: 2026-12-04T08:58:32.764Z
+updated_at: 2026-12-04T09:27:37.040Z
 started_at: 2026-12-04T08:12:54.356Z
+closed_at: 2026-12-04T09:27:37.039Z
+close_reason: "Published demo-terminal-5, verified all assets and the exact YAML on main, and merged PR #32. All 13 jobs passed on the merge commit."
+resolution: null
+duplicate_of: null
 ---
 Remove the environment guard, clarify the typed narration, and show the replay MP4 with ls -l. Keep the README YAML identical to the recorded scenario.
 
