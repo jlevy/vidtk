@@ -19,7 +19,7 @@ Terminal demos also need [asciinema](https://github.com/asciinema/asciinema) 3.x
 native macOS window, use macOS 14.4 or later and Swift 6 or later.
 `vidtk doctor` reports the tools it finds.
 
-Run vidtk directly from npm.
+Run vidtk directly from [npm](https://www.npmjs.com/package/vidtk-cli).
 
 ```sh
 npx vidtk-cli@latest doctor
