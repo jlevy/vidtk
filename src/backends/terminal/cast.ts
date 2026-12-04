@@ -127,6 +127,21 @@ export function extractMarkers(events: CastEvent[]): CastEvent[] {
   return out;
 }
 
+/** Cap gaps between output events. Keep silent events in order on the edited timeline. */
+export function limitIdle(cast: Cast, seconds: number): Cast {
+  let lastOutputTime = 0;
+  let lastPlaybackTime = 0;
+  const events = cast.events.map((event) => {
+    const time = lastPlaybackTime + Math.min(event.time - lastOutputTime, seconds);
+    if (event.code === 'o') {
+      lastOutputTime = event.time;
+      lastPlaybackTime = time;
+    }
+    return { ...event, time };
+  });
+  return { ...cast, events };
+}
+
 /** The first time each marker label occurs. */
 export function markerTimes(events: CastEvent[]): Map<string, number> {
   const times = new Map<string, number>();

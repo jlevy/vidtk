@@ -19,7 +19,7 @@ Terminal demos also need [asciinema](https://github.com/asciinema/asciinema) 3.x
 native macOS window, use macOS 14.4 or later and Swift 6 or later.
 `vidtk doctor` reports the tools it finds.
 
-Run vidtk directly from npm.
+Run vidtk directly from [npm](https://www.npmjs.com/package/vidtk-cli).
 
 ```sh
 npx vidtk-cli@latest doctor
@@ -55,36 +55,40 @@ For an editor that supports JSON Schema, use
 
 A terminal scenario runs commands in a pseudoterminal.
 asciinema records their output and timing.
-[xterm.js](https://github.com/xtermjs/xterm.js) renders the recording frame by frame, so
-a command that took two seconds on your machine takes two seconds in the video.
+[xterm.js](https://github.com/xtermjs/xterm.js) renders the recording frame by frame and
+keeps the original timing by default.
 
-The YAML below made this video.
-It prints its own source and runs vidtk on itself once.
+This demo runs `ls`, prints the YAML that drove the session, and uses vidtk to record
+the same script again.
 
 <!-- vidtk:record-a-demo -->
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-3/record-a-demo-bfb99b8da422.png"><source srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-3/record-a-demo-bfb99b8da422.webp" type="image/webp"><img src="https://github.com/jlevy/vidtk/releases/download/demo-terminal-3/record-a-demo-bfb99b8da422.gif" alt="This YAML records itself"></picture>
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-4/record-a-demo-57c4e06c9e1b.png"><source srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-4/record-a-demo-57c4e06c9e1b.webp" type="image/webp"><img src="https://github.com/jlevy/vidtk/releases/download/demo-terminal-4/record-a-demo-57c4e06c9e1b.gif" alt="From YAML to a terminal video"></picture>
 
-[Watch the demo as an MP4 video](https://github.com/jlevy/vidtk/releases/download/demo-terminal-3/record-a-demo-bfb99b8da422.mp4)
+[Watch the demo as an MP4 video](https://github.com/jlevy/vidtk/releases/download/demo-terminal-4/record-a-demo-57c4e06c9e1b.mp4)
 
 <!-- /vidtk:record-a-demo -->
 
 Save the script as [`record-a-demo.yaml`](examples/terminal/record-a-demo.yaml).
 
 ```yaml
-title: 'This YAML records itself'
-terminal: { cols: 76, rows: 24 }
+title: 'From YAML to a terminal video'
+terminal: { cols: 76, rows: 32 }
 video: { fps: 30, scale: 1 }
-env: { npm_config_yes: 'true' }
 pass_env: [VIDTK_REPLAY]
 steps:
-  - comment: '# This file made the video you are watching.'
+  - comment: '# vidtk turns a YAML script into a video.'
+  - comment: '# It types each command in a real terminal.'
+  - run: ls record-a-demo.yaml
+  - comment: '# This is the script that made the video.'
   - run: cat record-a-demo.yaml
     hold: 2
+  - comment: '# Run vidtk on this file to record it again.'
   - label: replay
     run: >-
       [ "$VIDTK_REPLAY" ] || VIDTK_REPLAY=1
-      npx vidtk-cli@0.2.0 --quiet make record-a-demo.yaml --out out/replay
-    hold: 2
+      npx --yes vidtk-cli@0.2.0 --quiet
+      make record-a-demo.yaml --out out/replay
+  - comment: '# vidtk can also script web and native macOS apps.'
 ```
 
 ```sh
@@ -93,6 +97,12 @@ npx vidtk-cli@0.2.0 make record-a-demo.yaml
 
 The first MP4 appears in `out/`. The replay appears in `out/replay/`. `VIDTK_REPLAY`
 tells the inner run to stop after one pass.
+`pass_env` passes the flag into the recorded shell.
+
+With vidtk built from this repository, add `--idle-limit 2` to `vidtk make` to keep at
+most two seconds of playback between terminal output events.
+The original `.cast` and take timings are kept.
+Vidtk renders and verifies the video against the separate `.playback.cast`.
 
 Add `--channel github-readme` to make the README formats.
 The preset needs an FFmpeg build with `libwebp_anim`.
