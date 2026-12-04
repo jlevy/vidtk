@@ -1,18 +1,24 @@
 title: 'From YAML to a terminal video'
-terminal: { cols: 76, rows: 32 }
+terminal: { cols: 84, rows: 34 }
 video: { fps: 30, scale: 1 }
-pass_env: [VIDTK_REPLAY]
 steps:
   - comment: '# vidtk turns a YAML script into a video.'
   - comment: '# It types each command in a real terminal.'
-  - run: ls record-a-demo.yaml
-  - comment: '# This is the script that made the video.'
+  - run: ls -l record-a-demo.yaml
+  - comment: '# This is the script that makes this video.'
   - run: cat record-a-demo.yaml
     hold: 2
   - comment: '# Run vidtk on this file to record it again.'
   - label: replay
-    run: >-
-      [ "$VIDTK_REPLAY" ] || VIDTK_REPLAY=1
-      npx --yes vidtk-cli@0.2.0 --quiet
-      make record-a-demo.yaml --out out/replay
+    run: |-
+      test -d out/replay ||
+        npx --yes --progress=false vidtk-cli@0.2.0 --quiet \
+          make record-a-demo.yaml --out out/replay
+  - run: |-
+      if [ -f out/replay/record-a-demo.mp4 ]; then
+        ls -l out/replay/record-a-demo.mp4
+      fi
   - comment: '# vidtk can also script web and native macOS apps.'
+  - comment: |-
+      # Just tell your agent to create a demo video using the vidtk skill at
+      # github.com/jlevy/vidtk

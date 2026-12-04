@@ -58,13 +58,13 @@ asciinema records their output and timing.
 [xterm.js](https://github.com/xtermjs/xterm.js) renders the recording frame by frame and
 keeps the original timing by default.
 
-This demo runs `ls`, prints the YAML that drove the session, and uses vidtk to record
-the same script again.
+This demo runs `ls -l`, prints the YAML that drove the session, then records the same
+script again and lists the replay MP4.
 
 <!-- vidtk:record-a-demo -->
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-4/record-a-demo-57c4e06c9e1b.png"><source srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-4/record-a-demo-57c4e06c9e1b.webp" type="image/webp"><img src="https://github.com/jlevy/vidtk/releases/download/demo-terminal-4/record-a-demo-57c4e06c9e1b.gif" alt="From YAML to a terminal video"></picture>
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-5/record-a-demo-2f7a55ee11c1.png"><source srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-5/record-a-demo-2f7a55ee11c1.webp" type="image/webp"><img src="https://github.com/jlevy/vidtk/releases/download/demo-terminal-5/record-a-demo-2f7a55ee11c1.gif" alt="From YAML to a terminal video"></picture>
 
-[Watch the demo as an MP4 video](https://github.com/jlevy/vidtk/releases/download/demo-terminal-4/record-a-demo-57c4e06c9e1b.mp4)
+[Watch the demo as an MP4 video](https://github.com/jlevy/vidtk/releases/download/demo-terminal-5/record-a-demo-2f7a55ee11c1.mp4)
 
 <!-- /vidtk:record-a-demo -->
 
@@ -72,32 +72,39 @@ Save the script as [`record-a-demo.yaml`](examples/terminal/record-a-demo.yaml).
 
 ```yaml
 title: 'From YAML to a terminal video'
-terminal: { cols: 76, rows: 32 }
+terminal: { cols: 84, rows: 34 }
 video: { fps: 30, scale: 1 }
-pass_env: [VIDTK_REPLAY]
 steps:
   - comment: '# vidtk turns a YAML script into a video.'
   - comment: '# It types each command in a real terminal.'
-  - run: ls record-a-demo.yaml
-  - comment: '# This is the script that made the video.'
+  - run: ls -l record-a-demo.yaml
+  - comment: '# This is the script that makes this video.'
   - run: cat record-a-demo.yaml
     hold: 2
   - comment: '# Run vidtk on this file to record it again.'
   - label: replay
-    run: >-
-      [ "$VIDTK_REPLAY" ] || VIDTK_REPLAY=1
-      npx --yes vidtk-cli@0.2.0 --quiet
-      make record-a-demo.yaml --out out/replay
+    run: |-
+      test -d out/replay ||
+        npx --yes --progress=false vidtk-cli@0.2.0 --quiet \
+          make record-a-demo.yaml --out out/replay
+  - run: |-
+      if [ -f out/replay/record-a-demo.mp4 ]; then
+        ls -l out/replay/record-a-demo.mp4
+      fi
   - comment: '# vidtk can also script web and native macOS apps.'
+  - comment: |-
+      # Just tell your agent to create a demo video using the vidtk skill at
+      # github.com/jlevy/vidtk
 ```
 
 ```sh
 npx vidtk-cli@0.2.0 make record-a-demo.yaml
 ```
 
-The first MP4 appears in `out/`. The replay appears in `out/replay/`. `VIDTK_REPLAY`
-tells the inner run to stop after one pass.
-`pass_env` passes the flag into the recorded shell.
+The first video goes in `out/`. The replay goes in `out/replay/`. Vidtk creates the
+replay directory before running the script, so `test -d` stops it from starting another
+replay. `ls -l` shows the MP4 when it exists.
+Use a fresh working directory to record both passes again.
 
 With vidtk built from this repository, add `--idle-limit 2` to `vidtk make` to keep at
 most two seconds of playback between terminal output events.
