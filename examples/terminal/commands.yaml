@@ -1,0 +1,7 @@
+title: 'A short shell session'
+terminal: { cols: 48, rows: 8 }
+video: { fps: 30, scale: 1 }
+hold: 0.8
+steps:
+  - run: echo "Hello!"
+  - run: node --version

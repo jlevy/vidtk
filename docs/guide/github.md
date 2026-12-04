@@ -70,9 +70,9 @@ declaration records ([Attachments](#attachments)).
   the demo on a release of its own, such as `demos`, not on a version’s release: each
   new set is added to it, and old ones are pruned.
   A draft release’s assets are not public, so the release must be published.
-  An immutable release takes no new assets once published, so the demo release must not
-  be one: `gh release view demos --json isImmutable --jq .isImmutable` prints `false`
-  for a release that can take a new set.
+  For a repository with immutable releases, create a separate release for each demo set.
+  Upload the complete set before publishing the draft, and pass `--latest=false` to keep
+  the product release marked as latest.
 - **PyPI** shows every README image through pypi-camo, which refuses any response not
   typed `image/*`. A release asset is typed `application/octet-stream`, so a README that
   is also a PyPI page needs a host that serves images with their own types; `vidtk
@@ -129,25 +129,40 @@ ever replaced. With the release as the host:
    In CI, `vidtk check` holds the README to the declaration offline, and
    `vidtk check --remote` reads the set back from its host; give both
    `--settings demo.yaml` when its `publish.*` settings are not the defaults.
-5. **Prune, later.** Once the default branch embeds the new set, list the files no
-   README names, and delete them:
+5. **Prune, later.** To prune a mutable release, wait for the default branch to embed
+   the new set. List the files no README names, then delete them.
    ```sh
    gh release view demos --repo OWNER/REPO --json assets --jq '.assets[].name' > assets.txt
    git show origin/main:README.md \
      | vidtk referenced - README.md --unreferenced assets.txt --settings demo.yaml
    gh release delete-asset demos NAME --repo OWNER/REPO --yes  # for each name listed
    ```
-   Name every README that still shows a set in that one `referenced` call: the default
-   branch’s on standard input, this branch’s, and any open branch’s, written out first
-   with `git show origin/BRANCH:README.md > BRANCH.md`. Each call lists what its own
-   files do not name, so two calls would each list the set the other keeps.
-   `referenced` counts a set in the listing only when the listing holds it whole: its
-   manifest, WebP, still, and MP4 under one `<demo>-<set id>` name.
+   Name every README that still shows a set in that one `referenced` call.
+   Include open branches and published tags that still use it.
+   Write other copies out first with `git show origin/BRANCH:README.md > BRANCH.md`.
+   Each call lists what its own files do not name, so two calls would each list the set
+   the other keeps. `referenced` counts a set in the listing only when the listing holds
+   it whole: its manifest, WebP, still, and MP4 under one `<demo>-<set id>` name.
    Another file on the release is offered only if it has that exact shape, so read the
    list before deleting.
 
 `vidtk prepare --base-url URL` prints the same loop for any other host, with the upload
 and delete steps left to you.
+
+### Immutable Releases
+
+Prepare with a new tag for each set, for example `--tag demo-terminal-1`. Create the
+draft with every file listed by `prepare`, including the manifest, then publish it.
+
+```sh
+gh release create demo-terminal-1 out/sets/demo-123456789abc.* \
+  --repo OWNER/REPO --target "$(git rev-parse HEAD)" --draft --latest=false \
+  --title 'Terminal demo' --notes 'Recorded with vidtk.'
+gh release edit demo-terminal-1 --repo OWNER/REPO --draft=false --latest=false
+```
+
+Run the printed check and embed commands after publishing.
+Earlier sets stay on their own releases.
 
 ### Attachments
 

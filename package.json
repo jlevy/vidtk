@@ -93,7 +93,7 @@
     "check:changelog": "npm run build && node dist/scripts/changelog.js check",
     "changelog": "npm run build && node dist/scripts/changelog.js",
     "check:commits": "node scripts/check-commits.mjs",
-    "check:docs": "npm run build && node dist/scripts/check-docs.js"
+    "check:docs": "npm run build && node dist/scripts/check-docs.js && node dist/src/cli/bin.cjs check --settings examples/terminal/record-a-demo.yaml"
   },
   "dependencies": {
     "@xterm/xterm": "6.0.0",
