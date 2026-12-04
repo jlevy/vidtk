@@ -62,9 +62,9 @@ In this recording, vidtk runs from npm, prints the YAML scenario, and records it
 commands into another video.
 
 <!-- vidtk:record-a-demo -->
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-1/record-a-demo-720dab754d90.png"><source srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-1/record-a-demo-720dab754d90.webp" type="image/webp"><img src="https://github.com/jlevy/vidtk/releases/download/demo-terminal-1/record-a-demo-720dab754d90.gif" alt="A terminal runs vidtk from npm, shows the YAML scenario, and makes an MP4."></picture>
+<picture><source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-2/record-a-demo-c90ed260b97f.png"><source srcset="https://github.com/jlevy/vidtk/releases/download/demo-terminal-2/record-a-demo-c90ed260b97f.webp" type="image/webp"><img src="https://github.com/jlevy/vidtk/releases/download/demo-terminal-2/record-a-demo-c90ed260b97f.gif" alt="A terminal runs vidtk from npm, shows the YAML scenario, and makes an MP4."></picture>
 
-[Watch the demo as an MP4 video](https://github.com/jlevy/vidtk/releases/download/demo-terminal-1/record-a-demo-720dab754d90.mp4)
+[Watch the demo as an MP4 video](https://github.com/jlevy/vidtk/releases/download/demo-terminal-2/record-a-demo-c90ed260b97f.mp4)
 
 <!-- /vidtk:record-a-demo -->
 
