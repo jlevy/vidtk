@@ -86,7 +86,7 @@ steps:
   - label: replay
     run: >-
       [ "$VIDTK_REPLAY" ] || VIDTK_REPLAY=1
-      npx --yes --no-progress vidtk-cli@0.2.0 --quiet
+      npx --yes vidtk-cli@0.2.0 --quiet
       make record-a-demo.yaml --out out/replay
   - comment: '# vidtk can also script web and native macOS apps.'
 ```
