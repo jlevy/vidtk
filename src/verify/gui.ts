@@ -289,6 +289,14 @@ export function checkBusyStates(records: readonly TrackRecord[], busySeconds: nu
 }
 
 export function checkFrames(data: StageData, master: string, fps: number, frames: number): Check {
+  if (data.frames.length === 0) {
+    return {
+      name: 'frames',
+      ok: false,
+      summary: 'the take has 0 captured frames',
+      details: ['no footage frames were recorded in track.jsonl'],
+    };
+  }
   const expected = expectedChangeFrames(eventTimes(data, fps), fps);
   const result = spawnSync(
     findProgram('ffmpeg'),

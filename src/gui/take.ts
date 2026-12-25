@@ -600,6 +600,12 @@ async function recordGuiTake(
     if (camera !== null) {
       try {
         capture = await camera.stop();
+        if (capture.frames.length === 0) {
+          failures.push(
+            `camera ${camera.name} captured 0 frames` +
+              (backend.name === 'macos' ? ' (ensure the macOS display is awake and unlocked)' : ''),
+          );
+        }
       } catch (error) {
         failures.push(`camera: ${error instanceof Error ? error.message : String(error)}`);
       }

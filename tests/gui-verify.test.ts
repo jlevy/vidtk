@@ -15,6 +15,7 @@ import {
   checkBusyStates,
   checkCaptions,
   checkCursor,
+  checkFrames,
   checkHolds,
   checkHygiene,
   checkInput,
@@ -446,5 +447,35 @@ describe('checkCursor', () => {
     const check = checkCursor(records(step(0, 1, 1.5)), stage, drawn, FPS, 0.5);
     assert.equal(check.ok, false);
     assert.match(check.details.join('\n'), /1 click steps, and the page saw 0 presses/);
+  });
+});
+
+describe('checkFrames', () => {
+  it('fails a take that captured zero footage frames', () => {
+    const check = checkFrames(stageOf({ frames: [] }), 'master.mp4', 60, 120);
+    assert.equal(check.ok, false);
+    assert.match(check.summary, /0 captured frames/);
+  });
+});
+
+describe('checkCaptions selective studio override', () => {
+  it('passes with no drawn captions when stage.captions is false even if video.overlays is true', () => {
+    const s = stageOf({
+      overlays: true,
+      studio: {
+        style: 'studio',
+        backdrop: 'mist',
+        padding: 36,
+        captions: false,
+        badges: true,
+        chapters: false,
+        title: false,
+        cursorIdleSeconds: null,
+      },
+      captions: [{ t0: 0.5, t1: 3, text: 'suppressed' }],
+    });
+    const check = checkCaptions(s, [], 2.5);
+    assert.equal(check.ok, true);
+    assert.match(check.summary, /text overlays off/);
   });
 });
