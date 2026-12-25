@@ -56,11 +56,14 @@ import { runSetup, startServer } from './setup.js';
 
 /** A step's input verb and its argument, as the track and the receipt name them. */
 function describe(step: GuiStep): { verb: string; argument: string } {
-  for (const verb of ['click', 'hover', 'type', 'key'] as const) {
+  for (const verb of ['click', 'hover', 'type'] as const) {
     const argument = step[verb];
     if (argument !== undefined) {
       return { verb, argument };
     }
+  }
+  if (step.key !== undefined) {
+    return { verb: 'key', argument: typeof step.key === 'string' ? step.key : step.key.hold };
   }
   if (step.scroll !== undefined) {
     return { verb: 'scroll', argument: `${step.scroll.over} by ${String(step.scroll.by)}` };
@@ -446,6 +449,7 @@ async function recordGuiTake(
           ...(step.label === undefined ? {} : { label: step.label }),
           ...(step.wait === undefined ? {} : { wait: step.wait }),
           hold,
+          ...(typeof step.key === 'object' ? { held_seconds: step.key.seconds } : {}),
         });
         if (step.chapter !== undefined) {
           taken.add(driver.clock.pageNow(), 'chapter', { step: index, title: step.chapter });
@@ -457,6 +461,7 @@ async function recordGuiTake(
           taken.add(driver.clock.pageNow(), 'zoom', { step: index, out: true });
         }
         let mark: number | null = null;
+        let heldKey: { name: string; seconds: number } | null = null;
         const pointed = step.click ?? step.hover;
         if (pointed !== undefined) {
           const target = await driver.locate(pointed);
@@ -467,11 +472,17 @@ async function recordGuiTake(
             await driver.press();
           }
         } else if (step.key !== undefined) {
-          if (step.key === 'Enter' && steps[index - 1]?.type !== undefined) {
-            await driver.pauseBeforeEnter();
+          if (typeof step.key === 'string') {
+            if (step.key === 'Enter' && steps[index - 1]?.type !== undefined) {
+              await driver.pauseBeforeEnter();
+            }
+            mark = await driver.mark();
+            await driver.key(step.key);
+          } else {
+            mark = await driver.mark();
+            heldKey = { name: step.key.hold, seconds: step.key.seconds };
+            await driver.keyDown(heldKey.name);
           }
-          mark = await driver.mark();
-          await driver.key(step.key);
         } else if (step.type !== undefined) {
           mark = await driver.type(step.type);
         } else if (step.scroll !== undefined) {
@@ -481,9 +492,11 @@ async function recordGuiTake(
             name: step.scroll.over,
             ...target,
           });
-          await driver.hover(target);
+          if (step.scroll.move_pointer !== false) {
+            await driver.hover(target);
+          }
           mark = await driver.mark();
-          await driver.scroll(target.point, step.scroll.by);
+          await driver.scroll(target.point, step.scroll.by, step.scroll.duration);
         }
         // Hover only waits when the step names a wait. Actions that send input wait
         // for `settled` by default.
@@ -496,44 +509,63 @@ async function recordGuiTake(
           wait: waitName,
           ok: true,
         };
-        if (waitName !== null) {
-          const waited = await scanWhile(
-            driver.wait(waitName, mark),
-            () => noteText(index, 'during-wait', true),
-            scanMs,
-          );
-          const from = waited.input;
-          const since = (at: number | null | undefined): number | null =>
-            from === null || at === null || at === undefined ? null : round(at - from);
-          result = {
-            ...result,
-            ok: waited.ok,
-            first_change_ms: since(waited.first_change),
-            ready_ms: since(waited.ready),
-            still_ms: since(waited.resolved),
-            frames: waited.frames,
-            ...(waited.ok ? {} : { failing: waited.failing ?? [] }),
-          };
-          taken.add(waited.resolved, 'wait', { ...result });
-          if (!waited.ok) {
-            failures.push(`${label}: wait ${waitName} fell back to its bound`);
+        try {
+          if (waitName !== null) {
+            const waited = await scanWhile(
+              driver.wait(waitName, mark),
+              () => noteText(index, 'during-wait', true),
+              scanMs,
+            );
+            const from = waited.input;
+            const since = (at: number | null | undefined): number | null =>
+              from === null || at === null || at === undefined ? null : round(at - from);
+            result = {
+              ...result,
+              ok: waited.ok,
+              first_change_ms: since(waited.first_change),
+              ready_ms: since(waited.ready),
+              still_ms: since(waited.resolved),
+              frames: waited.frames,
+              ...(waited.ok ? {} : { failing: waited.failing ?? [] }),
+            };
+            taken.add(waited.resolved, 'wait', { ...result });
+            if (!waited.ok) {
+              failures.push(`${label}: wait ${waitName} fell back to its bound`);
+            }
+          }
+          stepResults.push(result);
+          log(`${label}${result.ready_ms == null ? '' : `  ${String(result.ready_ms)} ms`}`);
+          if (failures.length > 0) {
+            break;
+          }
+          if (typeof step.zoom === 'object') {
+            const target = await driver.locate(step.zoom.to);
+            taken.add(driver.clock.pageNow(), 'zoom', {
+              step: index,
+              to: step.zoom.to,
+              scale: step.zoom.scale ?? scenario.zoom.scale,
+              rect: target.rect,
+            });
+          }
+          await noteText(index, 'after-wait');
+          if (heldKey !== null) {
+            await scanWhile(
+              driver.clock.sleepUntil(driver.clock.now() + heldKey.seconds * 1000),
+              () => noteText(index, 'during-hold', true),
+              scanMs,
+            );
+            const toRelease = heldKey.name;
+            heldKey = null;
+            await driver.keyUp(toRelease);
+            await driver.wait('still', null);
+          }
+        } finally {
+          if (heldKey !== null) {
+            const toRelease = heldKey.name;
+            heldKey = null;
+            await driver.keyUp(toRelease).catch(() => undefined);
           }
         }
-        stepResults.push(result);
-        log(`${label}${result.ready_ms == null ? '' : `  ${String(result.ready_ms)} ms`}`);
-        if (failures.length > 0) {
-          break;
-        }
-        if (typeof step.zoom === 'object') {
-          const target = await driver.locate(step.zoom.to);
-          taken.add(driver.clock.pageNow(), 'zoom', {
-            step: index,
-            to: step.zoom.to,
-            scale: step.zoom.scale ?? scenario.zoom.scale,
-            rect: target.rect,
-          });
-        }
-        await noteText(index, 'after-wait');
         if (hold > 0) {
           await driver.clock.sleepUntil(driver.clock.now() + hold * 1000);
           await noteText(index, 'after-hold');

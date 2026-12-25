@@ -58,6 +58,16 @@ Chrome); `stepped` films on a virtual clock instead, slower but with every frame
 The stage then draws the cursor, click ripples, key badges, captions, chapters, and
 zooms over the footage, on the take’s own clock.
 
+Set `stage.style: studio` to frame the window on a subtle studio backdrop
+(`stage.backdrop`: `mist`, `slate`, `dusk`, `midnight`, `paper`, or `none`) with an
+unscaled 1× native-proportioned cursor that auto-hides when idle, tactile click dips,
+and floating frosted keystroke and caption pills.
+Toggle individual overlay channels with `stage.captions`, `stage.badges`,
+`stage.chapters`, and `stage.title`. To hold a key down (for example `Shift` to reveal
+shortcuts), write `key: { hold: Shift, seconds: 1.8 }`. For smoother scrolls, set
+`scroll.duration` (seconds) and `scroll.move_pointer: false` to wheel without moving the
+cursor over the pane.
+
 ## The macOS Window
 
 `video.backend: macos` runs the same scenario, target map, and checks in a WKWebView, a

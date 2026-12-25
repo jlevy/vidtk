@@ -20,7 +20,7 @@ import {
   pageHelperScript,
   type WaitResult,
 } from '../../core/helper.js';
-import { type KeyEvent, keyForCharacter, keyForName } from '../../core/keys.js';
+import { isModifierKey, type KeyEvent, keyForCharacter, keyForName } from '../../core/keys.js';
 import {
   DEFAULT_POINTER,
   type Point,
@@ -292,20 +292,42 @@ export class Driver implements ClockOwner {
     await this.mouse('mouseReleased', this.pointer.x, this.pointer.y);
   }
 
-  private async stroke(event: KeyEvent): Promise<void> {
+  private async sendKeyDown(event: KeyEvent): Promise<void> {
     this.sent.push({ type: 'keyDown', at: this.clock.pageNow(), key: event.key });
     await this.transport.send('Input.dispatchKeyEvent', {
       ...event,
       type: event.text === undefined ? 'rawKeyDown' : 'keyDown',
     });
-    this.sent.push({ type: 'keyUp', at: this.clock.pageNow(), key: event.key });
-    const { text: _text, ...up } = event;
-    await this.transport.send('Input.dispatchKeyEvent', { ...up, type: 'keyUp' });
   }
 
-  /** Press the key a scenario's `key:` names. */
+  private async sendKeyUp(event: KeyEvent): Promise<void> {
+    this.sent.push({ type: 'keyUp', at: this.clock.pageNow(), key: event.key });
+    const { text: _text, ...up } = event;
+    await this.transport.send('Input.dispatchKeyEvent', {
+      ...up,
+      ...(isModifierKey(event) ? { modifiers: 0 } : {}),
+      type: 'keyUp',
+    });
+  }
+
+  private async stroke(event: KeyEvent): Promise<void> {
+    await this.sendKeyDown(event);
+    await this.sendKeyUp(event);
+  }
+
+  /** Press and release the key a scenario's `key:` names. */
   async key(name: string): Promise<void> {
     await this.stroke(keyForName(name));
+  }
+
+  /** Press and hold the key `name` until `keyUp(name)` releases it. */
+  async keyDown(name: string): Promise<void> {
+    await this.sendKeyDown(keyForName(name));
+  }
+
+  /** Release a held key previously pressed with `keyDown(name)`. */
+  async keyUp(name: string): Promise<void> {
+    await this.sendKeyUp(keyForName(name));
   }
 
   /**
@@ -334,25 +356,38 @@ export class Driver implements ClockOwner {
   }
 
   /**
-   * Turn the wheel over a point by `by` CSS pixels in all, as one gesture that starts fast
-   * and eases off.
+   * Turn the wheel over a point by `by` CSS pixels in all, as one smooth cubic ease-in-out
+   * gesture over `durationSeconds`.
    */
-  async scroll(point: Point, by: number): Promise<void> {
-    const ticks = Math.max(1, Math.round(Math.abs(by) / SCROLL_TICK_PX));
+  async scroll(point: Point, by: number, durationSeconds = SCROLL_SECONDS): Promise<void> {
+    if (by === 0) {
+      return;
+    }
+    const ticks = Math.max(
+      1,
+      Math.min(
+        Math.max(Math.round(durationSeconds * 60), Math.round(Math.abs(by) / SCROLL_TICK_PX)),
+        Math.max(1, Math.round(Math.abs(by))),
+      ),
+    );
     const started = this.clock.now();
     let turned = 0;
     for (let tick = 1; tick <= ticks; tick++) {
-      // Ease-out: the wheel has turned 1 - (1 - u)^2 of the way at fraction u of the time.
       const u = tick / ticks;
-      const target = Math.round(by * (1 - (1 - u) * (1 - u)));
-      await this.clock.sleepUntil(started + u * SCROLL_SECONDS * 1000);
+      const eased = u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2;
+      const target = tick === ticks ? Math.round(by) : Math.round(by * eased);
+      const delta = target - turned;
+      if (delta === 0) {
+        continue;
+      }
+      await this.clock.sleepUntil(started + u * durationSeconds * 1000);
       this.sent.push({ type: 'mouseWheel', at: this.clock.pageNow(), x: point.x, y: point.y });
       await this.transport.send('Input.dispatchMouseEvent', {
         type: 'mouseWheel',
         x: point.x,
         y: point.y,
         deltaX: 0,
-        deltaY: target - turned,
+        deltaY: delta,
       });
       turned = target;
     }

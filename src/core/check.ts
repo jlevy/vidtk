@@ -74,7 +74,7 @@ export function checkScenario(scenario: GuiScenario, backend: GuiBackendName): s
     }
     if (step.key !== undefined) {
       try {
-        keyForName(step.key);
+        keyForName(typeof step.key === 'string' ? step.key : step.key.hold);
       } catch (error) {
         problems.push(`${where} key: ${(error as Error).message}`);
       }
@@ -124,7 +124,9 @@ export function summarize(scenario: GuiScenario, backend: GuiBackendName): Summa
   const pace = averageInterval({ ...DEFAULT_PROFILE, wpm: scenario.typing.wpm });
   let seconds = scenario.lead_in + scenario.tail;
   for (const step of steps) {
-    seconds += guiStepHold(scenario, step) + (step.type?.length ?? 0) * pace;
+    const held = typeof step.key === 'object' ? step.key.seconds : 0;
+    const scrolled = step.scroll?.duration ?? 0;
+    seconds += guiStepHold(scenario, step) + held + scrolled + (step.type?.length ?? 0) * pace;
   }
   return {
     steps: steps.length,

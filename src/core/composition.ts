@@ -9,7 +9,16 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { LOOK, type Look, type Rect, type StageData, type StageFrame } from './overlays.js';
+import {
+  LOOK,
+  type Look,
+  type Rect,
+  type StageBackdrop,
+  type StageData,
+  type StageFrame,
+  type StageStyle,
+  type StudioConfig,
+} from './overlays.js';
 import { spawnSync } from './commands.js';
 import { findProgram } from './tools.js';
 import { ofKind, readTrack, type RecordOf } from './track.js';
@@ -127,6 +136,18 @@ export function damageBetween(
   };
 }
 
+/** Stage styling options forwarded from settings (`stage.*`). */
+export interface StageComposeOptions {
+  style: StageStyle;
+  backdrop: StageBackdrop;
+  padding: number;
+  captions: boolean | null;
+  badges: boolean | null;
+  chapters: boolean | null;
+  title: boolean | null;
+  cursorIdleSeconds: number | null;
+}
+
 /** How a render restyles a take; each is the take's own, or the default, when unset. */
 export interface ComposeOptions {
   /** Draw the text overlays, whichever the take was filmed with. */
@@ -137,6 +158,8 @@ export interface ComposeOptions {
   captionFade?: number;
   /** How long a zoom takes to arrive and leave, seconds (`zoom.ramp`). */
   zoomRamp?: number;
+  /** Studio presentation and selective overlay controls (`stage.*`). */
+  stage?: StageComposeOptions;
 }
 
 export function composeStage(takeDir: string, options: ComposeOptions = {}): StageData {
@@ -211,14 +234,23 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
       : [],
   );
   // A badge for each shortcut a `key` step presses, at the moment the page saw the key go
-  // down. Typed text shows in the field it is typed into and gets none.
+  // down. Held key steps also carry `until` so the badge stays lit until the key goes up.
+  // Typed text shows in the field it is typed into and gets none.
   const keys = begins
     .filter((step) => step.verb === 'key')
     .flatMap((step) => {
+      const endT = stepEnd(step.step);
       const down = inputs.find(
-        (input) => input.type === 'keydown' && input.t >= step.t && input.t <= stepEnd(step.step),
+        (input) => input.type === 'keydown' && input.t >= step.t && input.t <= endT,
       );
-      return down === undefined ? [] : [{ t: down.t, label: String(step.argument) }];
+      if (down === undefined) {
+        return [];
+      }
+      const up = inputs.find(
+        (input) => input.type === 'keyup' && input.t >= down.t && input.t <= endT,
+      );
+      const held = up !== undefined && (step.held_seconds !== undefined || up.t - down.t >= 0.15);
+      return [{ t: down.t, ...(held ? { until: up.t } : {}), label: String(step.argument) }];
     });
 
   // A caption stays until its step ends, and at least long enough to read, but gives way
@@ -291,8 +323,30 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
           },
         };
 
+  // Only attach `studio` when studio presentation or a selective overlay/idle override is
+  // active, so default classic StageData stays unchanged.
+  const stageOpt = options.stage;
+  const needsStudio =
+    stageOpt !== undefined &&
+    (stageOpt.style === 'studio' ||
+      stageOpt.captions !== null ||
+      stageOpt.badges !== null ||
+      stageOpt.chapters !== null ||
+      stageOpt.title !== null ||
+      stageOpt.cursorIdleSeconds !== null);
+  const keydownTimes = inputs.filter((input) => input.type === 'keydown').map((input) => input.t);
+  const studio: { studio: StudioConfig } | Record<string, never> = needsStudio
+    ? {
+        studio: {
+          ...stageOpt,
+          ...(keydownTimes.length > 0 ? { keydownTimes } : {}),
+        },
+      }
+    : {};
+
   return {
     ...windowFrame,
+    ...studio,
     title: take.title,
     // A take made before `overlays` was recorded drew them.
     overlays: options.overlays ?? take.overlays !== false,

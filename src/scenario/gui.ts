@@ -104,6 +104,13 @@ const Zoom = z.union([
   }),
 ]);
 
+const KeyHold = z.strictObject({
+  /** The key to hold down, as `key:` names it (for example `Shift`). */
+  hold: z.string().min(1),
+  /** Seconds to keep the key held after its wait resolves, before releasing it. */
+  seconds: z.number().positive().max(30),
+});
+
 const GuiStepSchema = z
   .strictObject({
     label: z.string().optional(),
@@ -112,8 +119,17 @@ const GuiStepSchema = z
     click: z.string().optional(),
     hover: z.string().optional(),
     type: z.string().min(1).optional(),
-    key: z.string().min(1).optional(),
-    scroll: z.strictObject({ over: z.string().min(1), by: z.number() }).optional(),
+    key: z.union([z.string().min(1), KeyHold]).optional(),
+    scroll: z
+      .strictObject({
+        over: z.string().min(1),
+        by: z.number(),
+        /** Seconds the wheel gesture lasts; default 0.5 s. */
+        duration: z.number().positive().max(15).optional(),
+        /** Move the pointer over the target before scrolling; false leaves it where it is. */
+        move_pointer: z.boolean().optional(),
+      })
+      .optional(),
     wait: z.string().optional(),
     /** Seconds after the step's wait; the `hold` setting when unset. */
     hold: z.number().nonnegative().optional(),

@@ -283,6 +283,14 @@ changes are settings.
 
 | Setting | Default | Typical | Controls, and how to choose |
 | --- | --- | --- | --- |
+| `stage.style` | `classic` | `classic`, `studio` | `classic` keeps the grey overlay band and legacy cursor. `studio` frames the window on a backdrop with layered shadow, an unscaled 1× cursor that stays crisp under zoom and dips on click, and subtle frosted floating keystroke and caption pills. |
+| `stage.backdrop` | `mist` | `mist`, `slate`, `dusk`, `midnight`, `paper`, `none` | Studio backdrop behind the window. `none` crops to the window edge to edge while still permitting floating pills. |
+| `stage.padding` | `36` | 24–64 | CSS pixels of studio backdrop around the window. |
+| `stage.captions` | `null` | `true`, `false` | Show captions independently of `video.overlays`; `null` inherits `video.overlays`. |
+| `stage.badges` | `null` | `true`, `false` | Show keystroke badges independently of `video.overlays`; `null` inherits `video.overlays`. |
+| `stage.chapters` | `null` | `true`, `false` | Show chapter headings independently of `video.overlays`; `null` inherits `video.overlays`. |
+| `stage.title` | `null` | `true`, `false` | Show the scenario title; `null` inherits `video.overlays` in `classic` and stays off in `studio`. |
+| `stage.cursor_idle_seconds` | `null` | 1–3 | Seconds an idle cursor stays visible before fading out (accelerated when typing or pressing shortcuts). `null` leaves hiding off in `classic` and defaults to 1.8 s in `studio`; `0` disables auto-hiding. |
 | `captions.min_seconds` | `2.5` | 2–4 | Seconds a caption stays at least, though its step is shorter: long enough to read one line. The `captions` check fails a caption shown for less. |
 | `captions.fade` | `0.25` | 0.15–0.4 | Seconds a caption takes to fade in, and again to fade out. |
 | `zoom.scale` | `1.5` | 1.25–2 | How far a `zoom` step magnifies when it names no `scale`. Past 2 the filmed pixels show; film at a larger `video.scale` to zoom further. |

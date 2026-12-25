@@ -85,6 +85,25 @@ export const LOOK: Readonly<Look> = {
   pointerGap: 0.06,
 };
 
+export const STAGE_STYLES = ['classic', 'studio'] as const;
+export type StageStyle = (typeof STAGE_STYLES)[number];
+export const STAGE_BACKDROPS = ['mist', 'slate', 'dusk', 'midnight', 'paper', 'none'] as const;
+export type StageBackdrop = (typeof STAGE_BACKDROPS)[number];
+
+/** Studio presentation and selective overlay configuration carried in `StageData`. */
+export interface StudioConfig {
+  style: StageStyle;
+  backdrop: StageBackdrop;
+  padding: number;
+  captions: boolean | null;
+  badges: boolean | null;
+  chapters: boolean | null;
+  title: boolean | null;
+  cursorIdleSeconds: number | null;
+  /** Page-clock times (seconds) of every keydown in the take, for idle cursor hiding. */
+  keydownTimes?: number[];
+}
+
 export interface StageData {
   title: string;
   /** Whether the stage draws its margin, chapter, title, key badges, and captions. */
@@ -95,7 +114,7 @@ export interface StageData {
   frames: StageFrame[];
   pointer: PointerPoint[];
   clicks: { t: number; x: number; y: number }[];
-  keys: { t: number; label: string }[];
+  keys: { t: number; until?: number; label: string }[];
   captions: { t0: number; t1: number; text: string }[];
   zooms: { t0: number; t1: number; rect: Rect; scale: number }[];
   chapters: { t: number; title: string }[];
@@ -105,6 +124,8 @@ export interface StageData {
    * its stills, each shown from `t`. The stage then draws them above the content.
    */
   windowFrame?: { top: number; bars: { t: number; file: string }[] };
+  /** Present when studio styling or selective overlay / cursor-idle overrides are active. */
+  studio?: StudioConfig;
   look: Look;
 }
 
@@ -118,7 +139,23 @@ export const CURSOR_ART = {
   text: { hotSpot: [7, 13], left: -11, top: -18, right: 11, bottom: 20 },
 } as const;
 
+/** Hot spots and paint bounds of the unscaled 1× studio SVG cursors (stage/gui.html). */
+export const STUDIO_CURSOR_ART = {
+  arrow: { hotSpot: [1.5, 1.5], left: -5, top: -5, right: 18, bottom: 25 },
+  hand: { hotSpot: [8.8, 2.2], left: -12, top: -5, right: 16, bottom: 25 },
+  text: { hotSpot: [6, 10], left: -9, top: -13, right: 9, bottom: 13 },
+} as const;
+
 export type CursorKind = keyof typeof CURSOR_ART;
+
+export const isStudioStage = (stage: StageData): boolean => stage.studio?.style === 'studio';
+export const captionsEnabled = (stage: StageData): boolean =>
+  stage.studio?.captions ?? stage.overlays;
+export const badgesEnabled = (stage: StageData): boolean => stage.studio?.badges ?? stage.overlays;
+export const chaptersEnabled = (stage: StageData): boolean =>
+  stage.studio?.chapters ?? stage.overlays;
+export const titleEnabled = (stage: StageData): boolean =>
+  stage.studio?.title ?? (isStudioStage(stage) ? false : stage.overlays);
 
 /**
  * `frame` is the captured frame to draw, and `seen` the picture that shows: the `content`
@@ -128,9 +165,9 @@ export type CursorKind = keyof typeof CURSOR_ART;
 export interface StageState {
   frame: number;
   seen: number;
-  cursor: { x: number; y: number; kind: CursorKind } | null;
+  cursor: { x: number; y: number; kind: CursorKind; opacity?: number; scale?: number } | null;
   ripples: { x: number; y: number; radius: number; opacity: number }[];
-  badges: { label: string; opacity: number }[];
+  badges: { label: string; opacity: number; held?: boolean }[];
   caption: { text: string; opacity: number } | null;
   chapter: string;
   zoom: { scale: number; x: number; y: number };
@@ -220,9 +257,22 @@ function fade(since: number, seconds: number, fadeIn: number, fadeOut: number): 
 
 export function badgesAt(stage: StageData, t: number): StageState['badges'] {
   const { seconds, fadeIn, fadeOut } = stage.look.badge;
-  return stage.keys
-    .map((key) => ({ label: key.label, opacity: fade(t - key.t, seconds, fadeIn, fadeOut) }))
-    .filter((badge) => badge.opacity > 0);
+  const studio = isStudioStage(stage);
+  const result: StageState['badges'] = [];
+  for (const key of stage.keys) {
+    const baseLife = key.until !== undefined ? key.until - key.t + fadeOut : seconds;
+    const life = studio ? Math.min(baseLife, stage.duration - key.t) : baseLife;
+    if (life <= 0) {
+      continue;
+    }
+    const opacity = fade(t - key.t, life, fadeIn, Math.min(fadeOut, life));
+    if (opacity <= 0) {
+      continue;
+    }
+    const held = key.until !== undefined && t >= key.t && t < key.until;
+    result.push({ label: key.label, opacity, ...(held ? { held: true } : {}) });
+  }
+  return result;
 }
 
 export function captionAt(stage: StageData, t: number): StageState['caption'] {
@@ -312,12 +362,28 @@ export interface SizeOptions {
 }
 
 /**
- * The margin around the window: a still's, none with no text overlays, else the margin
- * the chapter, badges, and captions sit in.
+ * The margin around the window: a still's, a studio backdrop's, none with no text
+ * overlays, else the classic margin the chapter, badges, and captions sit in.
  */
 export function marginOf(stage: StageData, options: SizeOptions = {}): Margin {
   if (options.still) {
     return stage.look.stillMargin;
+  }
+  if (isStudioStage(stage)) {
+    const studio = stage.studio!;
+    if (studio.backdrop === 'none') {
+      return stage.look.bareMargin;
+    }
+    const p = studio.padding;
+    const hasTop =
+      (chaptersEnabled(stage) && stage.chapters.length > 0) ||
+      (titleEnabled(stage) && stage.title !== '');
+    const hasCaptions = captionsEnabled(stage) && stage.captions.length > 0;
+    return {
+      top: hasTop ? Math.max(p, 52) : p,
+      side: p,
+      bottom: hasCaptions ? Math.max(p, 74) : Math.max(p, 44),
+    };
   }
   return stage.overlays ? stage.look.margin : stage.look.bareMargin;
 }
@@ -338,9 +404,109 @@ export function stageSize(
   };
 }
 
+const CURSOR_FADE_IN = 0.12;
+const CURSOR_FADE_OUT = 0.25;
+const STUDIO_DEFAULT_IDLE_SECONDS = 1.8;
+const KEYDOWN_HIDE_DELAY = 0.35;
+
+/** Opacity (0..1, in tenths) of an auto-hiding cursor at `t`, or 1 when auto-hide is off. */
+function cursorOpacityAt(stage: StageData, t: number): number {
+  const idleSeconds =
+    stage.studio?.cursorIdleSeconds ?? (isStudioStage(stage) ? STUDIO_DEFAULT_IDLE_SECONDS : null);
+  if (idleSeconds === null || idleSeconds <= 0) {
+    return 1;
+  }
+  const events: { t: number; click: boolean }[] = [];
+  for (let i = 0; i < stage.pointer.length; i++) {
+    const p = stage.pointer[i]!;
+    const prev = stage.pointer[i - 1];
+    // The parked initial sample at t <= 0 does not count as pointer motion on its own.
+    const moved = prev !== undefined ? p.x !== prev.x || p.y !== prev.y : p.t > 0;
+    if (moved) {
+      events.push({ t: p.t, click: false });
+    }
+  }
+  for (const click of stage.clicks) {
+    events.push({ t: click.t, click: true });
+  }
+  if (events.length === 0) {
+    return 0;
+  }
+  events.sort((a, b) => a.t - b.t);
+  const keydowns = stage.studio?.keydownTimes;
+  const hideTimeAfter = (activeT: number): number => {
+    let hideAt = activeT + idleSeconds;
+    if (keydowns !== undefined) {
+      for (const kt of keydowns) {
+        if (kt > activeT + 0.05) {
+          hideAt = Math.min(hideAt, kt + KEYDOWN_HIDE_DELAY);
+          break;
+        }
+      }
+    }
+    return hideAt;
+  };
+  let visibleFrom = -1;
+  let hideAt = -1;
+  let lastClick = Number.NEGATIVE_INFINITY;
+  for (const e of events) {
+    if (e.t > t) {
+      break;
+    }
+    if (e.click) {
+      lastClick = e.t;
+    }
+    if (visibleFrom < 0 || e.t >= hideAt + CURSOR_FADE_OUT) {
+      visibleFrom = e.t;
+    }
+    hideAt = hideTimeAfter(e.t);
+  }
+  if (visibleFrom < 0) {
+    return 0;
+  }
+  // Keep the cursor crisp and fully opaque during a click press.
+  if (t - lastClick >= 0 && t - lastClick < 0.14) {
+    return 1;
+  }
+  if (t >= hideAt + CURSOR_FADE_OUT) {
+    return 0;
+  }
+  let alpha = 1;
+  if (t - visibleFrom < CURSOR_FADE_IN) {
+    alpha = Math.min(alpha, Math.max((t - visibleFrom) / CURSOR_FADE_IN, 0.1));
+  }
+  if (t > hideAt) {
+    alpha = Math.min(alpha, (hideAt + CURSOR_FADE_OUT - t) / CURSOR_FADE_OUT);
+  }
+  const snapped = tidy(snap(alpha, 0.1));
+  return snapped <= 0 ? 0 : Math.min(snapped, 1);
+}
+
+/** Tactile click press-dip scale in studio mode, undefined at rest. */
+function cursorScaleAt(stage: StageData, t: number): number | undefined {
+  if (!isStudioStage(stage)) {
+    return undefined;
+  }
+  for (let i = stage.clicks.length - 1; i >= 0; i--) {
+    const dt = t - stage.clicks[i]!.t;
+    if (dt < 0) {
+      continue;
+    }
+    if (dt < 0.06) {
+      return 0.86;
+    }
+    if (dt < 0.13) {
+      return 0.93;
+    }
+    break;
+  }
+  return undefined;
+}
+
 /**
- * The cursor is a child of the zoom layer, clipped by the content box below the title bar.
- * A tip outside the box can still leave part of its drawing or shadow inside it.
+ * In classic mode the cursor is a child of the zoom layer; in studio mode it sits in an
+ * unscaled 1× layer over the zoomed footage, clipped by the content box below the title
+ * bar. A tip outside the box can still leave part of its drawing or shadow inside it.
  */
 function visibleCursor(
   stage: StageData,
@@ -351,13 +517,41 @@ function visibleCursor(
   if (cursor === null) {
     return null;
   }
-  const art = CURSOR_ART[cursor.kind];
-  const inside =
-    (cursor.x + art.right) * zoom.scale + zoom.x > 0 &&
-    (cursor.x + art.left) * zoom.scale + zoom.x < stage.window.width &&
-    (cursor.y + art.bottom) * zoom.scale + zoom.y > 0 &&
-    (cursor.y + art.top) * zoom.scale + zoom.y < stage.window.height;
-  return inside ? cursor : null;
+  const studio = isStudioStage(stage);
+  const inside = studio
+    ? (() => {
+        const art = STUDIO_CURSOR_ART[cursor.kind];
+        const sx = cursor.x * zoom.scale + zoom.x;
+        const sy = cursor.y * zoom.scale + zoom.y;
+        return (
+          sx + art.right > 0 &&
+          sx + art.left < stage.window.width &&
+          sy + art.bottom > 0 &&
+          sy + art.top < stage.window.height
+        );
+      })()
+    : (() => {
+        const art = CURSOR_ART[cursor.kind];
+        return (
+          (cursor.x + art.right) * zoom.scale + zoom.x > 0 &&
+          (cursor.x + art.left) * zoom.scale + zoom.x < stage.window.width &&
+          (cursor.y + art.bottom) * zoom.scale + zoom.y > 0 &&
+          (cursor.y + art.top) * zoom.scale + zoom.y < stage.window.height
+        );
+      })();
+  if (!inside) {
+    return null;
+  }
+  const opacity = cursorOpacityAt(stage, t);
+  if (opacity <= 0) {
+    return null;
+  }
+  const scale = cursorScaleAt(stage, t);
+  return {
+    ...cursor,
+    ...(opacity < 1 ? { opacity } : {}),
+    ...(scale !== undefined ? { scale } : {}),
+  };
 }
 
 export function stateAt(stage: StageData, t: number): StageState {
@@ -369,10 +563,9 @@ export function stateAt(stage: StageData, t: number): StageState {
     seen: stage.frames[seen]?.content ?? seen,
     cursor: visibleCursor(stage, t, zoom),
     ripples: ripplesAt(stage, t),
-    // With no text overlays, no key badge, caption, or chapter is drawn.
-    badges: stage.overlays ? badgesAt(stage, t) : [],
-    caption: stage.overlays ? captionAt(stage, t) : null,
-    chapter: stage.overlays ? chapterAt(stage, t) : '',
+    badges: badgesEnabled(stage) ? badgesAt(stage, t) : [],
+    caption: captionsEnabled(stage) ? captionAt(stage, t) : null,
+    chapter: chaptersEnabled(stage) ? chapterAt(stage, t) : '',
     zoom,
     titleBar: stage.windowFrame === undefined ? -1 : frameAt(stage.windowFrame.bars, t),
   };

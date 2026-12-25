@@ -136,6 +136,20 @@ async function perform(session: HostSession): Promise<void> {
     ...stroke('!', 'Digit1', SHIFT, '!'),
     ...stroke('ArrowLeft', 'ArrowLeft', 0, null),
     ...stroke('k', 'KeyK', COMMAND, null),
+    {
+      type: 'rawKeyDown' as const,
+      key: 'Shift',
+      code: 'ShiftLeft',
+      windowsVirtualKeyCode: 16,
+      modifiers: SHIFT,
+    },
+    {
+      type: 'keyUp' as const,
+      key: 'Shift',
+      code: 'ShiftLeft',
+      windowsVirtualKeyCode: 16,
+      modifiers: 0,
+    },
   ];
   for (const params of keys) {
     await session.send('Input.dispatchKeyEvent', params);
@@ -411,7 +425,11 @@ describe.skipIf(!enabled)('the macOS host (VIDTK_MACOS=1)', () => {
           seen
             .filter((event) => event.type === 'keydown')
             .map((e) => e.key + (e.meta ? '+meta' : '')),
-          ['H', 'i', '!', 'ArrowLeft', 'k+meta'],
+          ['H', 'i', '!', 'ArrowLeft', 'k+meta', 'Shift'],
+        );
+        assert.ok(
+          seen.some((event) => event.type === 'keyup' && event.key === 'Shift'),
+          'the page saw Shift keyup',
         );
         assert.equal(await session.evaluate('document.getElementById("box").value'), 'Hi!');
         assert.ok((await session.evaluate<number>('window.scrollY')) > 0, 'the wheel scrolled');

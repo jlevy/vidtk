@@ -68,6 +68,7 @@ const KINDS = {
     argument: z.union([z.string(), z.number()]).optional(),
     label: z.string().optional(),
     hold: z.number().optional(),
+    held_seconds: z.number().optional(),
   }),
   input: z.looseObject({
     ...base,

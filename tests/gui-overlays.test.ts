@@ -326,3 +326,98 @@ describe('stageSize', () => {
     assert.equal(framed.height % 2, 0);
   });
 });
+
+describe('studio stage', () => {
+  const studioConfig = (
+    over: Partial<NonNullable<StageData['studio']>> = {},
+  ): NonNullable<StageData['studio']> => ({
+    style: 'studio',
+    backdrop: 'mist',
+    padding: 36,
+    captions: null,
+    badges: null,
+    chapters: null,
+    title: null,
+    cursorIdleSeconds: null,
+    ...over,
+  });
+
+  it('sizes margins for studio padding, captions, chapters, and bare backdrop', () => {
+    const plain = stage({ studio: studioConfig() });
+    assert.deepEqual(stageSize(plain), { width: 472, height: 380 });
+    const withCaptions = stage({
+      studio: studioConfig(),
+      captions: [{ t0: 0.5, t1: 3, text: 'Hello' }],
+    });
+    assert.deepEqual(stageSize(withCaptions), { width: 472, height: 410 });
+    const withChapter = stage({
+      studio: studioConfig(),
+      chapters: [{ t: 0, title: 'Overview' }],
+    });
+    assert.deepEqual(stageSize(withChapter), { width: 472, height: 396 });
+    const bare = stage({
+      studio: studioConfig({ backdrop: 'none' }),
+      captions: [{ t0: 0.5, t1: 3, text: 'Hello' }],
+    });
+    assert.deepEqual(stageSize(bare), { width: 400, height: 300 });
+  });
+
+  it('hides an unmoved cursor, fades in on motion, dips on click, and fades out when idle or typing', () => {
+    const s = stage({
+      duration: 6,
+      studio: studioConfig({ keydownTimes: [2.2] }),
+      pointer: [
+        { t: 0, x: 200, y: 150, cursor: 'default' },
+        { t: 1.0, x: 210, y: 150, cursor: 'pointer' },
+        { t: 1.2, x: 220, y: 150, cursor: 'pointer' },
+      ],
+      clicks: [{ t: 1.25, x: 220, y: 150 }],
+    });
+    // Parked at t=0 without motion yet: hidden.
+    assert.equal(stateAt(s, 0.5).cursor, null);
+    // Fading in as motion begins.
+    const fadeIn = stateAt(s, 1.02).cursor;
+    assert.ok(fadeIn !== null && (fadeIn.opacity ?? 1) < 1);
+    // Full opacity and press-dip at click.
+    const pressed = stateAt(s, 1.27).cursor;
+    assert.equal(pressed?.opacity, undefined);
+    assert.equal(pressed?.scale, 0.86);
+    assert.equal(stateAt(s, 1.33).cursor?.scale, 0.93);
+    assert.equal(stateAt(s, 1.4).cursor?.scale, undefined);
+    // Keydown at 2.2 accelerates hide to 2.55 + 0.25 = 2.8.
+    assert.ok((stateAt(s, 2.65).cursor?.opacity ?? 1) < 1);
+    assert.equal(stateAt(s, 2.9).cursor, null);
+  });
+
+  it('keeps held key badges lit until release and fades studio badges out before hold_end', () => {
+    const s = stage({
+      duration: 5,
+      studio: studioConfig(),
+      keys: [
+        { t: 1.0, until: 2.5, label: 'Shift' },
+        { t: 4.3, label: 'T' },
+      ],
+    });
+    assert.deepEqual(stateAt(s, 1.5).badges, [{ label: 'Shift', opacity: 1, held: true }]);
+    assert.equal(stateAt(s, 2.6).badges[0]?.held, undefined);
+    assert.ok((stateAt(s, 2.6).badges[0]?.opacity ?? 0) > 0);
+    assert.equal(stateAt(s, 2.9).badges.length, 0);
+    // Badge pressed near the end finishes fading out cleanly by `duration` so hold_end never freezes it.
+    assert.ok(stateAt(s, 4.6).badges.length === 1);
+    assert.deepEqual(stateAt(s, 5).badges, []);
+  });
+
+  it('supports selective overlay toggles independently of video.overlays', () => {
+    const s = stage({
+      overlays: false,
+      studio: studioConfig({ badges: true, captions: false, chapters: false }),
+      keys: [{ t: 1, label: 'T' }],
+      captions: [{ t0: 1, t1: 3, text: 'hidden' }],
+      chapters: [{ t: 0.5, title: 'hidden' }],
+    });
+    const state = stateAt(s, 1.3);
+    assert.equal(state.badges.length, 1);
+    assert.equal(state.caption, null);
+    assert.equal(state.chapter, '');
+  });
+});

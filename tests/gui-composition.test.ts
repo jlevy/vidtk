@@ -133,6 +133,43 @@ describe('composeStage annotations', () => {
     assert.deepEqual(stage.keys, [{ t: 1.2, label: 'T' }]);
   });
 
+  it('records held key release time on `keys` and keydown times on `studio`', () => {
+    const stage = compose(
+      [
+        {
+          t: 1,
+          kind: 'step',
+          phase: 'begin',
+          step: 0,
+          verb: 'key',
+          argument: 'Shift',
+          held_seconds: 1.5,
+        },
+        { t: 1.05, kind: 'input', type: 'keydown', key: 'Shift' },
+        { t: 2.6, kind: 'input', type: 'keyup', key: 'Shift' },
+        { t: 2.7, kind: 'step', phase: 'end', step: 0 },
+        END,
+      ],
+      {},
+      {
+        options: {
+          stage: {
+            style: 'studio',
+            backdrop: 'mist',
+            padding: 36,
+            captions: null,
+            badges: null,
+            chapters: null,
+            title: null,
+            cursorIdleSeconds: null,
+          },
+        },
+      },
+    );
+    assert.deepEqual(stage.keys, [{ t: 1.05, until: 2.6, label: 'Shift' }]);
+    assert.deepEqual(stage.studio?.keydownTimes, [1.05]);
+  });
+
   it('clicks are the mousedowns; the pointer path excludes wheel events', () => {
     const stage = compose(
       [

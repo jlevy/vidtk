@@ -15,13 +15,19 @@
  */
 
 import {
+  badgesEnabled,
+  captionsEnabled,
+  chaptersEnabled,
   CURSOR_ART,
   eventTimes,
+  isStudioStage,
   marginOf,
   type StageData,
   type StageState,
   stageSize,
   stateAt,
+  STUDIO_CURSOR_ART,
+  titleEnabled,
 } from '../core/overlays.js';
 
 /** A box of the stage, in its CSS pixels. */
@@ -73,6 +79,21 @@ const place = (target: HTMLElement | SVGElement, box: Record<string, number>): v
   }
 };
 
+const STUDIO_KEY_LABELS: Record<string, string> = {
+  Enter: '↵',
+  Escape: 'Esc',
+  Tab: '⇥',
+  Shift: '⇧ Shift',
+  ArrowUp: '↑',
+  ArrowDown: '↓',
+  ArrowLeft: '←',
+  ArrowRight: '→',
+  ' ': 'Space',
+};
+
+const formatStudioKey = (label: string): string =>
+  STUDIO_KEY_LABELS[label] ?? (/^[a-z]$/.test(label) ? label.toUpperCase() : label);
+
 async function main(): Promise<void> {
   const query = new URLSearchParams(location.search);
   const capture = query.get('mode') === 'capture';
@@ -81,13 +102,20 @@ async function main(): Promise<void> {
   const still = query.get('still') === '1';
 
   const data = (await (await fetch('take/stage.json')).json()) as StageData;
+  const studio = !still && isStudioStage(data);
   const { width, height } = data.window;
   const { top, side, bottom } = marginOf(data, { still });
   const size = stageSize(data, { still });
   const root = document.documentElement;
   root.classList.toggle('still', still);
-  // No text overlays: the window alone, edge to edge (stage/gui.html, `html.bare`).
-  root.classList.toggle('bare', !still && !data.overlays);
+  root.classList.toggle('studio', studio);
+  if (studio && data.studio !== undefined) {
+    root.dataset.backdrop = data.studio.backdrop;
+  } else {
+    delete root.dataset.backdrop;
+  }
+  // Classic with no text overlays: the window alone, edge to edge (stage/gui.html, `html.bare`).
+  root.classList.toggle('bare', !still && !studio && !data.overlays);
   root.classList.toggle('play', !capture);
   // The window's title bar, when the frame is drawn, sits above the content.
   const inset = data.windowFrame?.top ?? 0;
@@ -97,6 +125,7 @@ async function main(): Promise<void> {
   const content = element('content');
   const titleBar = element('title-bar') as HTMLImageElement;
   const zoom = element('zoom');
+  const pointerLayer = element('pointer-layer');
   const footage = element('footage') as HTMLImageElement;
   const ripples = element('ripples');
   const cursor = element('cursor');
@@ -104,21 +133,52 @@ async function main(): Promise<void> {
   const caption = element('caption');
   const chapter = element('chapter');
   const title = element('title');
+  if (studio) {
+    pointerLayer.append(ripples, cursor);
+  }
   place(stage, size);
   place(frame, { left: side, top, width, height: height + inset });
   place(content, { top: inset, width, height });
   place(titleBar, { width, height: inset });
   frame.classList.toggle('framed', data.windowFrame !== undefined);
   place(footage, { width, height });
-  place(chapter, { left: side + 4, height: top });
-  place(title, { right: side + 4, height: top });
-  place(badges, { left: side + 4, bottom: 0, height: bottom });
-  // The caption has the band's middle; the badges keep its left end.
-  place(caption, { left: side + 180, right: side + 180, bottom: 0, height: bottom });
-  title.textContent = data.title;
-  for (const [kind, art] of Object.entries(CURSOR_ART)) {
+  const showChapter = chaptersEnabled(data);
+  const showTitle = titleEnabled(data);
+  const showBadges = badgesEnabled(data);
+  const showCaptions = captionsEnabled(data);
+  chapter.style.display = showChapter ? '' : 'none';
+  title.style.display = showTitle ? '' : 'none';
+  badges.style.display = showBadges ? '' : 'none';
+  caption.style.display = showCaptions ? '' : 'none';
+  place(chapter, { left: side + (studio ? 0 : 4), height: top });
+  place(title, { right: side + (studio ? 0 : 4), height: top });
+  let captionPill: HTMLSpanElement | null = null;
+  if (studio) {
+    const bareBackdrop = data.studio?.backdrop === 'none';
+    // Floating keystroke pills sit inside the bottom-right corner of the window.
+    place(badges, { right: side + 18, bottom: bottom + 18 });
+    if (bareBackdrop) {
+      place(caption, { left: 24, right: 24, bottom: 18 });
+    } else {
+      place(caption, { left: side, right: side, top: top + height + inset, height: bottom });
+    }
+    captionPill = document.createElement('span');
+    captionPill.id = 'caption-pill';
+    captionPill.style.display = 'none';
+    caption.replaceChildren(captionPill);
+  } else {
+    place(badges, { left: side + 4, bottom: 0, height: bottom });
+    // The caption has the band's middle; the badges keep its left end.
+    place(caption, { left: side + 180, right: side + 180, bottom: 0, height: bottom });
+  }
+  title.textContent = showTitle ? data.title : '';
+  const activeArt: Record<string, { readonly hotSpot: readonly [number, number] }> = studio
+    ? STUDIO_CURSOR_ART
+    : CURSOR_ART;
+  const artAttr = studio ? 'data-studio-kind' : 'data-kind';
+  for (const [kind, art] of Object.entries(activeArt)) {
     const [x, y] = art.hotSpot;
-    const drawing = cursor.querySelector<SVGElement>(`[data-kind="${kind}"]`);
+    const drawing = cursor.querySelector<SVGElement>(`[${artAttr}="${kind}"]`);
     if (drawing !== null) {
       place(drawing, { left: -x, top: -y });
     }
@@ -152,18 +212,28 @@ async function main(): Promise<void> {
     zoom.style.transform = `translate(${state.zoom.x}px, ${state.zoom.y}px) scale(${state.zoom.scale})`;
     cursor.style.display = state.cursor === null ? 'none' : 'block';
     if (state.cursor !== null) {
-      cursor.style.transform = `translate(${state.cursor.x}px, ${state.cursor.y}px)`;
+      const cx = studio ? state.cursor.x * state.zoom.scale + state.zoom.x : state.cursor.x;
+      const cy = studio ? state.cursor.y * state.zoom.scale + state.zoom.y : state.cursor.y;
+      const scaleTransform =
+        studio && state.cursor.scale !== undefined ? ` scale(${state.cursor.scale})` : '';
+      cursor.style.transform = `translate(${cx}px, ${cy}px)${scaleTransform}`;
+      cursor.style.opacity = String(state.cursor.opacity ?? 1);
       for (const drawing of cursor.querySelectorAll<SVGElement>('svg')) {
-        drawing.style.display = drawing.dataset.kind === state.cursor.kind ? 'block' : 'none';
+        const match = studio
+          ? drawing.dataset.studioKind === state.cursor.kind
+          : drawing.dataset.kind === state.cursor.kind;
+        drawing.style.display = match ? 'block' : 'none';
       }
     }
     ripples.replaceChildren(
       ...state.ripples.map((ripple) => {
         const ring = document.createElement('div');
         ring.className = 'ripple';
+        const rx = studio ? ripple.x * state.zoom.scale + state.zoom.x : ripple.x;
+        const ry = studio ? ripple.y * state.zoom.scale + state.zoom.y : ripple.y;
         place(ring, {
-          left: ripple.x - ripple.radius,
-          top: ripple.y - ripple.radius,
+          left: rx - ripple.radius,
+          top: ry - ripple.radius,
           width: ripple.radius * 2,
           height: ripple.radius * 2,
         });
@@ -174,13 +244,19 @@ async function main(): Promise<void> {
     badges.replaceChildren(
       ...state.badges.map((badge) => {
         const key = document.createElement('div');
-        key.className = 'badge';
-        key.textContent = badge.label;
+        key.className = badge.held ? 'badge held' : 'badge';
+        key.textContent = studio ? formatStudioKey(badge.label) : badge.label;
         key.style.opacity = String(badge.opacity);
         return key;
       }),
     );
-    caption.textContent = state.caption?.text ?? '';
+    const captionText = state.caption?.text ?? '';
+    if (captionPill !== null) {
+      captionPill.textContent = captionText;
+      captionPill.style.display = captionText === '' ? 'none' : 'inline-flex';
+    } else {
+      caption.textContent = captionText;
+    }
     caption.style.opacity = String(state.caption?.opacity ?? 0);
     chapter.textContent = state.chapter;
   }
@@ -200,12 +276,18 @@ async function main(): Promise<void> {
   };
   const describe = (): Drawn => {
     const tip = cursor.style.display === 'none' ? null : box(element('tip'));
-    const words = document.createRange();
-    words.selectNodeContents(caption);
+    let captionBox: Box | null = null;
+    if (captionPill !== null) {
+      captionBox = captionPill.textContent === '' ? null : box(captionPill);
+    } else if (caption.textContent !== '') {
+      const words = document.createRange();
+      words.selectNodeContents(caption);
+      captionBox = box(words);
+    }
     return {
       window: box(content),
       tip: tip === null ? null : { x: tip.x, y: tip.y },
-      caption: caption.textContent === '' ? null : box(words),
+      caption: captionBox,
       badges: [...badges.children].map(box),
     };
   };

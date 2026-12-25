@@ -581,17 +581,28 @@ export async function renderGuiStill(
   }
 }
 
-/** The stage options a scenario's settings choose: overlays, caption, and zoom. */
+/** The stage options a scenario's settings choose: overlays, caption, zoom, and stage. */
 export function guiCompose(settings: {
   video: { overlays: boolean };
   captions: { min_seconds: number; fade: number };
   zoom: { ramp: number };
+  stage: Settings['stage'];
 }): Required<ComposeOptions> {
   return {
     overlays: settings.video.overlays,
     captionSeconds: settings.captions.min_seconds,
     captionFade: settings.captions.fade,
     zoomRamp: settings.zoom.ramp,
+    stage: {
+      style: settings.stage.style,
+      backdrop: settings.stage.backdrop,
+      padding: settings.stage.padding,
+      captions: settings.stage.captions,
+      badges: settings.stage.badges,
+      chapters: settings.stage.chapters,
+      title: settings.stage.title,
+      cursorIdleSeconds: settings.stage.cursor_idle_seconds,
+    },
   };
 }
 
@@ -600,6 +611,7 @@ export function guiRenderSettingFor(profile: ProfileName, key: string): boolean 
   return (
     /^video\.(fps|hold_end|overlays)$/.test(key) ||
     /^(captions|zoom)\.(min_seconds|fade|ramp)$/.test(key) ||
+    /^stage\.\w+$/.test(key) ||
     key.startsWith(`video.${profile}.`)
   );
 }
@@ -675,7 +687,7 @@ export function writeGuiRenderReceipt(
 
 /** What a GUI render reads: the settings that shape it, where each came from, and Chrome. */
 export interface GuiRenderRequest {
-  settings: Pick<Settings, 'video' | 'captions' | 'zoom'>;
+  settings: Pick<Settings, 'video' | 'captions' | 'zoom' | 'stage'>;
   sources: readonly ResolvedSetting[];
   executable?: string;
   onProgress?: (done: number, total: number) => void;

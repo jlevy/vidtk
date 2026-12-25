@@ -25,7 +25,16 @@ import { captionMinSeconds, type ComposeOptions, composeStage } from '../core/co
 import { spawnSync } from '../core/commands.js';
 import { CliError } from '../core/errors.js';
 import { changedFramesByHash, expectedChangeFrames, firstFrameAtOrAfter } from '../core/frames.js';
-import { cursorAt, eventTimes, type Rect, type StageData, zoomAt } from '../core/overlays.js';
+import {
+  captionsEnabled,
+  cursorAt,
+  eventTimes,
+  type Rect,
+  STAGE_BACKDROPS,
+  STAGE_STYLES,
+  type StageData,
+  zoomAt,
+} from '../core/overlays.js';
 import { PROFILES } from '../core/profiles.js';
 import type { Allowance, VideoSettings } from '../core/settings.js';
 import { findProgram } from '../core/tools.js';
@@ -409,8 +418,8 @@ export function checkCaptions(
   composite: readonly CompositeEntry[],
   minSeconds: number,
 ): Check {
-  if (!data.overlays) {
-    // No text overlays: no caption may be drawn at all.
+  if (!captionsEnabled(data)) {
+    // Captions off: no caption may be drawn at all.
     const drawn = composite.filter((entry) => entry.caption !== null).length;
     return {
       name: 'captions',
@@ -594,6 +603,17 @@ export function checkHygiene(
   };
 }
 
+const StageComposeReceipt = z.strictObject({
+  style: z.enum(STAGE_STYLES),
+  backdrop: z.enum(STAGE_BACKDROPS),
+  padding: z.number(),
+  captions: z.boolean().nullable(),
+  badges: z.boolean().nullable(),
+  chapters: z.boolean().nullable(),
+  title: z.boolean().nullable(),
+  cursorIdleSeconds: z.number().nullable(),
+});
+
 /** The receipt fields `verify` reads beside a GUI video. */
 const RenderReceipt = z.looseObject({
   kind: z.literal('vidtk.gui-render'),
@@ -609,6 +629,7 @@ const RenderReceipt = z.looseObject({
     captionSeconds: z.number(),
     captionFade: z.number(),
     zoomRamp: z.number(),
+    stage: StageComposeReceipt.optional(),
   }),
 });
 type RenderReceipt = z.infer<typeof RenderReceipt>;
@@ -740,7 +761,13 @@ export function verifyGuiTake(takeDir: string, options: GuiVerifyOptions): GuiVe
     throw new CliError(`${trackFile}: no take record`);
   }
   const rendered = readGuiRenderReceipt(options.master);
-  const compose: ComposeOptions = rendered.compose;
+  const compose: ComposeOptions = {
+    overlays: rendered.compose.overlays,
+    captionSeconds: rendered.compose.captionSeconds,
+    captionFade: rendered.compose.captionFade,
+    zoomRamp: rendered.compose.zoomRamp,
+    ...(rendered.compose.stage === undefined ? {} : { stage: rendered.compose.stage }),
+  };
   const data = composeStage(takeDir, compose);
   const composite = readComposite(options.master);
   const { settings } = options;

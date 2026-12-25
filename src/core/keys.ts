@@ -9,10 +9,14 @@ import type { KeyEventParams } from '../backends/transport.js';
 /** A key event less its `type`, which the driver sets for the press and the release. */
 export type KeyEvent = Omit<KeyEventParams, 'type'>;
 
+/** DevTools' modifier bit for Shift. */
+export const SHIFT = 8;
+
 const NAMED_KEYS: Record<string, KeyEvent> = {
   Enter: { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' },
   Escape: { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 },
   Tab: { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 },
+  Shift: { key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers: SHIFT },
   ArrowDown: { key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 },
   ArrowUp: { key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 },
   ArrowRight: { key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 },
@@ -37,8 +41,10 @@ const PUNCTUATION: Record<string, [string, number]> = {
 /** The characters Shift types, and the unshifted character of the same key. */
 const SHIFTED = '~!@#$%^&*()_+{}|:"<>?';
 const UNSHIFTED = "`1234567890-=[]\\;',./";
-/** DevTools' modifier bit for Shift. */
-export const SHIFT = 8;
+/** Whether `event` is a standalone modifier key whose release clears its modifier bit. */
+export function isModifierKey(event: KeyEvent): boolean {
+  return event.key === 'Shift';
+}
 
 /** The names `key:` accepts besides a single character. */
 export const KEY_NAMES: readonly string[] = Object.keys(NAMED_KEYS);

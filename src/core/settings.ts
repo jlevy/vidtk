@@ -15,7 +15,13 @@
 import { z } from 'zod';
 import { CAMERA_NAMES, type CameraName, GUI_BACKENDS } from '../backends/camera.js';
 import { CAPTION_SECONDS } from './composition.js';
-import { LOOK } from './overlays.js';
+import {
+  LOOK,
+  STAGE_BACKDROPS,
+  STAGE_STYLES,
+  type StageBackdrop,
+  type StageStyle,
+} from './overlays.js';
 import { DEFAULT_POINTER } from './pointer.js';
 import { CHANNEL_NAMES, CHANNELS, type ChannelName, isChannelName } from './channels.js';
 import { CliError } from './errors.js';
@@ -232,6 +238,25 @@ export const DEFAULTS = {
       at: null as number | null,
       width: null as number | null,
     },
+  },
+  /** How the GUI stage frames the window and draws its cursor, badges, and captions. */
+  stage: {
+    /** `classic` keeps the grey band and legacy cursor; `studio` frames on a backdrop with 1× cursor and floating pills. */
+    style: 'classic' as StageStyle,
+    /** Studio backdrop preset (`mist`, `slate`, `dusk`, `midnight`, `paper`, or `none`). */
+    backdrop: 'mist' as StageBackdrop,
+    /** CSS pixels of studio backdrop around the window. */
+    padding: 36,
+    /** Show captions; null inherits `video.overlays`. */
+    captions: null as boolean | null,
+    /** Show keystroke badges; null inherits `video.overlays`. */
+    badges: null as boolean | null,
+    /** Show chapter headings; null inherits `video.overlays`. */
+    chapters: null as boolean | null,
+    /** Show the scenario title; null inherits `video.overlays` in classic and is off in studio. */
+    title: null as boolean | null,
+    /** Seconds an idle cursor stays visible before fading; null is off in classic and 1.8 s in studio, 0 disables hiding. */
+    cursor_idle_seconds: null as number | null,
   },
   /** GUI captions. */
   captions: {
@@ -480,6 +505,19 @@ const Camera = z
   })
   .prefault({});
 
+const Stage = z
+  .strictObject({
+    style: z.enum(STAGE_STYLES).default(D.stage.style),
+    backdrop: z.enum(STAGE_BACKDROPS).default(D.stage.backdrop),
+    padding: z.number().int().min(0).max(200).default(D.stage.padding),
+    captions: z.boolean().nullable().default(D.stage.captions),
+    badges: z.boolean().nullable().default(D.stage.badges),
+    chapters: z.boolean().nullable().default(D.stage.chapters),
+    title: z.boolean().nullable().default(D.stage.title),
+    cursor_idle_seconds: z.number().min(0).max(60).nullable().default(D.stage.cursor_idle_seconds),
+  })
+  .prefault({});
+
 const Captions = z
   .strictObject({
     min_seconds: z.number().positive().max(60).default(D.captions.min_seconds),
@@ -692,6 +730,7 @@ export const SETTINGS_SHAPE = {
   hold: z.number().nonnegative().default(D.hold),
   tail: z.number().nonnegative().default(D.tail),
   video: videoSettings(z.enum(BACKENDS).default(D.video.backend)).prefault({}),
+  stage: Stage,
   captions: Captions,
   zoom: Zoom,
   hygiene: Hygiene,

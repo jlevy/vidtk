@@ -192,4 +192,27 @@ describe('the driver', () => {
     await d.wait('row(docs)', 7);
     assert.ok(evaluated.includes('window.__vidtk.wait("row", ["docs"], 7, 20000)'));
   });
+
+  it('holds and releases Shift clearing the modifier bit on keyUp, and scrolls smoothly over duration', async () => {
+    const { driver: d, calls } = driver();
+    await d.keyDown('Shift');
+    await d.keyUp('Shift');
+    await d.scroll({ x: 300, y: 300 }, 320, 1.0);
+    const keys = calls.filter((call) => call.method === 'Input.dispatchKeyEvent');
+    assert.equal(keys.length, 2);
+    assert.equal(keys[0]!.params.type, 'rawKeyDown');
+    assert.equal(keys[0]!.params.code, 'ShiftLeft');
+    assert.equal(keys[0]!.params.modifiers, 8);
+    assert.equal(keys[1]!.params.type, 'keyUp');
+    assert.equal(keys[1]!.params.code, 'ShiftLeft');
+    assert.equal(keys[1]!.params.modifiers, 0);
+    const wheel = calls.filter(
+      (call) => call.method === 'Input.dispatchMouseEvent' && call.params.type === 'mouseWheel',
+    );
+    assert.ok(wheel.length >= 20, `expected smooth wheel ticks, got ${wheel.length}`);
+    assert.equal(
+      wheel.reduce((sum, call) => sum + Number(call.params.deltaY), 0),
+      320,
+    );
+  });
 });
