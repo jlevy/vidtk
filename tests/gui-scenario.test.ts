@@ -241,11 +241,14 @@ steps:
   - callout: out
     hold: 0.5
 `,
-        'stage: { style: studio, badges_position: bottom-center, badges_size: large, callout_surface: glass }',
+        'stage: { style: studio, badges_position: bottom-center, badges_size: xlarge, badges_radius: 0, callout_surface: glass, callout_size: large, callout_radius: 0 }',
       ),
     );
     assert.equal(scenario.stage.badges_position, 'bottom-center');
-    assert.equal(scenario.stage.badges_size, 'large');
+    assert.equal(scenario.stage.badges_size, 'xlarge');
+    assert.equal(scenario.stage.badges_radius, 0);
+    assert.equal(scenario.stage.callout_size, 'large');
+    assert.equal(scenario.stage.callout_radius, 0);
     assert.equal(scenario.steps.length, 4);
     assert.deepEqual(checkScenario(scenario, 'chrome'), []);
     assert.equal(summarize(scenario, 'chrome').callouts, 3);

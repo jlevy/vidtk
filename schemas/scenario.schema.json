@@ -858,7 +858,21 @@
               "enum": [
                 "small",
                 "medium",
-                "large"
+                "large",
+                "xlarge"
+              ]
+            },
+            "badges_radius": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 32
+                },
+                {
+                  "type": "null"
+                }
               ]
             },
             "callouts": {
@@ -891,6 +905,22 @@
                 "scrim",
                 "solid"
               ]
+            },
+            "callout_size": {
+              "default": "medium",
+              "type": "string",
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "xlarge"
+              ]
+            },
+            "callout_radius": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 32
             },
             "callout_fade": {
               "default": 0.35,
@@ -2108,7 +2138,21 @@
               "enum": [
                 "small",
                 "medium",
-                "large"
+                "large",
+                "xlarge"
+              ]
+            },
+            "badges_radius": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 32
+                },
+                {
+                  "type": "null"
+                }
               ]
             },
             "callouts": {
@@ -2141,6 +2185,22 @@
                 "scrim",
                 "solid"
               ]
+            },
+            "callout_size": {
+              "default": "medium",
+              "type": "string",
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "xlarge"
+              ]
+            },
+            "callout_radius": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 32
             },
             "callout_fade": {
               "default": 0.35,
@@ -2743,8 +2803,14 @@
                         "enum": [
                           "small",
                           "medium",
-                          "large"
+                          "large",
+                          "xlarge"
                         ]
+                      },
+                      "radius": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 32
                       },
                       "seconds": {
                         "type": "number",

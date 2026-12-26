@@ -179,11 +179,21 @@
         gap: 10px;
       }
       #badges[data-size='large'] .badge {
-        min-width: 56px;
-        height: 56px;
-        padding: 0 22px;
-        border-radius: 14px;
-        font-size: 24px;
+        min-width: 70px;
+        height: 70px;
+        padding: 0 28px;
+        border-radius: var(--badge-radius, 12px);
+        font-size: 30px;
+      }
+      #badges[data-size='xlarge'] {
+        gap: 12px;
+      }
+      #badges[data-size='xlarge'] .badge {
+        min-width: 86px;
+        height: 86px;
+        padding: 0 34px;
+        border-radius: var(--badge-radius, 14px);
+        font-size: 38px;
       }
       #caption {
         position: absolute;
@@ -254,7 +264,8 @@
         flex-direction: column;
         align-items: center;
         text-align: center;
-        gap: 8px;
+        gap: 10px;
+        border-radius: 0;
         box-sizing: border-box;
         pointer-events: none;
         font-family:
@@ -266,24 +277,28 @@
         text-align: left;
       }
       #callout[data-size='small'] {
-        max-width: 540px;
-        padding: 16px 26px;
-        border-radius: 14px;
-        gap: 6px;
-      }
-      #callout[data-size='medium'] {
-        min-width: 380px;
-        max-width: 740px;
-        padding: 22px 34px;
-        border-radius: 18px;
+        min-width: 420px;
+        max-width: 680px;
+        padding: 20px 32px;
         gap: 8px;
       }
+      #callout[data-size='medium'] {
+        min-width: 560px;
+        max-width: 920px;
+        padding: 28px 44px;
+        gap: 10px;
+      }
       #callout[data-size='large'] {
-        min-width: 460px;
-        max-width: 880px;
-        padding: 30px 46px;
-        border-radius: 22px;
-        gap: 12px;
+        min-width: 680px;
+        max-width: 1020px;
+        padding: 36px 56px;
+        gap: 14px;
+      }
+      #callout[data-size='xlarge'] {
+        min-width: 760px;
+        max-width: 1080px;
+        padding: 44px 64px;
+        gap: 16px;
       }
       #callout[data-surface='glass'] {
         background: rgba(15, 23, 42, 0.72);
@@ -346,8 +361,12 @@
         background: transparent;
         border: none;
         box-shadow: none;
-        padding: 16px 32px;
-        max-width: 920px;
+        padding: 16px 36px;
+        max-width: 1060px;
+      }
+      #callout[data-surface='backdrop'][data-size='xlarge'],
+      #callout[data-surface='scrim'][data-size='xlarge'] {
+        max-width: 1120px;
       }
       #callout[data-surface='backdrop'][data-tone='light'] {
         color: #0f172a;
@@ -378,54 +397,89 @@
         color: rgba(241, 245, 249, 0.94);
       }
       #callout-eyebrow {
-        font-size: 12px;
+        font-size: 15px;
         font-weight: 700;
-        letter-spacing: 0.12em;
+        letter-spacing: 0.13em;
         text-transform: uppercase;
         line-height: 1.2;
       }
       #callout[data-size='small'] #callout-eyebrow {
-        font-size: 11px;
-      }
-      #callout[data-size='large'] #callout-eyebrow {
         font-size: 13px;
       }
+      #callout[data-size='large'] #callout-eyebrow {
+        font-size: 17px;
+      }
+      #callout[data-size='xlarge'] #callout-eyebrow {
+        font-size: 19px;
+      }
       #callout-title {
-        font-size: 26px;
-        font-weight: 650;
+        font-size: 40px;
+        font-weight: 700;
         letter-spacing: -0.025em;
-        line-height: 1.18;
+        line-height: 1.15;
         white-space: pre-line;
         text-wrap: balance;
       }
       #callout[data-size='small'] #callout-title {
-        font-size: 20px;
+        font-size: 28px;
       }
       #callout[data-size='large'] #callout-title {
-        font-size: 38px;
+        font-size: 54px;
+      }
+      #callout[data-size='xlarge'] #callout-title {
+        font-size: 66px;
+        letter-spacing: -0.03em;
+      }
+      #callout[data-surface='backdrop'][data-size='small'] #callout-title,
+      #callout[data-surface='scrim'][data-size='small'] #callout-title {
+        font-size: 34px;
+      }
+      #callout[data-surface='backdrop'][data-size='medium'] #callout-title,
+      #callout[data-surface='scrim'][data-size='medium'] #callout-title {
+        font-size: 48px;
       }
       #callout[data-surface='backdrop'][data-size='large'] #callout-title,
       #callout[data-surface='scrim'][data-size='large'] #callout-title {
-        font-size: 46px;
+        font-size: 64px;
         letter-spacing: -0.03em;
       }
+      #callout[data-surface='backdrop'][data-size='xlarge'] #callout-title,
+      #callout[data-surface='scrim'][data-size='xlarge'] #callout-title {
+        font-size: 78px;
+        letter-spacing: -0.032em;
+      }
       #callout-body {
-        font-size: 16.5px;
+        font-size: 25px;
         font-weight: 450;
-        letter-spacing: -0.008em;
-        line-height: 1.42;
+        letter-spacing: -0.01em;
+        line-height: 1.38;
         white-space: pre-line;
         text-wrap: balance;
       }
       #callout[data-size='small'] #callout-body {
-        font-size: 14.5px;
+        font-size: 19px;
       }
       #callout[data-size='large'] #callout-body {
-        font-size: 20px;
+        font-size: 30px;
+      }
+      #callout[data-size='xlarge'] #callout-body {
+        font-size: 34px;
+      }
+      #callout[data-surface='backdrop'][data-size='small'] #callout-body,
+      #callout[data-surface='scrim'][data-size='small'] #callout-body {
+        font-size: 21px;
+      }
+      #callout[data-surface='backdrop'][data-size='medium'] #callout-body,
+      #callout[data-surface='scrim'][data-size='medium'] #callout-body {
+        font-size: 27px;
       }
       #callout[data-surface='backdrop'][data-size='large'] #callout-body,
       #callout[data-surface='scrim'][data-size='large'] #callout-body {
-        font-size: 21px;
+        font-size: 32px;
+      }
+      #callout[data-surface='backdrop'][data-size='xlarge'] #callout-body,
+      #callout[data-surface='scrim'][data-size='xlarge'] #callout-body {
+        font-size: 36px;
       }
       /*
     Studio stage: soft graded backdrop, crisp layered macOS window shadow, unscaled 1×
@@ -500,7 +554,7 @@
         min-width: 34px;
         height: 34px;
         padding: 0 11px;
-        border-radius: 9px;
+        border-radius: var(--badge-radius, 9px);
         background: rgba(17, 24, 39, 0.84);
         border: 1px solid rgba(255, 255, 255, 0.18);
         box-shadow:
@@ -523,27 +577,47 @@
         min-width: 28px;
         height: 28px;
         padding: 0 9px;
-        border-radius: 7px;
+        border-radius: var(--badge-radius, 7px);
         font-size: 12.5px;
       }
       html.studio #badges[data-size='large'] {
-        gap: 10px;
+        gap: 12px;
       }
       html.studio #badges[data-size='large'] .badge {
-        min-width: 56px;
-        height: 56px;
-        padding: 0 22px;
-        border-radius: 14px;
-        background: rgba(15, 23, 42, 0.86);
-        border: 1px solid rgba(255, 255, 255, 0.22);
+        min-width: 70px;
+        height: 70px;
+        padding: 0 28px;
+        border-radius: var(--badge-radius, 12px);
+        background: rgba(15, 23, 42, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.24);
         box-shadow:
-          0 1px 0 rgba(255, 255, 255, 0.2) inset,
-          0 -2px 0 rgba(0, 0, 0, 0.26) inset,
-          0 12px 30px rgba(15, 23, 42, 0.34);
+          0 1px 0 rgba(255, 255, 255, 0.22) inset,
+          0 -2px 0 rgba(0, 0, 0, 0.28) inset,
+          0 14px 36px rgba(15, 23, 42, 0.36);
         backdrop-filter: blur(16px);
         -webkit-backdrop-filter: blur(16px);
-        font-size: 23px;
-        font-weight: 650;
+        font-size: 30px;
+        font-weight: 700;
+        letter-spacing: 0.015em;
+      }
+      html.studio #badges[data-size='xlarge'] {
+        gap: 14px;
+      }
+      html.studio #badges[data-size='xlarge'] .badge {
+        min-width: 86px;
+        height: 86px;
+        padding: 0 34px;
+        border-radius: var(--badge-radius, 14px);
+        background: rgba(15, 23, 42, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        box-shadow:
+          0 1px 0 rgba(255, 255, 255, 0.22) inset,
+          0 -2px 0 rgba(0, 0, 0, 0.3) inset,
+          0 16px 42px rgba(15, 23, 42, 0.4);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        font-size: 38px;
+        font-weight: 700;
         letter-spacing: 0.015em;
       }
       html.studio .badge.held {
@@ -553,12 +627,13 @@
           0 0 0 2px rgba(59, 130, 246, 0.35),
           0 6px 18px rgba(15, 23, 42, 0.28);
       }
-      html.studio #badges[data-size='large'] .badge.held {
+      html.studio #badges[data-size='large'] .badge.held,
+      html.studio #badges[data-size='xlarge'] .badge.held {
         background: rgba(23, 37, 84, 0.92);
         border-color: rgba(96, 165, 250, 0.95);
         box-shadow:
-          0 0 0 3px rgba(59, 130, 246, 0.35),
-          0 12px 30px rgba(15, 23, 42, 0.36);
+          0 0 0 3px rgba(59, 130, 246, 0.38),
+          0 14px 36px rgba(15, 23, 42, 0.38);
       }
       html.studio #caption {
         z-index: 4;

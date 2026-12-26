@@ -65,10 +65,11 @@ unscaled 1× native-proportioned cursor that auto-hides when idle, tactile click
 and floating frosted keystroke and caption pills.
 Toggle individual overlay channels with `stage.captions`, `stage.badges`,
 `stage.callouts`, `stage.chapters`, and `stage.title`. Configure keystroke pill
-placement and prominence with `stage.badges_position` (`bottom-right`, `bottom-center`,
-`bottom-left`, `top-right`, `top-center`, `top-left`, or `center`) and
-`stage.badges_size` (`small`, `medium`, or `large` — for example `bottom-center` with
-`large` for prominent lower-middle shortcuts).
+placement, prominence, and corner radius with `stage.badges_position` (`bottom-right`,
+`bottom-center`, `bottom-left`, `top-right`, `top-center`, `top-left`, or `center`),
+`stage.badges_size` (`small`, `medium`, `large`, or `xlarge` — for example
+`bottom-center` with `large` for prominent lower-middle shortcuts), and
+`stage.badges_radius` (CSS pixels, `0` for square).
 To hold a key down (for example `Shift` to reveal shortcuts), write
 `key: { hold: Shift, seconds: 1.8 }`. For smoother scrolls, set `scroll.duration`
 (seconds) and `scroll.move_pointer: false` to wheel without moving the cursor over the
@@ -77,8 +78,10 @@ pane.
 ### Callouts and Drop-In Titles
 
 Any step can optionally fade a title card or descriptive callout pane in and out with
-`callout:`. Set defaults in `stage.callout_position`, `stage.callout_surface`, and
-`stage.callout_fade`, and override per step as needed:
+`callout:`. Set defaults in `stage.callout_position`, `stage.callout_surface`,
+`stage.callout_size` (`small`, `medium`, `large`, `xlarge`), `stage.callout_radius` (`0`
+for crisp square corners by default), and `stage.callout_fade`, and override per step as
+needed:
 
 ```yaml
 stage:

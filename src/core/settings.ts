@@ -21,10 +21,13 @@ import {
   type BadgePosition,
   type BadgeSize,
   CALLOUT_POSITIONS,
+  CALLOUT_SIZES,
   CALLOUT_SURFACES,
   type CalloutPosition,
+  type CalloutSize,
   type CalloutSurface,
   DEFAULT_CALLOUT_FADE,
+  DEFAULT_CALLOUT_RADIUS,
   LOOK,
   STAGE_BACKDROPS,
   STAGE_STYLES,
@@ -262,14 +265,20 @@ export const DEFAULTS = {
     badges: null as boolean | null,
     /** Where keystroke badges sit on the window (`bottom-right`, `bottom-center`, `bottom-left`, `top-right`, `top-center`, `top-left`, `center`). */
     badges_position: 'bottom-right' as BadgePosition,
-    /** Keystroke badge scale (`small`, `medium`, `large`). */
+    /** Keystroke badge scale (`small`, `medium`, `large`, `xlarge`). */
     badges_size: 'medium' as BadgeSize,
+    /** Keystroke badge corner radius in CSS pixels (0 for square); null uses the size tier's default. */
+    badges_radius: null as number | null,
     /** Show callout panes and drop-in titles; null inherits `video.overlays`. */
     callouts: null as boolean | null,
     /** Default callout placement (`center`, `lower-center`, `bottom-center`, `upper-center`, `top-center`, `lower-left`, `lower-right`). */
     callout_position: 'lower-center' as CalloutPosition,
     /** Default callout surface (`glass`, `light-glass`, `backdrop`, `scrim`, `solid`). */
     callout_surface: 'glass' as CalloutSurface,
+    /** Default callout scale (`small`, `medium`, `large`, `xlarge`). */
+    callout_size: 'medium' as CalloutSize,
+    /** Default corner radius (CSS pixels) of callout panes; 0 draws crisp square corners. */
+    callout_radius: DEFAULT_CALLOUT_RADIUS,
     /** Default seconds a callout takes to fade in, and again to fade out. */
     callout_fade: DEFAULT_CALLOUT_FADE,
     /** Show chapter headings; null inherits `video.overlays`. */
@@ -535,9 +544,12 @@ const Stage = z
     badges: z.boolean().nullable().default(D.stage.badges),
     badges_position: z.enum(BADGE_POSITIONS).default(D.stage.badges_position),
     badges_size: z.enum(BADGE_SIZES).default(D.stage.badges_size),
+    badges_radius: z.number().int().min(0).max(32).nullable().default(D.stage.badges_radius),
     callouts: z.boolean().nullable().default(D.stage.callouts),
     callout_position: z.enum(CALLOUT_POSITIONS).default(D.stage.callout_position),
     callout_surface: z.enum(CALLOUT_SURFACES).default(D.stage.callout_surface),
+    callout_size: z.enum(CALLOUT_SIZES).default(D.stage.callout_size),
+    callout_radius: z.number().int().min(0).max(32).default(D.stage.callout_radius),
     callout_fade: z.number().min(0).max(5).default(D.stage.callout_fade),
     chapters: z.boolean().nullable().default(D.stage.chapters),
     title: z.boolean().nullable().default(D.stage.title),

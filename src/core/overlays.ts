@@ -99,7 +99,7 @@ export const BADGE_POSITIONS = [
   'center',
 ] as const;
 export type BadgePosition = (typeof BADGE_POSITIONS)[number];
-export const BADGE_SIZES = ['small', 'medium', 'large'] as const;
+export const BADGE_SIZES = ['small', 'medium', 'large', 'xlarge'] as const;
 export type BadgeSize = (typeof BADGE_SIZES)[number];
 export const CALLOUT_POSITIONS = [
   'center',
@@ -113,10 +113,12 @@ export const CALLOUT_POSITIONS = [
 export type CalloutPosition = (typeof CALLOUT_POSITIONS)[number];
 export const CALLOUT_SURFACES = ['glass', 'light-glass', 'backdrop', 'scrim', 'solid'] as const;
 export type CalloutSurface = (typeof CALLOUT_SURFACES)[number];
-export const CALLOUT_SIZES = ['small', 'medium', 'large'] as const;
+export const CALLOUT_SIZES = ['small', 'medium', 'large', 'xlarge'] as const;
 export type CalloutSize = (typeof CALLOUT_SIZES)[number];
 /** Default fade-in and fade-out duration (seconds) for callouts and drop-in titles. */
 export const DEFAULT_CALLOUT_FADE = 0.35;
+/** Default corner radius (CSS pixels) for callout panes: 0 draws crisp square corners. */
+export const DEFAULT_CALLOUT_RADIUS = 0;
 
 /** Studio presentation and selective overlay configuration carried in `StageData`. */
 export interface StudioConfig {
@@ -127,9 +129,12 @@ export interface StudioConfig {
   badges: boolean | null;
   badgesPosition?: BadgePosition;
   badgesSize?: BadgeSize;
+  badgesRadius?: number | null;
   callouts?: boolean | null;
   calloutPosition?: CalloutPosition;
   calloutSurface?: CalloutSurface;
+  calloutSize?: CalloutSize;
+  calloutRadius?: number;
   calloutFade?: number;
   chapters: boolean | null;
   title: boolean | null;
@@ -147,6 +152,7 @@ export interface StageCallout {
   position: CalloutPosition;
   surface: CalloutSurface;
   size: CalloutSize;
+  radius?: number;
   fadeIn: number;
   fadeOut: number;
 }
@@ -158,6 +164,7 @@ export interface CalloutState {
   position: CalloutPosition;
   surface: CalloutSurface;
   size: CalloutSize;
+  radius?: number;
   opacity: number;
 }
 
@@ -377,6 +384,9 @@ export function calloutAt(stage: StageData, t: number): CalloutState | null {
         position: callout.position,
         surface: callout.surface,
         size: callout.size,
+        ...(callout.radius === undefined || callout.radius === DEFAULT_CALLOUT_RADIUS
+          ? {}
+          : { radius: callout.radius }),
         opacity,
       };
     }

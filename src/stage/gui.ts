@@ -171,23 +171,22 @@ async function main(): Promise<void> {
   const bareBackdrop = studio && data.studio?.backdrop === 'none';
   const badgesPosition: BadgePosition = data.studio?.badgesPosition ?? 'bottom-right';
   const badgesSize = data.studio?.badgesSize ?? 'medium';
+  const badgesRadius = data.studio?.badgesRadius ?? null;
   const customBadgePlacement =
     studio ||
     (data.studio?.badgesPosition !== undefined && data.studio.badgesPosition !== 'bottom-right') ||
-    (data.studio?.badgesSize !== undefined && data.studio.badgesSize !== 'medium');
+    (data.studio?.badgesSize !== undefined && data.studio.badgesSize !== 'medium') ||
+    badgesRadius !== null;
   badges.dataset.position = badgesPosition;
   badges.dataset.size = badgesSize;
+  if (badgesRadius !== null) {
+    badges.style.setProperty('--badge-radius', `${String(badgesRadius)}px`);
+  }
 
   const positionBadges = (position: BadgePosition): void => {
-    const edge = badgesSize === 'large' ? 28 : 18;
-    const centerBottom =
-      bareBackdrop && showCaptions
-        ? badgesSize === 'large'
-          ? 76
-          : 64
-        : badgesSize === 'large'
-          ? 30
-          : 22;
+    const prominent = badgesSize === 'large' || badgesSize === 'xlarge';
+    const edge = prominent ? 28 : 18;
+    const centerBottom = bareBackdrop && showCaptions ? (prominent ? 78 : 64) : prominent ? 28 : 22;
     switch (position) {
       case 'bottom-right':
         place(badges, { right: stageRight + edge, bottom: stageBottom + edge });
@@ -263,7 +262,7 @@ async function main(): Promise<void> {
         callout.style.transform = 'translate(-50%, -50%)';
         break;
       case 'lower-center':
-        place(callout, { left: side + width / 2, top: contentTop + height * 0.7 });
+        place(callout, { left: side + width / 2, top: contentTop + height * 0.64 });
         callout.style.transform = 'translate(-50%, -50%)';
         break;
       case 'bottom-center':
@@ -394,6 +393,7 @@ async function main(): Promise<void> {
       callout.dataset.size = activeCallout.size;
       callout.dataset.position = activeCallout.position;
       callout.dataset.tone = calloutTone;
+      callout.style.borderRadius = usesBackdrop ? '0px' : `${String(activeCallout.radius ?? 0)}px`;
       calloutEyebrow.textContent = activeCallout.eyebrow ?? '';
       calloutEyebrow.style.display = activeCallout.eyebrow ? 'block' : 'none';
       calloutTitle.textContent = activeCallout.title ?? '';

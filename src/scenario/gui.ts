@@ -129,8 +129,10 @@ const CalloutObject = z
     position: z.enum(CALLOUT_POSITIONS).optional(),
     /** Surface style (`glass`, `light-glass`, `backdrop`, `scrim`, `solid`); inherits `stage.callout_surface` when unset. */
     surface: z.enum(CALLOUT_SURFACES).optional(),
-    /** Typographic and pane scale (`small`, `medium`, `large`). */
+    /** Typographic and pane scale (`small`, `medium`, `large`, `xlarge`); inherits `stage.callout_size` when unset. */
     size: z.enum(CALLOUT_SIZES).optional(),
+    /** Corner radius in CSS pixels (0 for crisp square corners); inherits `stage.callout_radius` when unset. */
+    radius: z.number().int().min(0).max(32).optional(),
     /** Seconds the callout stays visible (fades included); defaults to the step's end. */
     seconds: z.number().positive().max(60).optional(),
     /** Keep visible across following steps until `callout: out`, another callout, or the take's end. */

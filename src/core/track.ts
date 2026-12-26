@@ -105,6 +105,7 @@ const KINDS = {
     position: z.string().optional(),
     surface: z.string().optional(),
     size: z.string().optional(),
+    radius: z.number().optional(),
     seconds: z.number().optional(),
     fade: z.number().optional(),
     fade_in: z.number().optional(),

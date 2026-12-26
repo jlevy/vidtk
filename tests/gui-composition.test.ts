@@ -175,7 +175,16 @@ describe('composeStage annotations', () => {
       [
         { t: 0.5, kind: 'callout', step: 0, title: 'Step scoped' },
         { t: 2.0, kind: 'step', phase: 'end', step: 0 },
-        { t: 2.5, kind: 'callout', step: 1, title: 'Timed', seconds: 1.5, surface: 'scrim' },
+        {
+          t: 2.5,
+          kind: 'callout',
+          step: 1,
+          title: 'Timed',
+          seconds: 1.5,
+          surface: 'scrim',
+          size: 'xlarge',
+          radius: 8,
+        },
         { t: 5.0, kind: 'step', phase: 'end', step: 1 },
         { t: 5.0, kind: 'callout', step: 2, title: 'Persistent', persist: true, fade_out: 0.4 },
         { t: 7.0, kind: 'callout', step: 3, out: true },
@@ -201,9 +210,12 @@ describe('composeStage annotations', () => {
             badges: null,
             badgesPosition: 'bottom-center',
             badgesSize: 'large',
+            badgesRadius: 6,
             callouts: null,
             calloutPosition: 'lower-center',
             calloutSurface: 'glass',
+            calloutSize: 'large',
+            calloutRadius: 0,
             calloutFade: 0.35,
             chapters: null,
             title: null,
@@ -214,15 +226,16 @@ describe('composeStage annotations', () => {
     );
     assert.equal(stage.studio?.badgesPosition, 'bottom-center');
     assert.equal(stage.studio.badgesSize, 'large');
+    assert.equal(stage.studio.badgesRadius, 6);
     assert.equal(stage.callouts?.length, 5);
     assert.deepEqual(
-      stage.callouts.map((c) => [c.title, c.t0, c.t1, c.surface, c.position, c.fadeOut]),
+      stage.callouts.map((c) => [c.title, c.t0, c.t1, c.surface, c.size, c.radius ?? 0, c.fadeOut]),
       [
-        ['Step scoped', 0.5, 2.0, 'glass', 'lower-center', 0.35],
-        ['Timed', 2.5, 4.0, 'scrim', 'lower-center', 0.35],
-        ['Persistent', 5.0, 7.4, 'glass', 'lower-center', 0.4],
-        ['First', 8.0, 9.0, 'glass', 'lower-center', 0.35],
-        ['Replacement', 9.0, 10.0, 'backdrop', 'lower-center', 0],
+        ['Step scoped', 0.5, 2.0, 'glass', 'large', 0, 0.35],
+        ['Timed', 2.5, 4.0, 'scrim', 'xlarge', 8, 0.35],
+        ['Persistent', 5.0, 7.4, 'glass', 'large', 0, 0.4],
+        ['First', 8.0, 9.0, 'glass', 'large', 0, 0.35],
+        ['Replacement', 9.0, 10.0, 'backdrop', 'large', 0, 0],
       ],
     );
     // A track without callouts omits `callouts` so classic StageData stays unchanged.

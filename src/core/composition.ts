@@ -19,6 +19,7 @@ import {
   type CalloutSize,
   type CalloutSurface,
   DEFAULT_CALLOUT_FADE,
+  DEFAULT_CALLOUT_RADIUS,
   LOOK,
   type Look,
   type Rect,
@@ -155,9 +156,12 @@ export interface StageComposeOptions {
   badges: boolean | null;
   badgesPosition?: BadgePosition;
   badgesSize?: BadgeSize;
+  badgesRadius?: number | null;
   callouts?: boolean | null;
   calloutPosition?: CalloutPosition;
   calloutSurface?: CalloutSurface;
+  calloutSize?: CalloutSize;
+  calloutRadius?: number;
   calloutFade?: number;
   chapters: boolean | null;
   title: boolean | null;
@@ -285,6 +289,8 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
   const stageOpt = options.stage;
   const defaultCalloutPosition = stageOpt?.calloutPosition ?? 'lower-center';
   const defaultCalloutSurface = stageOpt?.calloutSurface ?? 'glass';
+  const defaultCalloutSize = stageOpt?.calloutSize ?? 'medium';
+  const defaultCalloutRadius = stageOpt?.calloutRadius ?? DEFAULT_CALLOUT_RADIUS;
   const defaultCalloutFade = stageOpt?.calloutFade ?? DEFAULT_CALLOUT_FADE;
   const calloutRecords = ofKind(records, 'callout');
   const callouts: StageCallout[] = calloutRecords.flatMap((record, index) => {
@@ -322,7 +328,8 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
       : defaultCalloutSurface;
     const size = (CALLOUT_SIZES as readonly string[]).includes(record.size ?? '')
       ? (record.size as CalloutSize)
-      : 'medium';
+      : defaultCalloutSize;
+    const radius = record.radius ?? defaultCalloutRadius;
     return [
       {
         t0: record.t,
@@ -333,6 +340,7 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
         position,
         surface,
         size,
+        ...(radius === DEFAULT_CALLOUT_RADIUS ? {} : { radius }),
         fadeIn,
         fadeOut,
       },
@@ -408,9 +416,12 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
       stageOpt.badges !== null ||
       (stageOpt.badgesPosition !== undefined && stageOpt.badgesPosition !== 'bottom-right') ||
       (stageOpt.badgesSize !== undefined && stageOpt.badgesSize !== 'medium') ||
+      (stageOpt.badgesRadius !== undefined && stageOpt.badgesRadius !== null) ||
       (stageOpt.callouts !== undefined && stageOpt.callouts !== null) ||
       (stageOpt.calloutPosition !== undefined && stageOpt.calloutPosition !== 'lower-center') ||
       (stageOpt.calloutSurface !== undefined && stageOpt.calloutSurface !== 'glass') ||
+      (stageOpt.calloutSize !== undefined && stageOpt.calloutSize !== 'medium') ||
+      (stageOpt.calloutRadius !== undefined && stageOpt.calloutRadius !== DEFAULT_CALLOUT_RADIUS) ||
       (stageOpt.calloutFade !== undefined && stageOpt.calloutFade !== DEFAULT_CALLOUT_FADE) ||
       stageOpt.chapters !== null ||
       stageOpt.title !== null ||
