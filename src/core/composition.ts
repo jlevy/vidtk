@@ -10,10 +10,20 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  type BadgePosition,
+  type BadgeSize,
+  CALLOUT_POSITIONS,
+  CALLOUT_SIZES,
+  CALLOUT_SURFACES,
+  type CalloutPosition,
+  type CalloutSize,
+  type CalloutSurface,
+  DEFAULT_CALLOUT_FADE,
   LOOK,
   type Look,
   type Rect,
   type StageBackdrop,
+  type StageCallout,
   type StageData,
   type StageFrame,
   type StageStyle,
@@ -143,6 +153,12 @@ export interface StageComposeOptions {
   padding: number;
   captions: boolean | null;
   badges: boolean | null;
+  badgesPosition?: BadgePosition;
+  badgesSize?: BadgeSize;
+  callouts?: boolean | null;
+  calloutPosition?: CalloutPosition;
+  calloutSurface?: CalloutSurface;
+  calloutFade?: number;
   chapters: boolean | null;
   title: boolean | null;
   cursorIdleSeconds: number | null;
@@ -263,6 +279,66 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
     return { t0: caption.t, t1, text: caption.text };
   });
 
+  // A callout runs for `seconds`, across steps until `callout: out` / replacement when
+  // `persist: true`, or until its step ends by default. An explicit `callout: out` begins
+  // fading out at the `out` record's time; another callout replaces it cleanly at `next.t`.
+  const stageOpt = options.stage;
+  const defaultCalloutPosition = stageOpt?.calloutPosition ?? 'lower-center';
+  const defaultCalloutSurface = stageOpt?.calloutSurface ?? 'glass';
+  const defaultCalloutFade = stageOpt?.calloutFade ?? DEFAULT_CALLOUT_FADE;
+  const calloutRecords = ofKind(records, 'callout');
+  const callouts: StageCallout[] = calloutRecords.flatMap((record, index) => {
+    if (record.out === true) {
+      return [];
+    }
+    const fadeBase = record.fade ?? defaultCalloutFade;
+    const fadeIn = record.fade_in ?? fadeBase;
+    const fadeOut = record.fade_out ?? fadeBase;
+    const next = calloutRecords[index + 1];
+    const nextReplacement = calloutRecords
+      .slice(index + 1)
+      .find((candidate) => candidate.out !== true)?.t;
+    const nextCap =
+      next === undefined
+        ? duration
+        : next.out === true
+          ? Math.min(next.t + fadeOut, nextReplacement ?? duration, duration)
+          : next.t;
+    const naturalEnd =
+      record.seconds !== undefined
+        ? record.t + record.seconds
+        : record.persist === true
+          ? duration
+          : stepEnd(record.step);
+    const t1 = Math.min(naturalEnd, nextCap, duration);
+    if (t1 <= record.t) {
+      return [];
+    }
+    const position = (CALLOUT_POSITIONS as readonly string[]).includes(record.position ?? '')
+      ? (record.position as CalloutPosition)
+      : defaultCalloutPosition;
+    const surface = (CALLOUT_SURFACES as readonly string[]).includes(record.surface ?? '')
+      ? (record.surface as CalloutSurface)
+      : defaultCalloutSurface;
+    const size = (CALLOUT_SIZES as readonly string[]).includes(record.size ?? '')
+      ? (record.size as CalloutSize)
+      : 'medium';
+    return [
+      {
+        t0: record.t,
+        t1,
+        ...(record.eyebrow === undefined ? {} : { eyebrow: record.eyebrow }),
+        ...(record.title === undefined ? {} : { title: record.title }),
+        ...(record.body === undefined ? {} : { body: record.body }),
+        position,
+        surface,
+        size,
+        fadeIn,
+        fadeOut,
+      },
+    ];
+  });
+
   // A zoom lasts from its record to the next `zoom: out`, or to where the take's last
   // frames leave it room to ease out.
   const zoomRecords = ofKind(records, 'zoom');
@@ -325,12 +401,17 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
 
   // Only attach `studio` when studio presentation or a selective overlay/idle override is
   // active, so default classic StageData stays unchanged.
-  const stageOpt = options.stage;
   const needsStudio =
     stageOpt !== undefined &&
     (stageOpt.style === 'studio' ||
       stageOpt.captions !== null ||
       stageOpt.badges !== null ||
+      (stageOpt.badgesPosition !== undefined && stageOpt.badgesPosition !== 'bottom-right') ||
+      (stageOpt.badgesSize !== undefined && stageOpt.badgesSize !== 'medium') ||
+      (stageOpt.callouts !== undefined && stageOpt.callouts !== null) ||
+      (stageOpt.calloutPosition !== undefined && stageOpt.calloutPosition !== 'lower-center') ||
+      (stageOpt.calloutSurface !== undefined && stageOpt.calloutSurface !== 'glass') ||
+      (stageOpt.calloutFade !== undefined && stageOpt.calloutFade !== DEFAULT_CALLOUT_FADE) ||
       stageOpt.chapters !== null ||
       stageOpt.title !== null ||
       stageOpt.cursorIdleSeconds !== null);
@@ -347,6 +428,7 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
   return {
     ...windowFrame,
     ...studio,
+    ...(callouts.length > 0 ? { callouts } : {}),
     title: take.title,
     // A take made before `overlays` was recorded drew them.
     overlays: options.overlays ?? take.overlays !== false,

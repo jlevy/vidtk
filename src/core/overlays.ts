@@ -89,6 +89,34 @@ export const STAGE_STYLES = ['classic', 'studio'] as const;
 export type StageStyle = (typeof STAGE_STYLES)[number];
 export const STAGE_BACKDROPS = ['mist', 'slate', 'dusk', 'midnight', 'paper', 'none'] as const;
 export type StageBackdrop = (typeof STAGE_BACKDROPS)[number];
+export const BADGE_POSITIONS = [
+  'bottom-right',
+  'bottom-center',
+  'bottom-left',
+  'top-right',
+  'top-center',
+  'top-left',
+  'center',
+] as const;
+export type BadgePosition = (typeof BADGE_POSITIONS)[number];
+export const BADGE_SIZES = ['small', 'medium', 'large'] as const;
+export type BadgeSize = (typeof BADGE_SIZES)[number];
+export const CALLOUT_POSITIONS = [
+  'center',
+  'lower-center',
+  'bottom-center',
+  'upper-center',
+  'top-center',
+  'lower-left',
+  'lower-right',
+] as const;
+export type CalloutPosition = (typeof CALLOUT_POSITIONS)[number];
+export const CALLOUT_SURFACES = ['glass', 'light-glass', 'backdrop', 'scrim', 'solid'] as const;
+export type CalloutSurface = (typeof CALLOUT_SURFACES)[number];
+export const CALLOUT_SIZES = ['small', 'medium', 'large'] as const;
+export type CalloutSize = (typeof CALLOUT_SIZES)[number];
+/** Default fade-in and fade-out duration (seconds) for callouts and drop-in titles. */
+export const DEFAULT_CALLOUT_FADE = 0.35;
 
 /** Studio presentation and selective overlay configuration carried in `StageData`. */
 export interface StudioConfig {
@@ -97,11 +125,40 @@ export interface StudioConfig {
   padding: number;
   captions: boolean | null;
   badges: boolean | null;
+  badgesPosition?: BadgePosition;
+  badgesSize?: BadgeSize;
+  callouts?: boolean | null;
+  calloutPosition?: CalloutPosition;
+  calloutSurface?: CalloutSurface;
+  calloutFade?: number;
   chapters: boolean | null;
   title: boolean | null;
   cursorIdleSeconds: number | null;
   /** Page-clock times (seconds) of every keydown in the take, for idle cursor hiding. */
   keydownTimes?: number[];
+}
+
+export interface StageCallout {
+  t0: number;
+  t1: number;
+  eyebrow?: string;
+  title?: string;
+  body?: string;
+  position: CalloutPosition;
+  surface: CalloutSurface;
+  size: CalloutSize;
+  fadeIn: number;
+  fadeOut: number;
+}
+
+export interface CalloutState {
+  eyebrow?: string;
+  title?: string;
+  body?: string;
+  position: CalloutPosition;
+  surface: CalloutSurface;
+  size: CalloutSize;
+  opacity: number;
 }
 
 export interface StageData {
@@ -116,6 +173,8 @@ export interface StageData {
   clicks: { t: number; x: number; y: number }[];
   keys: { t: number; until?: number; label: string }[];
   captions: { t0: number; t1: number; text: string }[];
+  /** Optional timed callout panes and drop-in title cards (omitted when empty). */
+  callouts?: StageCallout[];
   zooms: { t0: number; t1: number; rect: Rect; scale: number }[];
   chapters: { t: number; title: string }[];
   targets: { t: number; t1: number; step: number; name: string; rect: Rect }[];
@@ -152,6 +211,8 @@ export const isStudioStage = (stage: StageData): boolean => stage.studio?.style 
 export const captionsEnabled = (stage: StageData): boolean =>
   stage.studio?.captions ?? stage.overlays;
 export const badgesEnabled = (stage: StageData): boolean => stage.studio?.badges ?? stage.overlays;
+export const calloutsEnabled = (stage: StageData): boolean =>
+  stage.studio?.callouts ?? stage.overlays;
 export const chaptersEnabled = (stage: StageData): boolean =>
   stage.studio?.chapters ?? stage.overlays;
 export const titleEnabled = (stage: StageData): boolean =>
@@ -169,6 +230,7 @@ export interface StageState {
   ripples: { x: number; y: number; radius: number; opacity: number }[];
   badges: { label: string; opacity: number; held?: boolean }[];
   caption: { text: string; opacity: number } | null;
+  callout?: CalloutState;
   chapter: string;
   zoom: { scale: number; x: number; y: number };
   titleBar: number;
@@ -281,6 +343,42 @@ export function captionAt(stage: StageData, t: number): StageState['caption'] {
     const opacity = fade(t - caption.t0, caption.t1 - caption.t0, edge, edge);
     if (opacity > 0) {
       return { text: caption.text, opacity };
+    }
+  }
+  return null;
+}
+
+export function calloutAt(stage: StageData, t: number): CalloutState | null {
+  const callouts = stage.callouts;
+  if (callouts === undefined || callouts.length === 0) {
+    return null;
+  }
+  for (const callout of callouts) {
+    const life = callout.t1 - callout.t0;
+    if (life <= 0) {
+      continue;
+    }
+    const since = t - callout.t0;
+    let opacity: number;
+    if (callout.fadeOut === 0 && callout.t1 >= stage.duration && t >= callout.t1) {
+      // An outro card with `fade_out: 0` at the end of the take stays lit into `hold_end`.
+      opacity =
+        callout.fadeIn > 0
+          ? tidy(Math.max(snap(Math.min(since / callout.fadeIn, 1), 0.1), 0.1))
+          : 1;
+    } else {
+      opacity = fade(since, life, callout.fadeIn, callout.fadeOut);
+    }
+    if (opacity > 0) {
+      return {
+        ...(callout.eyebrow === undefined ? {} : { eyebrow: callout.eyebrow }),
+        ...(callout.title === undefined ? {} : { title: callout.title }),
+        ...(callout.body === undefined ? {} : { body: callout.body }),
+        position: callout.position,
+        surface: callout.surface,
+        size: callout.size,
+        opacity,
+      };
     }
   }
   return null;
@@ -558,6 +656,7 @@ export function stateAt(stage: StageData, t: number): StageState {
   const frame = frameAt(stage.frames, t);
   const zoom = zoomAt(stage, t);
   const seen = seenFrame(stage, frame, zoom);
+  const callout = calloutsEnabled(stage) ? calloutAt(stage, t) : null;
   return {
     frame,
     seen: stage.frames[seen]?.content ?? seen,
@@ -565,6 +664,7 @@ export function stateAt(stage: StageData, t: number): StageState {
     ripples: ripplesAt(stage, t),
     badges: badgesEnabled(stage) ? badgesAt(stage, t) : [],
     caption: captionsEnabled(stage) ? captionAt(stage, t) : null,
+    ...(callout === null ? {} : { callout }),
     chapter: chaptersEnabled(stage) ? chapterAt(stage, t) : '',
     zoom,
     titleBar: stage.windowFrame === undefined ? -1 : frameAt(stage.windowFrame.bars, t),

@@ -479,3 +479,31 @@ describe('checkCaptions selective studio override', () => {
     assert.match(check.summary, /text overlays off/);
   });
 });
+
+describe('checkHygiene callout scanning', () => {
+  it('flags denied words appearing in callout eyebrow, title, or body', () => {
+    const s = stageOf({
+      callouts: [
+        {
+          t0: 0,
+          t1: 2,
+          eyebrow: 'PRIVATE',
+          title: 'SecretCorp overview',
+          body: 'Internal preview',
+          position: 'center',
+          surface: 'glass',
+          size: 'medium',
+          fadeIn: 0.3,
+          fadeOut: 0.3,
+        },
+      ],
+    });
+    const check = checkHygiene(
+      records([{ t: 0, kind: 'text', step: 0, when: 'after-wait', title: 'ok', text: 'clean' }]),
+      s,
+      { deny: ['SecretCorp'], allow: [] },
+    );
+    assert.equal(check.ok, false);
+    assert.match(check.details.join('\n'), /SecretCorp/);
+  });
+});

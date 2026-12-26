@@ -220,6 +220,54 @@ steps:
     assert.equal(scenario.sources.find((s) => s.key === 'video.backend')?.source, 'flag');
   });
 
+  it('loads callout shorthands, structured title cards, dismissals, and badge placement settings', () => {
+    const scenario = load(
+      scenarioText(
+        `
+  - callout:
+      eyebrow: TOUR
+      title: Intro card
+      body: Clean background title
+      surface: backdrop
+      position: center
+      size: large
+      fade_in: 0
+    hold: 1.5
+  - key: t
+    callout: "Visual Treemap"
+    hold: 2
+  - callout: { title: Persistent note, surface: glass, position: lower-center, persist: true }
+    hold: 1
+  - callout: out
+    hold: 0.5
+`,
+        'stage: { style: studio, badges_position: bottom-center, badges_size: large, callout_surface: glass }',
+      ),
+    );
+    assert.equal(scenario.stage.badges_position, 'bottom-center');
+    assert.equal(scenario.stage.badges_size, 'large');
+    assert.equal(scenario.steps.length, 4);
+    assert.deepEqual(checkScenario(scenario, 'chrome'), []);
+    assert.equal(summarize(scenario, 'chrome').callouts, 3);
+  });
+
+  it('refuses invalid callout combinations and stray callout dismissals', () => {
+    assert.throws(
+      () => load(scenarioText('  - callout: { eyebrow: ONLY_KICKER }')),
+      /at least `title` or `body`/,
+    );
+    assert.throws(
+      () => load(scenarioText('  - callout: { title: Both, persist: true, seconds: 2 }')),
+      /cannot set both `persist: true` and `seconds`/,
+    );
+    const stray = load(scenarioText('  - callout: out\n  - callout: "   "'));
+    const problems = checkScenario(stray, 'chrome').map((p) => p.replace(/^.* step/, 'step'));
+    assert.deepEqual(problems, [
+      'step 1 callout: out with no earlier callout',
+      'step 2 callout: is empty',
+    ]);
+  });
+
   it('allows an exact hygiene string only with a reason', () => {
     const ok = load(
       scenarioText(

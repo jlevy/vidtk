@@ -140,6 +140,10 @@
         gap: 8px;
         align-items: center;
       }
+      #badges.floating {
+        z-index: 5;
+        pointer-events: none;
+      }
       .badge {
         box-sizing: border-box;
         min-width: 46px;
@@ -162,6 +166,25 @@
         border-color: var(--accent);
         box-shadow: 0 2px 0 var(--accent);
       }
+      #badges[data-size='small'] {
+        gap: 6px;
+      }
+      #badges[data-size='small'] .badge {
+        min-width: 34px;
+        height: 34px;
+        padding: 0 10px;
+        font-size: 16px;
+      }
+      #badges[data-size='large'] {
+        gap: 10px;
+      }
+      #badges[data-size='large'] .badge {
+        min-width: 56px;
+        height: 56px;
+        padding: 0 22px;
+        border-radius: 14px;
+        font-size: 24px;
+      }
       #caption {
         position: absolute;
         display: flex;
@@ -171,6 +194,238 @@
         font-size: 25px;
         font-weight: 500;
         line-height: 1.25;
+      }
+      /*
+    Callout panes and drop-in title cards (`callout:` step primitive).
+    `backdrop` fills the stage with a clean canvas matching the active backdrop preset;
+    `scrim` softens the live app behind crisp floating titles; `glass` / `light-glass`
+    draw larger translucent frosted panes; `solid` draws an opaque card.
+  */
+      #callout-backdrop {
+        position: absolute;
+        inset: 0;
+        z-index: 6;
+        display: none;
+        pointer-events: none;
+      }
+      #callout-backdrop[data-surface='backdrop'] {
+        background: linear-gradient(155deg, #f8fafc 0%, #e8eef6 100%);
+      }
+      html.studio[data-backdrop='mist'] #callout-backdrop[data-surface='backdrop'] {
+        background:
+          radial-gradient(120% 90% at 15% 10%, #f8fafc 0%, transparent 55%),
+          radial-gradient(100% 90% at 88% 92%, #dde6f4 0%, transparent 60%),
+          linear-gradient(150deg, #eef2f8 0%, #e1e8f3 100%);
+      }
+      html.studio[data-backdrop='paper'] #callout-backdrop[data-surface='backdrop'] {
+        background:
+          radial-gradient(110% 90% at 20% 10%, #fdfcfa 0%, transparent 55%),
+          linear-gradient(155deg, #f4f1ea 0%, #e8e2d6 100%);
+      }
+      html.studio[data-backdrop='slate'] #callout-backdrop[data-surface='backdrop'] {
+        background:
+          radial-gradient(120% 95% at 18% 12%, #334155 0%, transparent 58%),
+          radial-gradient(100% 85% at 85% 90%, #1e293b 0%, transparent 60%),
+          linear-gradient(150deg, #1e293b 0%, #0f172a 100%);
+      }
+      html.studio[data-backdrop='dusk'] #callout-backdrop[data-surface='backdrop'] {
+        background:
+          radial-gradient(115% 90% at 15% 15%, rgba(99, 102, 241, 0.28) 0%, transparent 55%),
+          radial-gradient(100% 90% at 85% 88%, rgba(56, 189, 248, 0.18) 0%, transparent 55%),
+          linear-gradient(150deg, #181c30 0%, #111525 100%);
+      }
+      html.studio[data-backdrop='midnight'] #callout-backdrop[data-surface='backdrop'] {
+        background:
+          radial-gradient(110% 90% at 50% 0%, #1f2430 0%, transparent 65%),
+          linear-gradient(160deg, #111318 0%, #090b0f 100%);
+      }
+      html.studio[data-backdrop='none'] #callout-backdrop[data-surface='backdrop'] {
+        background: linear-gradient(160deg, #ffffff 0%, #f8fafc 100%);
+      }
+      #callout-backdrop[data-surface='scrim'] {
+        background: rgba(15, 23, 42, 0.5);
+        backdrop-filter: blur(8px) saturate(1.1);
+        -webkit-backdrop-filter: blur(8px) saturate(1.1);
+      }
+      #callout {
+        position: absolute;
+        z-index: 7;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 8px;
+        box-sizing: border-box;
+        pointer-events: none;
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', var(--sans);
+      }
+      #callout[data-position='lower-left'],
+      #callout[data-position='lower-right'] {
+        align-items: flex-start;
+        text-align: left;
+      }
+      #callout[data-size='small'] {
+        max-width: 540px;
+        padding: 16px 26px;
+        border-radius: 14px;
+        gap: 6px;
+      }
+      #callout[data-size='medium'] {
+        min-width: 380px;
+        max-width: 740px;
+        padding: 22px 34px;
+        border-radius: 18px;
+        gap: 8px;
+      }
+      #callout[data-size='large'] {
+        min-width: 460px;
+        max-width: 880px;
+        padding: 30px 46px;
+        border-radius: 22px;
+        gap: 12px;
+      }
+      #callout[data-surface='glass'] {
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        box-shadow:
+          0 1px 0 rgba(255, 255, 255, 0.16) inset,
+          0 22px 54px -12px rgba(15, 23, 42, 0.42);
+        backdrop-filter: blur(22px) saturate(1.35);
+        -webkit-backdrop-filter: blur(22px) saturate(1.35);
+        color: #f8fafc;
+      }
+      #callout[data-surface='glass'] #callout-eyebrow {
+        color: #93c5fd;
+      }
+      #callout[data-surface='glass'] #callout-body {
+        color: rgba(226, 232, 240, 0.9);
+      }
+      #callout[data-surface='light-glass'] {
+        background: rgba(255, 255, 255, 0.78);
+        border: 1px solid rgba(15, 23, 42, 0.12);
+        box-shadow:
+          0 1px 0 rgba(255, 255, 255, 0.92) inset,
+          0 22px 52px -12px rgba(15, 23, 42, 0.2);
+        backdrop-filter: blur(22px) saturate(1.3);
+        -webkit-backdrop-filter: blur(22px) saturate(1.3);
+        color: #0f172a;
+      }
+      #callout[data-surface='light-glass'] #callout-eyebrow {
+        color: #1d4ed8;
+      }
+      #callout[data-surface='light-glass'] #callout-body {
+        color: #334155;
+      }
+      #callout[data-surface='solid'][data-tone='light'] {
+        background: #ffffff;
+        border: 1px solid rgba(15, 23, 42, 0.1);
+        box-shadow: 0 24px 56px -14px rgba(15, 23, 42, 0.24);
+        color: #0f172a;
+      }
+      #callout[data-surface='solid'][data-tone='light'] #callout-eyebrow {
+        color: #1d4ed8;
+      }
+      #callout[data-surface='solid'][data-tone='light'] #callout-body {
+        color: #475569;
+      }
+      #callout[data-surface='solid'][data-tone='dark'] {
+        background: #0f172a;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow: 0 24px 56px -14px rgba(0, 0, 0, 0.5);
+        color: #f8fafc;
+      }
+      #callout[data-surface='solid'][data-tone='dark'] #callout-eyebrow {
+        color: #93c5fd;
+      }
+      #callout[data-surface='solid'][data-tone='dark'] #callout-body {
+        color: #cbd5e1;
+      }
+      #callout[data-surface='backdrop'],
+      #callout[data-surface='scrim'] {
+        background: transparent;
+        border: none;
+        box-shadow: none;
+        padding: 16px 32px;
+        max-width: 920px;
+      }
+      #callout[data-surface='backdrop'][data-tone='light'] {
+        color: #0f172a;
+      }
+      #callout[data-surface='backdrop'][data-tone='light'] #callout-eyebrow {
+        color: #1d4ed8;
+      }
+      #callout[data-surface='backdrop'][data-tone='light'] #callout-body {
+        color: #475569;
+      }
+      #callout[data-surface='backdrop'][data-tone='dark'] {
+        color: #f8fafc;
+      }
+      #callout[data-surface='backdrop'][data-tone='dark'] #callout-eyebrow {
+        color: #93c5fd;
+      }
+      #callout[data-surface='backdrop'][data-tone='dark'] #callout-body {
+        color: #cbd5e1;
+      }
+      #callout[data-surface='scrim'] {
+        color: #ffffff;
+        text-shadow: 0 2px 22px rgba(15, 23, 42, 0.5);
+      }
+      #callout[data-surface='scrim'] #callout-eyebrow {
+        color: #93c5fd;
+      }
+      #callout[data-surface='scrim'] #callout-body {
+        color: rgba(241, 245, 249, 0.94);
+      }
+      #callout-eyebrow {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        line-height: 1.2;
+      }
+      #callout[data-size='small'] #callout-eyebrow {
+        font-size: 11px;
+      }
+      #callout[data-size='large'] #callout-eyebrow {
+        font-size: 13px;
+      }
+      #callout-title {
+        font-size: 26px;
+        font-weight: 650;
+        letter-spacing: -0.025em;
+        line-height: 1.18;
+        white-space: pre-line;
+        text-wrap: balance;
+      }
+      #callout[data-size='small'] #callout-title {
+        font-size: 20px;
+      }
+      #callout[data-size='large'] #callout-title {
+        font-size: 38px;
+      }
+      #callout[data-surface='backdrop'][data-size='large'] #callout-title,
+      #callout[data-surface='scrim'][data-size='large'] #callout-title {
+        font-size: 46px;
+        letter-spacing: -0.03em;
+      }
+      #callout-body {
+        font-size: 16.5px;
+        font-weight: 450;
+        letter-spacing: -0.008em;
+        line-height: 1.42;
+        white-space: pre-line;
+        text-wrap: balance;
+      }
+      #callout[data-size='small'] #callout-body {
+        font-size: 14.5px;
+      }
+      #callout[data-size='large'] #callout-body {
+        font-size: 20px;
+      }
+      #callout[data-surface='backdrop'][data-size='large'] #callout-body,
+      #callout[data-surface='scrim'][data-size='large'] #callout-body {
+        font-size: 21px;
       }
       /*
     Studio stage: soft graded backdrop, crisp layered macOS window shadow, unscaled 1×
@@ -238,7 +493,7 @@
       }
       html.studio #badges {
         gap: 6px;
-        z-index: 4;
+        z-index: 5;
         pointer-events: none;
       }
       html.studio .badge {
@@ -261,12 +516,49 @@
         letter-spacing: 0.01em;
         color: #f8fafc;
       }
+      html.studio #badges[data-size='small'] {
+        gap: 5px;
+      }
+      html.studio #badges[data-size='small'] .badge {
+        min-width: 28px;
+        height: 28px;
+        padding: 0 9px;
+        border-radius: 7px;
+        font-size: 12.5px;
+      }
+      html.studio #badges[data-size='large'] {
+        gap: 10px;
+      }
+      html.studio #badges[data-size='large'] .badge {
+        min-width: 56px;
+        height: 56px;
+        padding: 0 22px;
+        border-radius: 14px;
+        background: rgba(15, 23, 42, 0.86);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        box-shadow:
+          0 1px 0 rgba(255, 255, 255, 0.2) inset,
+          0 -2px 0 rgba(0, 0, 0, 0.26) inset,
+          0 12px 30px rgba(15, 23, 42, 0.34);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        font-size: 23px;
+        font-weight: 650;
+        letter-spacing: 0.015em;
+      }
       html.studio .badge.held {
         background: rgba(23, 37, 84, 0.9);
         border-color: rgba(96, 165, 250, 0.92);
         box-shadow:
           0 0 0 2px rgba(59, 130, 246, 0.35),
           0 6px 18px rgba(15, 23, 42, 0.28);
+      }
+      html.studio #badges[data-size='large'] .badge.held {
+        background: rgba(23, 37, 84, 0.92);
+        border-color: rgba(96, 165, 250, 0.95);
+        box-shadow:
+          0 0 0 3px rgba(59, 130, 246, 0.35),
+          0 12px 30px rgba(15, 23, 42, 0.36);
       }
       html.studio #caption {
         z-index: 4;
@@ -324,12 +616,6 @@
       html.bare #window.framed {
         box-shadow: none;
       }
-      html.bare #chapter,
-      html.bare #title,
-      html.bare #badges,
-      html.bare #caption {
-        display: none;
-      }
       /* A still: the window alone, on a transparent background. */
       html.still,
       html.still body,
@@ -340,6 +626,8 @@
       html.still #title,
       html.still #badges,
       html.still #caption,
+      html.still #callout-backdrop,
+      html.still #callout,
       html.still #cursor,
       html.still #ripples {
         visibility: hidden;
@@ -482,6 +770,12 @@
       </div>
       <div id="badges"></div>
       <div id="caption"></div>
+      <div id="callout-backdrop"></div>
+      <div id="callout">
+        <div id="callout-eyebrow"></div>
+        <div id="callout-title"></div>
+        <div id="callout-body"></div>
+      </div>
     </div>
     <div id="controls">
       <button id="play" type="button">Pause</button>

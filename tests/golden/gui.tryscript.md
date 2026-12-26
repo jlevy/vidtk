@@ -86,7 +86,7 @@ chrome take, screencast camera: 6 steps, at least 12.6 s; 1 captions, 1 zooms; c
 ```console
 $ vidtk --json make demo.md --gif --dry-run | node -e 'const r = JSON.parse(require("fs").readFileSync(0)); console.log(r.deliveries.join(" ")); console.log(r.backend, r.camera, JSON.stringify(r.summary), JSON.stringify(r.problems))'
 out/demo.mp4 out/demo.gif
-chrome screencast {"steps":6,"chapters":["Pages","Search"],"captions":1,"zooms":1,"min_seconds":12.6} []
+chrome screencast {"steps":6,"chapters":["Pages","Search"],"captions":1,"callouts":0,"zooms":1,"min_seconds":12.6} []
 ? 0
 ```
 

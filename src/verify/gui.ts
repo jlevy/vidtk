@@ -26,8 +26,13 @@ import { spawnSync } from '../core/commands.js';
 import { CliError } from '../core/errors.js';
 import { changedFramesByHash, expectedChangeFrames, firstFrameAtOrAfter } from '../core/frames.js';
 import {
+  BADGE_POSITIONS,
+  BADGE_SIZES,
+  CALLOUT_POSITIONS,
+  CALLOUT_SURFACES,
   captionsEnabled,
   cursorAt,
+  DEFAULT_CALLOUT_FADE,
   eventTimes,
   type Rect,
   STAGE_BACKDROPS,
@@ -588,6 +593,9 @@ export function checkHygiene(
         data.title,
         ...data.captions.map((c) => c.text),
         ...data.chapters.map((c) => c.title),
+        ...(data.callouts ?? []).flatMap((c) =>
+          [c.eyebrow, c.title, c.body].filter((part): part is string => part !== undefined),
+        ),
       ].join('\n'),
     },
   ];
@@ -617,6 +625,12 @@ const StageComposeReceipt = z.strictObject({
   padding: z.number(),
   captions: z.boolean().nullable(),
   badges: z.boolean().nullable(),
+  badgesPosition: z.enum(BADGE_POSITIONS).default('bottom-right'),
+  badgesSize: z.enum(BADGE_SIZES).default('medium'),
+  callouts: z.boolean().nullable().default(null),
+  calloutPosition: z.enum(CALLOUT_POSITIONS).default('lower-center'),
+  calloutSurface: z.enum(CALLOUT_SURFACES).default('glass'),
+  calloutFade: z.number().default(DEFAULT_CALLOUT_FADE),
   chapters: z.boolean().nullable(),
   title: z.boolean().nullable(),
   cursorIdleSeconds: z.number().nullable(),

@@ -59,6 +59,7 @@ export function checkScenario(scenario: GuiScenario, backend: GuiBackendName): s
     problems.push(`${scenario.file}: no step runs on ${backend}; each is \`only\` another backend`);
   }
   let zoomed = false;
+  let calloutOpen = false;
   scenario.steps.forEach((step, index) => {
     if (step.only !== undefined && step.only !== backend) {
       return;
@@ -91,6 +92,24 @@ export function checkScenario(scenario: GuiScenario, backend: GuiBackendName): s
         problems.push(`${where} ${field}: is empty`);
       }
     }
+    if (step.callout === 'out') {
+      if (!calloutOpen) {
+        problems.push(`${where} callout: out with no earlier callout`);
+      }
+      calloutOpen = false;
+    } else if (typeof step.callout === 'string') {
+      if (step.callout.trim() === '') {
+        problems.push(`${where} callout: is empty`);
+      }
+      calloutOpen = true;
+    } else if (typeof step.callout === 'object') {
+      for (const field of ['eyebrow', 'title', 'body'] as const) {
+        if (step.callout[field]?.trim() === '') {
+          problems.push(`${where} callout.${field}: is empty`);
+        }
+      }
+      calloutOpen = true;
+    }
     if (step.zoom === 'out' && !zoomed) {
       problems.push(`${where} zoom: out with no earlier zoom in`);
     }
@@ -109,6 +128,7 @@ export interface Summary {
   steps: number;
   chapters: string[];
   captions: number;
+  callouts: number;
   zooms: number;
   /** Seconds: a floor, since waits and the camera's own pace add to it. */
   min_seconds: number;
@@ -132,6 +152,7 @@ export function summarize(scenario: GuiScenario, backend: GuiBackendName): Summa
     steps: steps.length,
     chapters: steps.flatMap((step) => (step.chapter === undefined ? [] : [step.chapter])),
     captions: steps.filter((step) => step.caption !== undefined).length,
+    callouts: steps.filter((step) => step.callout !== undefined && step.callout !== 'out').length,
     zooms: steps.filter((step) => typeof step.zoom === 'object').length,
     min_seconds: Math.round(seconds * 10) / 10,
   };

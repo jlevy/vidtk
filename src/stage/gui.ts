@@ -15,7 +15,11 @@
  */
 
 import {
+  type BadgePosition,
   badgesEnabled,
+  type CalloutPosition,
+  type CalloutSurface,
+  calloutsEnabled,
   captionsEnabled,
   chaptersEnabled,
   CURSOR_ART,
@@ -84,6 +88,8 @@ const STUDIO_KEY_LABELS: Record<string, string> = {
   Escape: 'Esc',
   Tab: '⇥',
   Shift: '⇧ Shift',
+  Backspace: '⌫',
+  Delete: '⌦',
   ArrowUp: '↑',
   ArrowDown: '↓',
   ArrowLeft: '←',
@@ -131,6 +137,11 @@ async function main(): Promise<void> {
   const cursor = element('cursor');
   const badges = element('badges');
   const caption = element('caption');
+  const calloutBackdrop = element('callout-backdrop');
+  const callout = element('callout');
+  const calloutEyebrow = element('callout-eyebrow');
+  const calloutTitle = element('callout-title');
+  const calloutBody = element('callout-body');
   const chapter = element('chapter');
   const title = element('title');
   if (studio) {
@@ -146,17 +157,68 @@ async function main(): Promise<void> {
   const showTitle = titleEnabled(data);
   const showBadges = badgesEnabled(data);
   const showCaptions = captionsEnabled(data);
+  const showCallouts = calloutsEnabled(data);
   chapter.style.display = showChapter ? '' : 'none';
   title.style.display = showTitle ? '' : 'none';
   badges.style.display = showBadges ? '' : 'none';
   caption.style.display = showCaptions ? '' : 'none';
   place(chapter, { left: side + (studio ? 0 : 4), height: top });
   place(title, { right: side + (studio ? 0 : 4), height: top });
+
+  const contentTop = top + inset;
+  const stageRight = size.width - side - width;
+  const stageBottom = size.height - contentTop - height;
+  const bareBackdrop = studio && data.studio?.backdrop === 'none';
+  const badgesPosition: BadgePosition = data.studio?.badgesPosition ?? 'bottom-right';
+  const badgesSize = data.studio?.badgesSize ?? 'medium';
+  const customBadgePlacement =
+    studio ||
+    (data.studio?.badgesPosition !== undefined && data.studio.badgesPosition !== 'bottom-right') ||
+    (data.studio?.badgesSize !== undefined && data.studio.badgesSize !== 'medium');
+  badges.dataset.position = badgesPosition;
+  badges.dataset.size = badgesSize;
+
+  const positionBadges = (position: BadgePosition): void => {
+    const edge = badgesSize === 'large' ? 28 : 18;
+    const centerBottom =
+      bareBackdrop && showCaptions
+        ? badgesSize === 'large'
+          ? 76
+          : 64
+        : badgesSize === 'large'
+          ? 30
+          : 22;
+    switch (position) {
+      case 'bottom-right':
+        place(badges, { right: stageRight + edge, bottom: stageBottom + edge });
+        break;
+      case 'bottom-center':
+        place(badges, { left: side + width / 2, bottom: stageBottom + centerBottom });
+        badges.style.transform = 'translateX(-50%)';
+        break;
+      case 'bottom-left':
+        place(badges, { left: side + edge, bottom: stageBottom + edge });
+        break;
+      case 'top-right':
+        place(badges, { right: stageRight + edge, top: contentTop + edge });
+        break;
+      case 'top-center':
+        place(badges, { left: side + width / 2, top: contentTop + edge });
+        badges.style.transform = 'translateX(-50%)';
+        break;
+      case 'top-left':
+        place(badges, { left: side + edge, top: contentTop + edge });
+        break;
+      case 'center':
+        place(badges, { left: side + width / 2, top: contentTop + height / 2 });
+        badges.style.transform = 'translate(-50%, -50%)';
+        break;
+    }
+  };
+
   let captionPill: HTMLSpanElement | null = null;
   if (studio) {
-    const bareBackdrop = data.studio?.backdrop === 'none';
-    // Floating keystroke pills sit inside the bottom-right corner of the window.
-    place(badges, { right: side + 18, bottom: bottom + 18 });
+    positionBadges(badgesPosition);
     if (bareBackdrop) {
       place(caption, { left: 24, right: 24, bottom: 18 });
     } else {
@@ -167,10 +229,63 @@ async function main(): Promise<void> {
     captionPill.style.display = 'none';
     caption.replaceChildren(captionPill);
   } else {
-    place(badges, { left: side + 4, bottom: 0, height: bottom });
+    if (customBadgePlacement) {
+      badges.classList.add('floating');
+      positionBadges(badgesPosition);
+    } else {
+      place(badges, { left: side + 4, bottom: 0, height: bottom });
+    }
     // The caption has the band's middle; the badges keep its left end.
     place(caption, { left: side + 180, right: side + 180, bottom: 0, height: bottom });
   }
+
+  const isDarkBackdrop =
+    studio &&
+    (data.studio?.backdrop === 'slate' ||
+      data.studio?.backdrop === 'dusk' ||
+      data.studio?.backdrop === 'midnight');
+  const calloutTone = isDarkBackdrop ? 'dark' : 'light';
+  const positionCallout = (position: CalloutPosition, surface: CalloutSurface): void => {
+    callout.style.left = '';
+    callout.style.right = '';
+    callout.style.top = '';
+    callout.style.bottom = '';
+    callout.style.transform = '';
+    const fullStage = surface === 'backdrop' || surface === 'scrim';
+    if (fullStage && position === 'center') {
+      place(callout, { left: size.width / 2, top: size.height / 2 });
+      callout.style.transform = 'translate(-50%, -50%)';
+      return;
+    }
+    switch (position) {
+      case 'center':
+        place(callout, { left: side + width / 2, top: contentTop + height * 0.5 });
+        callout.style.transform = 'translate(-50%, -50%)';
+        break;
+      case 'lower-center':
+        place(callout, { left: side + width / 2, top: contentTop + height * 0.7 });
+        callout.style.transform = 'translate(-50%, -50%)';
+        break;
+      case 'bottom-center':
+        place(callout, { left: side + width / 2, bottom: stageBottom + 36 });
+        callout.style.transform = 'translateX(-50%)';
+        break;
+      case 'upper-center':
+        place(callout, { left: side + width / 2, top: contentTop + height * 0.28 });
+        callout.style.transform = 'translate(-50%, -50%)';
+        break;
+      case 'top-center':
+        place(callout, { left: side + width / 2, top: contentTop + 36 });
+        callout.style.transform = 'translateX(-50%)';
+        break;
+      case 'lower-left':
+        place(callout, { left: side + 36, bottom: stageBottom + 44 });
+        break;
+      case 'lower-right':
+        place(callout, { right: stageRight + 36, bottom: stageBottom + 44 });
+        break;
+    }
+  };
   title.textContent = showTitle ? data.title : '';
   const activeArt: Record<string, { readonly hotSpot: readonly [number, number] }> = studio
     ? STUDIO_CURSOR_ART
@@ -258,6 +373,37 @@ async function main(): Promise<void> {
       caption.textContent = captionText;
     }
     caption.style.opacity = String(state.caption?.opacity ?? 0);
+    const activeCallout = state.callout;
+    if (activeCallout === undefined || !showCallouts) {
+      callout.style.display = 'none';
+      callout.style.opacity = '0';
+      calloutBackdrop.style.display = 'none';
+      calloutBackdrop.style.opacity = '0';
+    } else {
+      const usesBackdrop =
+        activeCallout.surface === 'backdrop' || activeCallout.surface === 'scrim';
+      if (usesBackdrop) {
+        calloutBackdrop.dataset.surface = activeCallout.surface;
+        calloutBackdrop.style.display = 'block';
+        calloutBackdrop.style.opacity = String(activeCallout.opacity);
+      } else {
+        calloutBackdrop.style.display = 'none';
+        calloutBackdrop.style.opacity = '0';
+      }
+      callout.dataset.surface = activeCallout.surface;
+      callout.dataset.size = activeCallout.size;
+      callout.dataset.position = activeCallout.position;
+      callout.dataset.tone = calloutTone;
+      calloutEyebrow.textContent = activeCallout.eyebrow ?? '';
+      calloutEyebrow.style.display = activeCallout.eyebrow ? 'block' : 'none';
+      calloutTitle.textContent = activeCallout.title ?? '';
+      calloutTitle.style.display = activeCallout.title ? 'block' : 'none';
+      calloutBody.textContent = activeCallout.body ?? '';
+      calloutBody.style.display = activeCallout.body ? 'block' : 'none';
+      positionCallout(activeCallout.position, activeCallout.surface);
+      callout.style.display = 'flex';
+      callout.style.opacity = String(activeCallout.opacity);
+    }
     chapter.textContent = state.chapter;
   }
 

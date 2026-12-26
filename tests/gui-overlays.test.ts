@@ -420,4 +420,65 @@ describe('studio stage', () => {
     assert.equal(state.caption, null);
     assert.equal(state.chapter, '');
   });
+
+  it('fades callouts in and out, keeps frame-0 and outro cards solid, and omits inactive callouts', () => {
+    const s = stage({
+      duration: 6,
+      studio: studioConfig(),
+      callouts: [
+        {
+          t0: 0,
+          t1: 1.5,
+          eyebrow: 'INTRO',
+          title: 'Clean Title',
+          position: 'center',
+          surface: 'backdrop',
+          size: 'large',
+          fadeIn: 0,
+          fadeOut: 0.4,
+        },
+        {
+          t0: 2.0,
+          t1: 4.0,
+          title: 'Frosted Pane',
+          body: 'Explains the view.',
+          position: 'lower-center',
+          surface: 'glass',
+          size: 'medium',
+          fadeIn: 0.4,
+          fadeOut: 0.4,
+        },
+        {
+          t0: 5.0,
+          t1: 6.0,
+          title: 'Outro',
+          position: 'center',
+          surface: 'backdrop',
+          size: 'large',
+          fadeIn: 0.3,
+          fadeOut: 0,
+        },
+      ],
+    });
+    // Intro starts at full opacity on frame 0 and fades out smoothly.
+    assert.equal(stateAt(s, 0).callout?.opacity, 1);
+    assert.equal(stateAt(s, 0).callout?.surface, 'backdrop');
+    assert.ok((stateAt(s, 1.35).callout?.opacity ?? 1) < 1);
+    // Inactive gap omits `callout` from StageState entirely.
+    assert.equal('callout' in stateAt(s, 1.7), false);
+    // Translucent pane fades in, holds at 1, and fades out.
+    assert.ok((stateAt(s, 2.1).callout?.opacity ?? 1) < 1);
+    assert.equal(stateAt(s, 3.0).callout?.opacity, 1);
+    assert.equal(stateAt(s, 3.0).callout?.body, 'Explains the view.');
+    assert.ok((stateAt(s, 3.85).callout?.opacity ?? 1) < 1);
+    // Outro with fadeOut: 0 stays solid at `duration` so `hold_end` keeps it on screen.
+    assert.equal(stateAt(s, 6.0).callout?.title, 'Outro');
+    assert.equal(stateAt(s, 6.0).callout?.opacity, 1);
+    // `stage.callouts: false` suppresses callouts without changing the take.
+    const suppressed = { ...s, studio: studioConfig({ callouts: false }) };
+    assert.equal('callout' in stateAt(suppressed, 3.0), false);
+    // Callout changes register as eventTimes.
+    const times = eventTimes(s, 20);
+    assert.ok(times.some((t) => t >= 2 && t <= 4));
+  });
 });

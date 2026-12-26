@@ -213,6 +213,156 @@ describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
     assert.equal(retaken.status, 0, retaken.stderr);
     assert.ok(!existsSync(join(take, METRICS_FILE)), 'no stale metrics beside the new take');
   });
+
+  it(
+    'renders and frame-verifies studio callouts (backdrop, glass, scrim) and lower-middle key badges',
+    { timeout: 120_000 },
+    () => {
+      const take = join(dir, 'callouts.take');
+      const out = join(dir, 'callouts-out');
+      const frames = join(take, 'frames');
+      mkdirSync(frames, { recursive: true });
+      const gen = spawnSync(findProgram('ffmpeg'), [
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=c=white:s=640x400',
+        '-frames:v',
+        '1',
+        join(frames, '0.png'),
+      ]);
+      assert.equal(gen.status, 0, gen.stderr.toString());
+      const records = [
+        {
+          t: 0,
+          kind: 'take',
+          title: 'Callouts',
+          backend: 'chrome',
+          window: { width: 640, height: 400, scale: 1 },
+          overlays: true,
+        },
+        { t: 0, kind: 'frame', file: '0.png' },
+        { t: 0, kind: 'text', step: 0, when: 'start', title: 'Callouts', text: 'clean' },
+        { t: 0, kind: 'step', phase: 'begin', step: 0, verb: 'callout', argument: 'Intro' },
+        {
+          t: 0,
+          kind: 'callout',
+          step: 0,
+          eyebrow: 'TOUR',
+          title: 'Clean Intro',
+          surface: 'backdrop',
+          position: 'center',
+          size: 'large',
+          fade_in: 0,
+          fade_out: 0.3,
+        },
+        { t: 0.8, kind: 'step', phase: 'end', step: 0 },
+        { t: 1.0, kind: 'step', phase: 'begin', step: 1, verb: 'key', argument: 'T' },
+        { t: 1.0, kind: 'sent', type: 'keyDown', key: 'T' },
+        { t: 1.02, kind: 'input', type: 'keydown', trusted: true, key: 'T' },
+        { t: 1.08, kind: 'sent', type: 'keyUp', key: 'T' },
+        { t: 1.1, kind: 'input', type: 'keyup', trusted: true, key: 'T' },
+        {
+          t: 1.0,
+          kind: 'callout',
+          step: 1,
+          title: 'Quick Search',
+          body: 'Jump to any file.',
+          surface: 'glass',
+          position: 'lower-center',
+          seconds: 0.9,
+        },
+        { t: 2.0, kind: 'step', phase: 'end', step: 1 },
+        { t: 2.1, kind: 'step', phase: 'begin', step: 2, verb: 'callout', argument: 'Overlaid' },
+        {
+          t: 2.1,
+          kind: 'callout',
+          step: 2,
+          title: 'Overlaid Scrim',
+          surface: 'scrim',
+          position: 'center',
+          persist: true,
+        },
+        { t: 2.5, kind: 'callout', step: 3, out: true },
+        { t: 3.0, kind: 'step', phase: 'end', step: 2 },
+        { t: 3.0, kind: 'end', ok: true },
+      ];
+      writeFileSync(
+        join(take, 'track.jsonl'),
+        `${records.map((r) => JSON.stringify(r)).join('\n')}\n`,
+      );
+      writeFileSync(
+        join(take, 'receipt.json'),
+        JSON.stringify({
+          kind: 'vidtk.gui-take',
+          ok: true,
+          failures: [],
+          title: 'Callouts',
+          backend: 'chrome',
+          duration_seconds: 3,
+          settings: {},
+        }),
+      );
+      const commonStageArgs = [
+        '--set',
+        'video.fps=20',
+        '--set',
+        'video.hold_end=0.2',
+        '--set',
+        'stage.style=studio',
+        '--set',
+        'stage.backdrop=mist',
+        '--set',
+        'stage.badges_position=bottom-center',
+        '--set',
+        'stage.badges_size=large',
+        '--set',
+        'stage.captions=false',
+      ];
+      const masterPath = join(out, 'callouts.master.mp4');
+      const webPath = join(out, 'callouts.mp4');
+      const stillPath = join(out, 'callouts.png');
+      const rendered = vidtk([
+        'render',
+        take,
+        '--output',
+        webPath,
+        '--master',
+        masterPath,
+        ...commonStageArgs,
+        '--json',
+      ]);
+      assert.equal(rendered.status, 0, `${rendered.stderr}\n${rendered.stdout.slice(0, 4000)}`);
+      const still = vidtk([
+        'render',
+        take,
+        '--profile',
+        'still',
+        '--output',
+        stillPath,
+        ...commonStageArgs,
+        '--json',
+      ]);
+      assert.equal(still.status, 0, `${still.stderr}\n${still.stdout.slice(0, 4000)}`);
+      const verified = vidtk([
+        'verify',
+        take,
+        masterPath,
+        '--web',
+        webPath,
+        '--still',
+        stillPath,
+        '--json',
+      ]);
+      assert.equal(verified.status, 0, `${verified.stderr}\n${verified.stdout.slice(0, 4000)}`);
+      const report = JSON.parse(verified.stdout) as GuiVerifyResult;
+      assert.equal(report.ok, true, JSON.stringify(report.checks, null, 2));
+      const framesCheck = report.checks.find((c) => c.name === 'frames');
+      assert.equal(framesCheck?.ok, true, framesCheck?.summary);
+    },
+  );
   it(
     'ends a take whose frames cannot be written in an error, with Chrome, its profile, and the server stopped',
     { timeout: 120_000 },

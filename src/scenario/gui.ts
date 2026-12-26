@@ -19,6 +19,7 @@ import {
   type GuiBackendName,
 } from '../backends/camera.js';
 import { CliError } from '../core/errors.js';
+import { CALLOUT_POSITIONS, CALLOUT_SIZES, CALLOUT_SURFACES } from '../core/overlays.js';
 import {
   issueLines,
   type Override,
@@ -116,11 +117,46 @@ const KeyHold = z.strictObject({
   seconds: z.number().positive().max(30),
 });
 
+const CalloutObject = z
+  .strictObject({
+    /** Short uppercase kicker label above the title. */
+    eyebrow: z.string().min(1).optional(),
+    /** Heading text of the callout or title card. */
+    title: z.string().min(1).optional(),
+    /** Supporting description below the title. */
+    body: z.string().min(1).optional(),
+    /** Where on the window the callout sits; inherits `stage.callout_position` when unset. */
+    position: z.enum(CALLOUT_POSITIONS).optional(),
+    /** Surface style (`glass`, `light-glass`, `backdrop`, `scrim`, `solid`); inherits `stage.callout_surface` when unset. */
+    surface: z.enum(CALLOUT_SURFACES).optional(),
+    /** Typographic and pane scale (`small`, `medium`, `large`). */
+    size: z.enum(CALLOUT_SIZES).optional(),
+    /** Seconds the callout stays visible (fades included); defaults to the step's end. */
+    seconds: z.number().positive().max(60).optional(),
+    /** Keep visible across following steps until `callout: out`, another callout, or the take's end. */
+    persist: z.boolean().optional(),
+    /** Seconds to fade in and out; inherits `stage.callout_fade` when unset. */
+    fade: z.number().min(0).max(5).optional(),
+    /** Seconds to fade in; overrides `fade` (0 starts at full opacity). */
+    fade_in: z.number().min(0).max(5).optional(),
+    /** Seconds to fade out; overrides `fade` (0 keeps an ending card visible through `hold_end`). */
+    fade_out: z.number().min(0).max(5).optional(),
+  })
+  .refine((c) => c.title !== undefined || c.body !== undefined, {
+    error: 'a callout needs at least `title` or `body`',
+  })
+  .refine((c) => !(c.persist === true && c.seconds !== undefined), {
+    error: 'a callout cannot set both `persist: true` and `seconds`',
+  });
+
+const Callout = z.union([z.literal('out'), z.string().min(1), CalloutObject]);
+
 const GuiStepSchema = z
   .strictObject({
     label: z.string().optional(),
     chapter: z.string().optional(),
     caption: z.string().optional(),
+    callout: Callout.optional(),
     click: z.string().optional(),
     hover: z.string().optional(),
     type: z.string().min(1).optional(),

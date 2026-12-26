@@ -68,6 +68,15 @@ function describe(step: GuiStep): { verb: string; argument: string } {
   if (step.scroll !== undefined) {
     return { verb: 'scroll', argument: `${step.scroll.over} by ${String(step.scroll.by)}` };
   }
+  if (step.callout !== undefined) {
+    const label =
+      step.callout === 'out'
+        ? 'out'
+        : typeof step.callout === 'string'
+          ? step.callout
+          : (step.callout.title ?? step.callout.body ?? '');
+    return { verb: 'callout', argument: label };
+  }
   return { verb: 'wait', argument: '' };
 }
 
@@ -456,6 +465,25 @@ async function recordGuiTake(
         }
         if (step.caption !== undefined) {
           taken.add(driver.clock.pageNow(), 'caption', { step: index, text: step.caption });
+        }
+        if (step.callout !== undefined) {
+          const fadeIn =
+            typeof step.callout === 'object'
+              ? (step.callout.fade_in ?? step.callout.fade)
+              : undefined;
+          // A frame-0 title card (`lead_in: 0` with `fade_in: 0` on step 0) anchors at t = 0
+          // so the opening frame never flashes the app underneath.
+          const calloutAtMs =
+            index === 0 && scenario.lead_in === 0 && fadeIn === 0
+              ? taken.epochMs
+              : driver.clock.pageNow();
+          if (step.callout === 'out') {
+            taken.add(calloutAtMs, 'callout', { step: index, out: true });
+          } else if (typeof step.callout === 'string') {
+            taken.add(calloutAtMs, 'callout', { step: index, title: step.callout });
+          } else {
+            taken.add(calloutAtMs, 'callout', { step: index, ...step.callout });
+          }
         }
         if (step.zoom === 'out') {
           taken.add(driver.clock.pageNow(), 'zoom', { step: index, out: true });

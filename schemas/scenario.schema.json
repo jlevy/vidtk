@@ -839,6 +839,65 @@
                 "null"
               ]
             },
+            "badges_position": {
+              "default": "bottom-right",
+              "type": "string",
+              "enum": [
+                "bottom-right",
+                "bottom-center",
+                "bottom-left",
+                "top-right",
+                "top-center",
+                "top-left",
+                "center"
+              ]
+            },
+            "badges_size": {
+              "default": "medium",
+              "type": "string",
+              "enum": [
+                "small",
+                "medium",
+                "large"
+              ]
+            },
+            "callouts": {
+              "default": null,
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "callout_position": {
+              "default": "lower-center",
+              "type": "string",
+              "enum": [
+                "center",
+                "lower-center",
+                "bottom-center",
+                "upper-center",
+                "top-center",
+                "lower-left",
+                "lower-right"
+              ]
+            },
+            "callout_surface": {
+              "default": "glass",
+              "type": "string",
+              "enum": [
+                "glass",
+                "light-glass",
+                "backdrop",
+                "scrim",
+                "solid"
+              ]
+            },
+            "callout_fade": {
+              "default": 0.35,
+              "type": "number",
+              "minimum": 0,
+              "maximum": 5
+            },
             "chapters": {
               "default": null,
               "type": [
@@ -2030,6 +2089,65 @@
                 "null"
               ]
             },
+            "badges_position": {
+              "default": "bottom-right",
+              "type": "string",
+              "enum": [
+                "bottom-right",
+                "bottom-center",
+                "bottom-left",
+                "top-right",
+                "top-center",
+                "top-left",
+                "center"
+              ]
+            },
+            "badges_size": {
+              "default": "medium",
+              "type": "string",
+              "enum": [
+                "small",
+                "medium",
+                "large"
+              ]
+            },
+            "callouts": {
+              "default": null,
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "callout_position": {
+              "default": "lower-center",
+              "type": "string",
+              "enum": [
+                "center",
+                "lower-center",
+                "bottom-center",
+                "upper-center",
+                "top-center",
+                "lower-left",
+                "lower-right"
+              ]
+            },
+            "callout_surface": {
+              "default": "glass",
+              "type": "string",
+              "enum": [
+                "glass",
+                "light-glass",
+                "backdrop",
+                "scrim",
+                "solid"
+              ]
+            },
+            "callout_fade": {
+              "default": 0.35,
+              "type": "number",
+              "minimum": 0,
+              "maximum": 5
+            },
             "chapters": {
               "default": null,
               "type": [
@@ -2572,6 +2690,89 @@
               },
               "caption": {
                 "type": "string"
+              },
+              "callout": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "out"
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "eyebrow": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "title": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "body": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "position": {
+                        "type": "string",
+                        "enum": [
+                          "center",
+                          "lower-center",
+                          "bottom-center",
+                          "upper-center",
+                          "top-center",
+                          "lower-left",
+                          "lower-right"
+                        ]
+                      },
+                      "surface": {
+                        "type": "string",
+                        "enum": [
+                          "glass",
+                          "light-glass",
+                          "backdrop",
+                          "scrim",
+                          "solid"
+                        ]
+                      },
+                      "size": {
+                        "type": "string",
+                        "enum": [
+                          "small",
+                          "medium",
+                          "large"
+                        ]
+                      },
+                      "seconds": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 60
+                      },
+                      "persist": {
+                        "type": "boolean"
+                      },
+                      "fade": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 5
+                      },
+                      "fade_in": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 5
+                      },
+                      "fade_out": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 5
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
               },
               "click": {
                 "type": "string"

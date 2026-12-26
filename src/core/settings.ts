@@ -16,6 +16,15 @@ import { z } from 'zod';
 import { CAMERA_NAMES, type CameraName, GUI_BACKENDS } from '../backends/camera.js';
 import { CAPTION_SECONDS } from './composition.js';
 import {
+  BADGE_POSITIONS,
+  BADGE_SIZES,
+  type BadgePosition,
+  type BadgeSize,
+  CALLOUT_POSITIONS,
+  CALLOUT_SURFACES,
+  type CalloutPosition,
+  type CalloutSurface,
+  DEFAULT_CALLOUT_FADE,
   LOOK,
   STAGE_BACKDROPS,
   STAGE_STYLES,
@@ -251,6 +260,18 @@ export const DEFAULTS = {
     captions: null as boolean | null,
     /** Show keystroke badges; null inherits `video.overlays`. */
     badges: null as boolean | null,
+    /** Where keystroke badges sit on the window (`bottom-right`, `bottom-center`, `bottom-left`, `top-right`, `top-center`, `top-left`, `center`). */
+    badges_position: 'bottom-right' as BadgePosition,
+    /** Keystroke badge scale (`small`, `medium`, `large`). */
+    badges_size: 'medium' as BadgeSize,
+    /** Show callout panes and drop-in titles; null inherits `video.overlays`. */
+    callouts: null as boolean | null,
+    /** Default callout placement (`center`, `lower-center`, `bottom-center`, `upper-center`, `top-center`, `lower-left`, `lower-right`). */
+    callout_position: 'lower-center' as CalloutPosition,
+    /** Default callout surface (`glass`, `light-glass`, `backdrop`, `scrim`, `solid`). */
+    callout_surface: 'glass' as CalloutSurface,
+    /** Default seconds a callout takes to fade in, and again to fade out. */
+    callout_fade: DEFAULT_CALLOUT_FADE,
     /** Show chapter headings; null inherits `video.overlays`. */
     chapters: null as boolean | null,
     /** Show the scenario title; null inherits `video.overlays` in classic and is off in studio. */
@@ -512,6 +533,12 @@ const Stage = z
     padding: z.number().int().min(0).max(200).default(D.stage.padding),
     captions: z.boolean().nullable().default(D.stage.captions),
     badges: z.boolean().nullable().default(D.stage.badges),
+    badges_position: z.enum(BADGE_POSITIONS).default(D.stage.badges_position),
+    badges_size: z.enum(BADGE_SIZES).default(D.stage.badges_size),
+    callouts: z.boolean().nullable().default(D.stage.callouts),
+    callout_position: z.enum(CALLOUT_POSITIONS).default(D.stage.callout_position),
+    callout_surface: z.enum(CALLOUT_SURFACES).default(D.stage.callout_surface),
+    callout_fade: z.number().min(0).max(5).default(D.stage.callout_fade),
     chapters: z.boolean().nullable().default(D.stage.chapters),
     title: z.boolean().nullable().default(D.stage.title),
     cursor_idle_seconds: z.number().min(0).max(60).nullable().default(D.stage.cursor_idle_seconds),

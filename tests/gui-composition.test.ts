@@ -170,6 +170,65 @@ describe('composeStage annotations', () => {
     assert.deepEqual(stage.studio?.keydownTimes, [1.05]);
   });
 
+  it('composes step-scoped, timed, persistent, replaced, and dismissed callouts', () => {
+    const stage = compose(
+      [
+        { t: 0.5, kind: 'callout', step: 0, title: 'Step scoped' },
+        { t: 2.0, kind: 'step', phase: 'end', step: 0 },
+        { t: 2.5, kind: 'callout', step: 1, title: 'Timed', seconds: 1.5, surface: 'scrim' },
+        { t: 5.0, kind: 'step', phase: 'end', step: 1 },
+        { t: 5.0, kind: 'callout', step: 2, title: 'Persistent', persist: true, fade_out: 0.4 },
+        { t: 7.0, kind: 'callout', step: 3, out: true },
+        { t: 8.0, kind: 'callout', step: 4, title: 'First', persist: true },
+        {
+          t: 9.0,
+          kind: 'callout',
+          step: 5,
+          title: 'Replacement',
+          surface: 'backdrop',
+          fade_out: 0,
+        },
+        END,
+      ],
+      {},
+      {
+        options: {
+          stage: {
+            style: 'studio',
+            backdrop: 'mist',
+            padding: 36,
+            captions: null,
+            badges: null,
+            badgesPosition: 'bottom-center',
+            badgesSize: 'large',
+            callouts: null,
+            calloutPosition: 'lower-center',
+            calloutSurface: 'glass',
+            calloutFade: 0.35,
+            chapters: null,
+            title: null,
+            cursorIdleSeconds: null,
+          },
+        },
+      },
+    );
+    assert.equal(stage.studio?.badgesPosition, 'bottom-center');
+    assert.equal(stage.studio.badgesSize, 'large');
+    assert.equal(stage.callouts?.length, 5);
+    assert.deepEqual(
+      stage.callouts.map((c) => [c.title, c.t0, c.t1, c.surface, c.position, c.fadeOut]),
+      [
+        ['Step scoped', 0.5, 2.0, 'glass', 'lower-center', 0.35],
+        ['Timed', 2.5, 4.0, 'scrim', 'lower-center', 0.35],
+        ['Persistent', 5.0, 7.4, 'glass', 'lower-center', 0.4],
+        ['First', 8.0, 9.0, 'glass', 'lower-center', 0.35],
+        ['Replacement', 9.0, 10.0, 'backdrop', 'lower-center', 0],
+      ],
+    );
+    // A track without callouts omits `callouts` so classic StageData stays unchanged.
+    assert.equal('callouts' in compose([END], {}), false);
+  });
+
   it('clicks are the mousedowns; the pointer path excludes wheel events', () => {
     const stage = compose(
       [
