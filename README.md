@@ -46,8 +46,13 @@ vidtk generates a silent video from the software interactions it captures.
 You can add webcam footage of a presenter, a recorded voice-over, or system audio in a
 video editor.
 
-Write the scenario in YAML or in a Markdown file’s YAML front matter.
-`vidtk make demo.yaml --dry-run` checks the file before starting the app.
+Write the scenario in YAML or in a Markdown file’s YAML front matter (the Markdown body
+below `---` can document the scenario’s purpose and notes).
+Use `.vidtk.md` or `.vidtk.yaml` (for example `demo.vidtk.md`) and set
+`format: vidtk/v1.0` at the top of the YAML so scripts are self-describing and clearly
+identifiable as video scripts; vidtk strips the full `.vidtk.*` suffix when naming
+outputs (`demo.mp4`, `demo.take`), and plain `.yaml` or `.md` files without `format`
+also work. `vidtk make demo.vidtk.md --dry-run` checks the file before starting the app.
 For an editor that supports JSON Schema, use
 [the scenario schema](schemas/scenario.schema.json).
 

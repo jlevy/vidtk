@@ -7,6 +7,12 @@
     {
       "type": "object",
       "properties": {
+        "format": {
+          "type": "string",
+          "enum": [
+            "vidtk/v1.0"
+          ]
+        },
         "channel": {
           "default": null,
           "anyOf": [
@@ -2272,6 +2278,12 @@
             }
           },
           "additionalProperties": false
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "vidtk/v1.0"
+          ]
         },
         "title": {
           "default": "",

@@ -3,10 +3,35 @@
 import assert from 'node:assert/strict';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { afterEach, describe, it, vi } from 'vitest';
+import { context, stem } from '../src/cli/lib/context.js';
 import { createOutput, type GlobalOptions, reportCommands } from '../src/cli/lib/output.js';
 import { COMMAND_END, COMMAND_START, commandLine, spawn, spawnSync } from '../src/core/commands.js';
 import { globalsFromArgv } from '../src/cli/program.js';
 import { CliError, describeError, EXIT_USAGE, exitCodeFor } from '../src/core/errors.js';
+
+describe('scenario stems', () => {
+  it('strips compound .vidtk.* scenario suffixes as one unit', () => {
+    assert.equal(stem('quick.vidtk.md'), 'quick');
+    assert.equal(stem('/a/b/quick.vidtk.md'), 'quick');
+    assert.equal(stem('notes.vidtk.markdown'), 'notes');
+    assert.equal(stem('tour.vidtk.yaml'), 'tour');
+    assert.equal(stem('tour.vidtk.yml'), 'tour');
+    assert.equal(stem('Quick.VIDTK.MD'), 'Quick');
+    assert.equal(stem('foo.bar.vidtk.yaml'), 'foo.bar');
+  });
+
+  it('keeps plain extensions and non-compound names working without empty stems', () => {
+    assert.equal(stem('quick.md'), 'quick');
+    assert.equal(stem('tour.yaml'), 'tour');
+    assert.equal(stem('vidtk.md'), 'vidtk');
+    assert.equal(stem('.vidtk.md'), '.vidtk');
+    assert.equal(stem('out/quick.take'), 'quick');
+  });
+
+  it('keeps context import exercised', () => {
+    assert.equal(typeof context, 'function');
+  });
+});
 
 describe('exit codes', () => {
   it('are a CliError’s own, 2 for a path the user named, and 1 for anything unexpected', () => {

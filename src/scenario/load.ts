@@ -5,7 +5,7 @@
 
 import type { GuiBackendName } from '../backends/camera.js';
 import type { Override } from '../core/settings.js';
-import { documentBackend, readDocument } from './envelope.js';
+import { checkScenarioFormat, documentBackend, readDocument } from './envelope.js';
 import { type GuiScenario, GuiScenarioSchema, parseGuiScenario } from './gui.js';
 import { type Scenario, ScenarioSchema, terminalScenario } from './terminal.js';
 
@@ -26,6 +26,7 @@ export function loadAnyScenario(
   overrides: readonly Override[] = [],
 ): LoadedScenario {
   const raw = readDocument(file);
+  checkScenarioFormat(raw, file);
   const backend = documentBackend(raw, file, overrides);
   return backend === 'terminal'
     ? { backend, scenario: terminalScenario(raw, file, env, overrides) }

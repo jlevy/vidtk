@@ -88,12 +88,16 @@ paths. A UI inspection can end with the audit and replay evidence.
 
 ## Make a Video
 
-1. Write a scenario: a YAML file of steps, each a `run` (a command, typed and then run
-   for real) or a `comment` (narration).
+1. Write a scenario (conventionally named `*.vidtk.md` with YAML front matter and
+   optional Markdown notes, or `*.vidtk.yaml`, starting with `format: vidtk/v1.0` so
+   scripts are self-describing video scripts; plain `.yaml`/`.md` without `format` also
+   work, and vidtk strips `.vidtk.*` when naming outputs): a YAML document of steps,
+   each a `run` (a command, typed and then run for real) or a `comment` (narration).
    Unknown keys are errors that name the field.
    For a web GUI, `vidtk guide gui` gives the scenario and its target map.
 
    ```yaml
+   format: vidtk/v1.0
    title: "mytool: a first look"
    terminal: { cols: 100, rows: 30 }
    steps:
@@ -102,9 +106,9 @@ paths. A UI inspection can end with the audit and replay evidence.
        hold: 1.5
    ```
 
-2. Pick the channel with `vidtk channels`, then `vidtk make demo.yaml --channel <name>`.
-   Any value a channel sets can be overridden with `--set <path>=<value>` or in the
-   scenario.
+2. Pick the channel with `vidtk channels`, then
+   `vidtk make demo.vidtk.yaml --channel <name>`. Any value a channel sets can be
+   overridden with `--set <path>=<value>` or in the scenario.
 
 3. Watch it with `vidtk serve out/demo.cast` (`out/demo.take` for a GUI take), or open
    the delivered files.

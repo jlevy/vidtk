@@ -12,6 +12,7 @@ Use `hover`, `click`, `type`, `key`, or `scroll` to act on the page.
 Captions, chapters, holds, and zooms control how the recording plays back.
 
 ```yaml
+format: vidtk/v1.0
 title: "notes: a tour"
 url: http://127.0.0.1:47321/
 video: { backend: chrome }
@@ -95,9 +96,15 @@ cache on first use. `vidtk doctor` checks the prerequisites.
 
 ## The Checks
 
-Run `vidtk make demo.yaml --dry-run` to check the scenario before opening the app.
-Then run `vidtk make demo.yaml`. It records the session, renders the video and checks
-the result. A failed check prints the reason and exits with status 1.
+Name scenario scripts with `.vidtk.md` (Markdown with YAML front matter, leaving the
+body free for scenario notes) or `.vidtk.yaml` and include `format: vidtk/v1.0` so each
+script is self-describing and clearly a video script; vidtk strips the full `.vidtk.*`
+suffix when naming outputs (`demo.vidtk.md` produces `demo.mp4` and `demo.take`), and
+plain `.md` or `.yaml` files without `format` also work.
+
+Run `vidtk make demo.vidtk.md --dry-run` to check the scenario before opening the app.
+Then run `vidtk make demo.vidtk.md`. It records the session, renders the video and
+checks the result. A failed check prints the reason and exits with status 1.
 
 | Check | Holds when |
 | --- | --- |

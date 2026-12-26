@@ -6,6 +6,8 @@
  */
 
 import assert from 'node:assert/strict';
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, vi } from 'vitest';
 import { GUI_BACKENDS } from '../src/backends/camera.js';
@@ -67,6 +69,22 @@ describe('a dry run of a GUI scenario', () => {
     assert.equal(plan.backend, 'chrome');
     assert.deepEqual(plan.summary.chapters, ['Pages', 'Search']);
     assert.deepEqual(plan.problems, []);
+  });
+
+  it('strips compound .vidtk.md suffix when naming deliveries', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vidtk-suffix-'));
+    try {
+      const scenario = join(dir, 'tour.vidtk.md');
+      copyFileSync(DEMO, scenario);
+      copyFileSync(join(GOLDEN, 'targets.yaml'), join(dir, 'targets.yaml'));
+      const run = await vidtk('--json', 'make', scenario, '--gif', '--dry-run', '--out', 'made');
+      assert.equal(run.code, 0, run.stderr);
+      const plan = JSON.parse(run.stdout) as { deliveries: string[]; problems: string[] };
+      assert.deepEqual(plan.deliveries, [join('made', 'tour.mp4'), join('made', 'tour.gif')]);
+      assert.deepEqual(plan.problems, []);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('follows the backend a flag sets, and the camera follows it', async () => {

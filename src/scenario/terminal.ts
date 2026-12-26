@@ -19,7 +19,13 @@ import {
   videoSettings,
   withOverrides,
 } from '../core/settings.js';
-import { documentBackend, parseDocument, readDocument } from './envelope.js';
+import {
+  checkScenarioFormat,
+  documentBackend,
+  parseDocument,
+  readDocument,
+  SCENARIO_FORMATS,
+} from './envelope.js';
 import { expandVars } from './vars.js';
 
 const Step = z
@@ -40,6 +46,8 @@ const Step = z
 
 /** A scenario is the settings (src/core/settings.ts) plus what the take runs. */
 export const ScenarioSchema = z.strictObject({
+  /** Self-describing scenario format identifier (for example `vidtk/v1.0`). */
+  format: z.enum(SCENARIO_FORMATS).optional(),
   ...SETTINGS_SHAPE,
   video: videoSettings(z.literal('terminal').default('terminal')).prefault({}),
   title: z.string().default(''),
@@ -81,6 +89,7 @@ export function terminalScenario(
   env: NodeJS.ProcessEnv = process.env,
   overrides: readonly Override[] = [],
 ): Scenario {
+  checkScenarioFormat(data, file);
   const backend = documentBackend(data, file, overrides);
   if (backend !== 'terminal') {
     throw new CliError(`${file}: a ${backend} scenario; this command takes terminal scenarios`);

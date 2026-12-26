@@ -28,7 +28,12 @@ import {
   videoSettings,
   withOverrides,
 } from '../core/settings.js';
-import { documentBackend, readDocument } from './envelope.js';
+import {
+  checkScenarioFormat,
+  documentBackend,
+  readDocument,
+  SCENARIO_FORMATS,
+} from './envelope.js';
 import { expandVars } from './vars.js';
 
 // ----------------------------------------------------------------------------- targets
@@ -158,6 +163,8 @@ const Server = z.strictObject({
 
 /** The scenario fields that are not settings: what the take opens, prepares, and does. */
 const GUI_FIELDS = {
+  /** Self-describing scenario format identifier (for example `vidtk/v1.0`). */
+  format: z.enum(SCENARIO_FORMATS).optional(),
   title: z.string().default(''),
   /** The page the take opens; `$VAR` and `${VAR}` expand from the environment. */
   url: z.string().min(1),
@@ -287,6 +294,7 @@ export function parseGuiScenario(
   env: NodeJS.ProcessEnv = process.env,
   overrides: readonly Override[] = [],
 ): GuiScenario {
+  checkScenarioFormat(raw, file);
   const backend = documentBackend(raw, file, overrides);
   if (backend === 'terminal') {
     throw new CliError(`${file}: a terminal scenario; set video.backend to chrome or macos`);

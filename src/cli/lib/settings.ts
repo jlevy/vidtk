@@ -4,7 +4,7 @@ import { type Command, Option } from 'commander';
 import { CHANNEL_NAMES } from '../../core/channels.js';
 import { CliError } from '../../core/errors.js';
 import { type Override, parseOverride, type ResolvedSetting } from '../../core/settings.js';
-import { readDocument } from '../../scenario/envelope.js';
+import { checkScenarioFormat, readDocument } from '../../scenario/envelope.js';
 import { SCENARIO_KEYS } from '../../scenario/load.js';
 import { integer, nonNegativeInteger, positive } from './context.js';
 import type { Output } from './output.js';
@@ -126,6 +126,7 @@ export function knownKeys(raw: unknown, file: string): unknown {
   if (typeof raw !== 'object' || Array.isArray(raw)) {
     throw new CliError(`${file}: settings must be a mapping of keys to values`);
   }
+  checkScenarioFormat(raw, file);
   const unknown = Object.keys(raw).filter((key) => !SCENARIO_KEYS.includes(key));
   if (unknown.length > 0) {
     throw new CliError(
