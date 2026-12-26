@@ -673,10 +673,14 @@ export function stateAt(stage: StageData, t: number): StageState {
 
 /**
  * Two states with the same key draw the same picture: everything but which captured frame
- * is drawn, since `seen` says what of it shows.
+ * is drawn, since `seen` says what of it shows. When an opaque full-stage `backdrop`
+ * callout covers the entire stage (`opacity === 1`), nothing underneath is visible, so
+ * only the callout itself determines the drawn pixels.
  */
 export const stateKey = (state: StageState): string =>
-  JSON.stringify({ ...state, frame: undefined });
+  state.callout?.surface === 'backdrop' && state.callout.opacity === 1
+    ? JSON.stringify({ callout: state.callout })
+    : JSON.stringify({ ...state, frame: undefined });
 
 /**
  * The time of every output frame whose picture differs from the frame before: the

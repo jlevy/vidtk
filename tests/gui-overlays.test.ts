@@ -481,4 +481,35 @@ describe('studio stage', () => {
     const times = eventTimes(s, 20);
     assert.ok(times.some((t) => t >= 2 && t <= 4));
   });
+
+  it('ignores hidden footage and overlay updates behind an opaque full-stage backdrop callout', () => {
+    const s = stage({
+      duration: 2,
+      frames: [
+        { t: 0.05, file: 'frames/0.png', content: 0 },
+        { t: 0.4, file: 'frames/1.png', content: 1 },
+      ],
+      studio: studioConfig(),
+      callouts: [
+        {
+          t0: 0,
+          t1: 1.5,
+          title: 'Intro',
+          position: 'center',
+          surface: 'backdrop',
+          size: 'large',
+          fadeIn: 0,
+          fadeOut: 0.4,
+        },
+      ],
+    });
+    // Between t=0 and t=1.1 the backdrop callout is fully opaque (opacity === 1), so footage
+    // frames arriving at t=0.05 and t=0.4 cannot change any pixel and produce no eventTimes.
+    assert.equal(stateKey(stateAt(s, 0)), stateKey(stateAt(s, 0.5)));
+    const times = eventTimes(s, 20);
+    assert.ok(
+      times.every((t) => t > 1.0),
+      `expected no events during opaque backdrop, got ${JSON.stringify(times)}`,
+    );
+  });
 });
