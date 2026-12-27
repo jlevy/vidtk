@@ -185,8 +185,8 @@ async function main(): Promise<void> {
 
   const positionBadges = (position: BadgePosition): void => {
     const prominent = badgesSize === 'large' || badgesSize === 'xlarge';
-    const edge = prominent ? 28 : 18;
-    const centerBottom = bareBackdrop && showCaptions ? (prominent ? 78 : 64) : prominent ? 28 : 22;
+    const edge = prominent ? 24 : 18;
+    const centerBottom = bareBackdrop && showCaptions ? (prominent ? 78 : 64) : prominent ? 24 : 22;
     switch (position) {
       case 'bottom-right':
         place(badges, { right: stageRight + edge, bottom: stageBottom + edge });
@@ -262,7 +262,7 @@ async function main(): Promise<void> {
         callout.style.transform = 'translate(-50%, -50%)';
         break;
       case 'lower-center':
-        place(callout, { left: side + width / 2, top: contentTop + height * 0.64 });
+        place(callout, { left: side + width / 2, top: contentTop + height * 0.56 });
         callout.style.transform = 'translate(-50%, -50%)';
         break;
       case 'bottom-center':

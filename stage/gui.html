@@ -170,30 +170,30 @@
         gap: 6px;
       }
       #badges[data-size='small'] .badge {
-        min-width: 34px;
-        height: 34px;
-        padding: 0 10px;
-        font-size: 16px;
+        min-width: 36px;
+        height: 36px;
+        padding: 0 12px;
+        font-size: 17px;
       }
       #badges[data-size='large'] {
-        gap: 10px;
-      }
-      #badges[data-size='large'] .badge {
-        min-width: 70px;
-        height: 70px;
-        padding: 0 28px;
-        border-radius: var(--badge-radius, 12px);
-        font-size: 30px;
-      }
-      #badges[data-size='xlarge'] {
         gap: 12px;
       }
-      #badges[data-size='xlarge'] .badge {
-        min-width: 86px;
-        height: 86px;
-        padding: 0 34px;
+      #badges[data-size='large'] .badge {
+        min-width: 94px;
+        height: 94px;
+        padding: 0 36px;
         border-radius: var(--badge-radius, 14px);
-        font-size: 38px;
+        font-size: 46px;
+      }
+      #badges[data-size='xlarge'] {
+        gap: 14px;
+      }
+      #badges[data-size='xlarge'] .badge {
+        min-width: 112px;
+        height: 112px;
+        padding: 0 44px;
+        border-radius: var(--badge-radius, 16px);
+        font-size: 56px;
       }
       #caption {
         position: absolute;
@@ -277,26 +277,26 @@
         text-align: left;
       }
       #callout[data-size='small'] {
-        min-width: 420px;
-        max-width: 680px;
-        padding: 20px 32px;
+        min-width: min(440px, calc(100% - 72px));
+        max-width: min(760px, calc(100% - 48px));
+        padding: 22px 36px;
         gap: 8px;
       }
       #callout[data-size='medium'] {
-        min-width: 560px;
-        max-width: 920px;
-        padding: 28px 44px;
-        gap: 10px;
+        min-width: min(600px, calc(100% - 72px));
+        max-width: min(980px, calc(100% - 48px));
+        padding: 30px 48px;
+        gap: 12px;
       }
       #callout[data-size='large'] {
-        min-width: 680px;
-        max-width: 1020px;
+        min-width: min(720px, calc(100% - 72px));
+        max-width: min(1100px, calc(100% - 48px));
         padding: 36px 56px;
         gap: 14px;
       }
       #callout[data-size='xlarge'] {
-        min-width: 760px;
-        max-width: 1080px;
+        min-width: min(820px, calc(100% - 72px));
+        max-width: min(1160px, calc(100% - 48px));
         padding: 44px 64px;
         gap: 16px;
       }
@@ -362,11 +362,11 @@
         border: none;
         box-shadow: none;
         padding: 16px 36px;
-        max-width: 1060px;
+        max-width: min(1120px, calc(100% - 64px));
       }
       #callout[data-surface='backdrop'][data-size='xlarge'],
       #callout[data-surface='scrim'][data-size='xlarge'] {
-        max-width: 1120px;
+        max-width: min(1180px, calc(100% - 64px));
       }
       #callout[data-surface='backdrop'][data-tone='light'] {
         color: #0f172a;
@@ -397,89 +397,90 @@
         color: rgba(241, 245, 249, 0.94);
       }
       #callout-eyebrow {
-        font-size: 15px;
+        font-size: 18px;
         font-weight: 700;
         letter-spacing: 0.13em;
         text-transform: uppercase;
         line-height: 1.2;
       }
       #callout[data-size='small'] #callout-eyebrow {
-        font-size: 13px;
+        font-size: 15px;
       }
       #callout[data-size='large'] #callout-eyebrow {
-        font-size: 17px;
+        font-size: 20px;
       }
       #callout[data-size='xlarge'] #callout-eyebrow {
-        font-size: 19px;
+        font-size: 22px;
       }
       #callout-title {
-        font-size: 40px;
+        font-size: 48px;
         font-weight: 700;
         letter-spacing: -0.025em;
-        line-height: 1.15;
+        line-height: 1.14;
         white-space: pre-line;
         text-wrap: balance;
       }
       #callout[data-size='small'] #callout-title {
-        font-size: 28px;
+        font-size: 34px;
       }
       #callout[data-size='large'] #callout-title {
-        font-size: 54px;
+        font-size: 60px;
+        letter-spacing: -0.028em;
       }
       #callout[data-size='xlarge'] #callout-title {
-        font-size: 66px;
+        font-size: 72px;
         letter-spacing: -0.03em;
       }
       #callout[data-surface='backdrop'][data-size='small'] #callout-title,
       #callout[data-surface='scrim'][data-size='small'] #callout-title {
-        font-size: 34px;
+        font-size: 42px;
       }
       #callout[data-surface='backdrop'][data-size='medium'] #callout-title,
       #callout[data-surface='scrim'][data-size='medium'] #callout-title {
-        font-size: 48px;
+        font-size: 58px;
       }
       #callout[data-surface='backdrop'][data-size='large'] #callout-title,
       #callout[data-surface='scrim'][data-size='large'] #callout-title {
-        font-size: 64px;
+        font-size: 74px;
         letter-spacing: -0.03em;
       }
       #callout[data-surface='backdrop'][data-size='xlarge'] #callout-title,
       #callout[data-surface='scrim'][data-size='xlarge'] #callout-title {
-        font-size: 78px;
+        font-size: 88px;
         letter-spacing: -0.032em;
       }
       #callout-body {
-        font-size: 25px;
+        font-size: 30px;
         font-weight: 450;
         letter-spacing: -0.01em;
-        line-height: 1.38;
+        line-height: 1.35;
         white-space: pre-line;
         text-wrap: balance;
       }
       #callout[data-size='small'] #callout-body {
-        font-size: 19px;
+        font-size: 22px;
       }
       #callout[data-size='large'] #callout-body {
-        font-size: 30px;
+        font-size: 38px;
       }
       #callout[data-size='xlarge'] #callout-body {
-        font-size: 34px;
+        font-size: 44px;
       }
       #callout[data-surface='backdrop'][data-size='small'] #callout-body,
       #callout[data-surface='scrim'][data-size='small'] #callout-body {
-        font-size: 21px;
+        font-size: 26px;
       }
       #callout[data-surface='backdrop'][data-size='medium'] #callout-body,
       #callout[data-surface='scrim'][data-size='medium'] #callout-body {
-        font-size: 27px;
+        font-size: 34px;
       }
       #callout[data-surface='backdrop'][data-size='large'] #callout-body,
       #callout[data-surface='scrim'][data-size='large'] #callout-body {
-        font-size: 32px;
+        font-size: 42px;
       }
       #callout[data-surface='backdrop'][data-size='xlarge'] #callout-body,
       #callout[data-surface='scrim'][data-size='xlarge'] #callout-body {
-        font-size: 36px;
+        font-size: 48px;
       }
       /*
     Studio stage: soft graded backdrop, crisp layered macOS window shadow, unscaled 1×
@@ -551,10 +552,10 @@
         pointer-events: none;
       }
       html.studio .badge {
-        min-width: 34px;
-        height: 34px;
-        padding: 0 11px;
-        border-radius: var(--badge-radius, 9px);
+        min-width: 52px;
+        height: 52px;
+        padding: 0 18px;
+        border-radius: var(--badge-radius, 10px);
         background: rgba(17, 24, 39, 0.84);
         border: 1px solid rgba(255, 255, 255, 0.18);
         box-shadow:
@@ -563,7 +564,7 @@
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
         font:
-          600 14px -apple-system,
+          600 22px -apple-system,
           BlinkMacSystemFont,
           'SF Pro Text',
           var(--sans);
@@ -571,23 +572,23 @@
         color: #f8fafc;
       }
       html.studio #badges[data-size='small'] {
-        gap: 5px;
+        gap: 6px;
       }
       html.studio #badges[data-size='small'] .badge {
-        min-width: 28px;
-        height: 28px;
-        padding: 0 9px;
-        border-radius: var(--badge-radius, 7px);
-        font-size: 12.5px;
+        min-width: 34px;
+        height: 34px;
+        padding: 0 11px;
+        border-radius: var(--badge-radius, 8px);
+        font-size: 15px;
       }
       html.studio #badges[data-size='large'] {
-        gap: 12px;
+        gap: 14px;
       }
       html.studio #badges[data-size='large'] .badge {
-        min-width: 70px;
-        height: 70px;
-        padding: 0 28px;
-        border-radius: var(--badge-radius, 12px);
+        min-width: 94px;
+        height: 94px;
+        padding: 0 36px;
+        border-radius: var(--badge-radius, 14px);
         background: rgba(15, 23, 42, 0.88);
         border: 1px solid rgba(255, 255, 255, 0.24);
         box-shadow:
@@ -596,18 +597,18 @@
           0 14px 36px rgba(15, 23, 42, 0.36);
         backdrop-filter: blur(16px);
         -webkit-backdrop-filter: blur(16px);
-        font-size: 30px;
+        font-size: 46px;
         font-weight: 700;
         letter-spacing: 0.015em;
       }
       html.studio #badges[data-size='xlarge'] {
-        gap: 14px;
+        gap: 16px;
       }
       html.studio #badges[data-size='xlarge'] .badge {
-        min-width: 86px;
-        height: 86px;
-        padding: 0 34px;
-        border-radius: var(--badge-radius, 14px);
+        min-width: 112px;
+        height: 112px;
+        padding: 0 44px;
+        border-radius: var(--badge-radius, 16px);
         background: rgba(15, 23, 42, 0.88);
         border: 1px solid rgba(255, 255, 255, 0.24);
         box-shadow:
@@ -616,7 +617,7 @@
           0 16px 42px rgba(15, 23, 42, 0.4);
         backdrop-filter: blur(18px);
         -webkit-backdrop-filter: blur(18px);
-        font-size: 38px;
+        font-size: 56px;
         font-weight: 700;
         letter-spacing: 0.015em;
       }
