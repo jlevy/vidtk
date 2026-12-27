@@ -148,6 +148,7 @@ export class Driver implements ClockOwner {
       regions: map.regions,
       busy: map.busy,
       reading: map.reading,
+      ambient: map.ambient,
       stillFrames,
     };
   }

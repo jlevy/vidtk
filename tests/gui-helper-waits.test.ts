@@ -46,7 +46,16 @@ class FakeElement {
     }
     return false;
   }
-  closest(): null {
+  closest(selector: string): FakeElement | null {
+    const match = matcher(selector);
+    if (match(this)) {
+      return this;
+    }
+    for (let at = this.parentElement; at !== null; at = at.parentElement) {
+      if (match(at)) {
+        return at;
+      }
+    }
     return null;
   }
   querySelectorAll(selector: string): FakeElement[] {
@@ -105,7 +114,7 @@ interface Page {
   /** Run the next `count` frames. */
   frames(count: number): void;
   /** Change the DOM, as the next frame will see. */
-  mutate(): void;
+  mutate(target?: FakeElement): void;
 }
 
 let restore: (() => void) | null = null;
@@ -195,8 +204,8 @@ function open(config: Partial<HelperConfig>, root: FakeElement): Page {
         }
       }
     },
-    mutate() {
-      mutated?.([{}]);
+    mutate(target) {
+      mutated?.([target === undefined ? {} : { target }]);
     },
   };
 }
@@ -289,6 +298,30 @@ describe('the built-in waits', () => {
     assert.equal(await pump(page, waiting, 3), undefined, 'the change reset the count');
     const result = await pump(page, waiting, 5);
     assert.ok(result?.ok, JSON.stringify(result));
+  });
+
+  it('ignores mutations inside ambient live widgets while still resetting on page changes', async () => {
+    const meter = new FakeElement({ id: 'live-meter' });
+    const bar = new FakeElement({ id: 'live-bar' });
+    const main = new FakeElement({ id: 'main' });
+    const root = new FakeElement().add(meter.add(bar), main);
+    const page = open({ ambient: ['#live-meter'] }, root);
+    const waiting = page.helper.wait('still', [], -1, BOUND_MS);
+    for (let i = 0; i < 4; i += 1) {
+      page.mutate(bar);
+      await new Promise((r) => setTimeout(r, 1));
+      page.frames(1);
+    }
+    const result = await settled(waiting);
+    assert.equal(result.done, true);
+    assert.ok(result.value?.ok, JSON.stringify(result.value));
+
+    const waitingAfterMain = page.helper.wait('still', [], -1, BOUND_MS);
+    await pump(page, waitingAfterMain, 2);
+    page.mutate(main);
+    assert.equal(await pump(page, waitingAfterMain, 3), undefined, 'non-ambient mutation resets');
+    const final = await pump(page, waitingAfterMain, 5);
+    assert.ok(final?.ok, JSON.stringify(final));
   });
 });
 

@@ -93,6 +93,8 @@ export const TargetMapSchema = z.strictObject({
   busy: z.array(z.string().min(1)).default([]),
   /** States that paint nothing but say a read is running. */
   reading: z.array(z.string().min(1)).default([]),
+  /** Ambient live regions (activity meters, clocks, tickers) whose mutations and animations do not prevent wait stillness. */
+  ambient: z.array(z.string().min(1)).default([]),
 });
 export type TargetMap = z.infer<typeof TargetMapSchema>;
 

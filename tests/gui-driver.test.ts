@@ -81,6 +81,7 @@ const MAP: TargetMap = {
   regions: {},
   busy: [],
   reading: [],
+  ambient: [],
 };
 
 function driver(seed = 1): { driver: Driver; calls: Call[]; evaluated: string[] } {
