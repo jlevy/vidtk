@@ -5,7 +5,7 @@ title: "GUI video polish: studio framing, floating overlays, 1x auto-hiding curs
 kind: feature
 status: in_progress
 priority: 2
-version: 6
+version: 7
 refs:
   - kind: pr
     url: https://github.com/jlevy/vidtk/pull/33
@@ -19,11 +19,11 @@ dependencies: []
 hold: null
 hold_until: null
 created_at: 2026-12-25T13:10:08.648Z
-updated_at: 2026-12-29T06:39:30.412Z
+updated_at: 2026-12-29T15:57:00.150Z
 started_at: 2026-12-25T13:11:03.051Z
 ---
 Upgrade Vidtk's GUI stage and driver for highly polished demos: crisp macOS-grade cursor SVGs with 1x scale under zoom, click press-dip, idle cursor fade-out, studio backdrop framing and selective floating overlays (keystroke pills + lower-third captions), clean hold_end fade-out, key hold support (e.g. Shift reveal on Chrome and macOS flagsChanged), and configurable smooth scroll.
 
 ## Notes
 
-Added first-class off-camera browser warmup: and --no-warmup, explicit step ownership on filmed input/sent records (closing WebKit 1 ms timestamp keycap drops), raised macOS FrameWriter backpressure to 32 frames / 512 MB, refined monochrome studio defaults, and added declarative branding primitives (stage.accent, stage.title_bar_mark, callout.image, small-caps callout.wordmark). Verified locally and pushed 76c0902 to PR #33 (13/13 CI green); guided review refreshed.
+Consolidated PR #33 in 9ac318e (make --from, render/serve --settings, single-source studio defaults, validated image assets, render-time title_bar_mark_height, stepWindows step ownership, updated docs/skill/publishing guide, consolidated changelog.d fragments). Verified locally (verify, e2e, e2e:gui, e2e:macos, ci:same-frames-gui, ci:zero-install, check:commits, Metabrowser demo.mjs --check) and 13/13 GitHub Actions CI green on PR #33; guided review refreshed (8/8 ready). Ready for non-squash merge and v0.3.0 release prep.
