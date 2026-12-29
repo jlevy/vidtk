@@ -288,16 +288,16 @@ changes are settings.
 | `stage.padding` | `36` | 24–64 | CSS pixels of studio backdrop around the window. |
 | `stage.captions` | `null` | `true`, `false` | Show captions independently of `video.overlays`; `null` inherits `video.overlays`. |
 | `stage.badges` | `null` | `true`, `false` | Show keystroke badges independently of `video.overlays`; `null` inherits `video.overlays`. |
-| `stage.badges_position` | `bottom-right` | `bottom-center`, `bottom-right` | Where keystroke badges sit on the window (`bottom-right`, `bottom-center`, `bottom-left`, `top-right`, `top-center`, `top-left`, `center`). Use `bottom-center` with `large` or `xlarge` for prominent lower-middle shortcuts. |
+| `stage.badges_position` | `bottom-left` | `bottom-left`, `bottom-center`, `bottom-right` | Where keystroke badges sit on the window (`bottom-left`, `bottom-right`, `bottom-center`, `top-right`, `top-center`, `top-left`, `center`). Defaults to `bottom-left`, opposite lower-right callouts; use `bottom-center` with `large` or `xlarge` for prominent lower-middle shortcuts. |
 | `stage.badges_size` | `medium` | `small`, `medium`, `large`, `xlarge` | Scale of floating keystroke badges (`small`, `medium`, `large`, `xlarge`). |
 | `stage.badges_radius` | `null` | `0`–`16` | Keystroke badge corner radius in CSS pixels (`0` for square corners); `null` uses the size tier’s default keycap radius. |
 | `stage.callouts` | `null` | `true`, `false` | Show `callout:` panes and drop-in title cards independently of `video.overlays`; `null` inherits `video.overlays`. |
-| `stage.callout_position` | `lower-center` | `lower-center`, `center` | Default placement for `callout:` panes (`center`, `lower-center`, `bottom-center`, `upper-center`, `top-center`, `lower-left`, `lower-right`); individual steps can override `callout.position`. |
+| `stage.callout_position` | `lower-right` | `lower-right`, `lower-center`, `center` | Default placement for `callout:` panes (`lower-right`, `lower-center`, `center`, `bottom-center`, `upper-center`, `top-center`, `lower-left`); individual steps can override `callout.position`. |
 | `stage.callout_surface` | `glass` | `glass`, `backdrop`, `scrim` | Default surface for `callout:` panes (`glass`, `light-glass`, `backdrop`, `scrim`, `solid`); individual steps can override `callout.surface`. |
 | `stage.callout_size` | `medium` | `small`, `medium`, `large`, `xlarge` | Default scale for `callout:` panes and titles (`small`, `medium`, `large`, `xlarge`); individual steps can override `callout.size`. |
 | `stage.callout_radius` | `0` | `0`–`16` | Default corner radius in CSS pixels for `callout:` panes (`0` draws crisp square corners); individual steps can override `callout.radius`. |
-| `stage.callout_fade` | `0.35` | 0.2–0.6 | Default seconds a `callout:` takes to fade in, and again to fade out; individual steps can override `fade`, `fade_in`, or `fade_out`. |
-| `stage.accent` | `null` | `#9C62D5` | Optional hex accent colour for studio callout eyebrows; `null` stays monochrome. |
+| `stage.callout_fade` | `0.5` | 0.3–0.8 | Default seconds a `callout:` takes to fade in, and again to fade out with cubic easing; individual steps can override `fade`, `fade_in`, or `fade_out`. |
+| `stage.accent` | `null` | `#6366F1` | Optional hex accent colour for studio callout eyebrows; `null` stays monochrome. |
 | `stage.title_bar_mark` | `null` |  | Optional path (relative to the scenario) to a brand mark image drawn at the trailing right edge of a framed window’s title bar. |
 | `stage.title_bar_mark_height` | `13` | 10–20 | Height in CSS pixels for `stage.title_bar_mark` (13 matches macOS title-bar accessories). |
 | `stage.chapters` | `null` | `true`, `false` | Show chapter headings independently of `video.overlays`; `null` inherits `video.overlays`. |

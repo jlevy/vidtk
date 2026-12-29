@@ -10,7 +10,7 @@ import { composeStage } from '../../core/composition.js';
 import { CliError } from '../../core/errors.js';
 import { resolveSettings } from '../../core/settings.js';
 import { onStop } from '../../gui/lifecycle.js';
-import { isTakeDir, takeSettings } from '../../gui/receipt.js';
+import { isTakeDir, readTakeReceipt, takeSettings } from '../../gui/receipt.js';
 import { guiCompose, startGuiStageServer } from '../../render/gui.js';
 import { stageAddress, startStageServer } from '../../render/server.js';
 import { context, ensureFonts, nonNegativeInteger } from '../lib/context.js';
@@ -35,12 +35,17 @@ export function registerServe(program: Command): void {
     async (input: string, opts: ServeOptions, cmd: Command) => {
       const { out } = context(cmd);
       if (isTakeDir(input)) {
-        if (opts.settings !== undefined) {
-          throw new CliError(
-            'a GUI take plays with the settings it was taken with; change one with --set',
-          );
-        }
-        const { settings } = takeSettings(input, flagOverrides(opts));
+        const { settings } =
+          opts.settings === undefined
+            ? takeSettings(input, flagOverrides(opts))
+            : (() => {
+                readTakeReceipt(input);
+                return resolveSettings(
+                  readSettingsFile(opts.settings),
+                  flagOverrides(opts),
+                  opts.settings,
+                );
+              })();
         const server = await startGuiStageServer(
           input,
           composeStage(input, guiCompose(settings)),

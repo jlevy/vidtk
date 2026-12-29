@@ -6,9 +6,9 @@
  */
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, describe, it } from 'vitest';
 import type { Camera, GuiBackend } from '../src/backends/camera.js';
 import type { Session, TransportCalls, TransportMethod } from '../src/backends/transport.js';
@@ -367,6 +367,85 @@ steps:
     assert.deepEqual(
       recorded.events.filter((e) => e.startsWith('navigate:') || e.startsWith('key:keyDown:')),
       ['navigate:http://127.0.0.1:1/', 'key:keyDown:t'],
+    );
+  });
+
+  it('stages callout and title-bar image assets into frames/ and accepts retakes over them', async () => {
+    const file = writeScenario(`
+format: vidtk/v1.0
+title: Branded demo
+url: http://127.0.0.1:1/
+video: { backend: chrome, camera: { name: none } }
+stage:
+  style: studio
+  title_bar_mark: mark.svg
+  title_bar_mark_height: 14
+targets: targets.yaml
+lead_in: 0
+hold: 0
+tail: 0
+steps:
+  - callout:
+      image: logo.png
+      image_height: 72
+      wordmark: SampleApp
+      title: Intro
+    hold: 0
+  - key: T
+    wait: doc.ready
+`);
+    const dir = dirname(file);
+    writeFileSync(join(dir, 'mark.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    writeFileSync(join(dir, 'logo.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]));
+    const loaded = loadAnyScenario(file, {});
+    assert.ok(loaded.backend !== 'terminal');
+    const out = join(root, 'branded-assets.take');
+    const first = await guiTake(loaded.scenario, {
+      out,
+      backend: { ...fakeBackend(makeSession()), camera: () => null },
+    });
+    assert.equal(first.ok, true, first.failures.join('; '));
+    const records = readTrack(join(out, 'track.jsonl'));
+    const takeRecord = ofKind(records, 'take')[0];
+    const calloutRecord = ofKind(records, 'callout')[0];
+    assert.ok(takeRecord?.title_bar_mark !== undefined);
+    assert.ok(takeRecord.title_bar_mark.file.startsWith('asset-'));
+    assert.equal(takeRecord.title_bar_mark.height, 14);
+    assert.ok(existsSync(join(out, 'frames', takeRecord.title_bar_mark.file)));
+    assert.ok(calloutRecord?.image !== undefined);
+    assert.ok(calloutRecord.image.startsWith('asset-'));
+    assert.equal(calloutRecord.image_height, 72);
+    assert.ok(existsSync(join(out, 'frames', calloutRecord.image)));
+
+    // Retaking into the same take directory succeeds even with staged asset-* files in frames/.
+    const second = await guiTake(loaded.scenario, {
+      out,
+      backend: { ...fakeBackend(makeSession()), camera: () => null },
+    });
+    assert.equal(second.ok, true, second.failures.join('; '));
+  });
+
+  it('refuses unsupported image extensions inside guiTake even when called directly', async () => {
+    const file = writeScenario(`
+format: vidtk/v1.0
+title: Bad asset
+url: http://127.0.0.1:1/
+video: { backend: chrome, camera: { name: none } }
+stage:
+  title_bar_mark: bad.txt
+targets: targets.yaml
+steps:
+  - hold: 0
+`);
+    writeFileSync(join(dirname(file), 'bad.txt'), 'not an image');
+    const loaded = loadAnyScenario(file, {});
+    assert.ok(loaded.backend !== 'terminal');
+    await assert.rejects(
+      guiTake(loaded.scenario, {
+        out: join(root, 'bad-asset.take'),
+        backend: { ...fakeBackend(makeSession()), camera: () => null },
+      }),
+      /unsupported image extension "\.txt"/,
     );
   });
 });

@@ -840,7 +840,7 @@
               ]
             },
             "badges_position": {
-              "default": "bottom-right",
+              "default": "bottom-left",
               "type": "string",
               "enum": [
                 "bottom-right",
@@ -883,7 +883,7 @@
               ]
             },
             "callout_position": {
-              "default": "lower-center",
+              "default": "lower-right",
               "type": "string",
               "enum": [
                 "center",
@@ -923,7 +923,7 @@
               "maximum": 32
             },
             "callout_fade": {
-              "default": 0.35,
+              "default": 0.5,
               "type": "number",
               "minimum": 0,
               "maximum": 5
@@ -2150,7 +2150,7 @@
               ]
             },
             "badges_position": {
-              "default": "bottom-right",
+              "default": "bottom-left",
               "type": "string",
               "enum": [
                 "bottom-right",
@@ -2193,7 +2193,7 @@
               ]
             },
             "callout_position": {
-              "default": "lower-center",
+              "default": "lower-right",
               "type": "string",
               "enum": [
                 "center",
@@ -2233,7 +2233,7 @@
               "maximum": 32
             },
             "callout_fade": {
-              "default": 0.35,
+              "default": 0.5,
               "type": "number",
               "minimum": 0,
               "maximum": 5

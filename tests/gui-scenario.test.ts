@@ -7,7 +7,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, it } from 'vitest';
@@ -273,6 +273,43 @@ steps:
       'step 1 callout: out with no earlier callout',
       'step 2 callout: is empty',
     ]);
+  });
+
+  it('validates callout.image and stage.title_bar_mark paths and extensions', () => {
+    const assetDir = mkdtempSync(join(root, 'assets-'));
+    const logo = join(assetDir, 'logo.png');
+    const mark = join(assetDir, 'mark.svg');
+    const fakeDir = join(assetDir, 'dir.png');
+    const notes = join(assetDir, 'notes.txt');
+    writeFileSync(logo, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    writeFileSync(mark, '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    mkdirSync(fakeDir);
+    writeFileSync(notes, 'plain text');
+
+    // Relative and absolute image paths both resolve cleanly.
+    const valid = load(
+      scenarioText(
+        `  - callout: { wordmark: SampleApp, image: ${JSON.stringify(logo)} }\n    hold: 1`,
+        `stage: { style: studio, title_bar_mark: ${JSON.stringify(mark)} }`,
+      ),
+    );
+    assert.deepEqual(checkScenario(valid, 'chrome'), []);
+
+    // Missing file, directory path, and unsupported extension are all reported.
+    const invalid = load(
+      scenarioText(
+        `  - callout: { title: Missing, image: ./missing.png }\n` +
+          `  - callout: { title: Dir, image: ${JSON.stringify(fakeDir)} }\n` +
+          `  - callout: { title: BadExt, image: ${JSON.stringify(notes)} }`,
+        'stage: { title_bar_mark: ./no-such-mark.svg }',
+      ),
+    );
+    const problems = checkScenario(invalid, 'chrome');
+    assert.equal(problems.length, 4, problems.join('\n'));
+    assert.match(problems[0]!, /stage\.title_bar_mark: image file not found/);
+    assert.match(problems[1]!, /step 1 callout\.image: image file not found/);
+    assert.match(problems[2]!, /step 2 callout\.image: image path is not a regular file/);
+    assert.match(problems[3]!, /step 3 callout\.image: unsupported image extension "\.txt"/);
   });
 
   it('allows an exact hygiene string only with a reason', () => {

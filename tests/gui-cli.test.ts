@@ -99,6 +99,55 @@ describe('a dry run of a GUI scenario', () => {
     assert.equal((run.stdout.match(/^problem: /gm) ?? []).length, 4);
   });
 
+  it('plans make --from against an existing GUI take and rejects invalid --from paths', async () => {
+    const existingTake = join(GOLDEN, 'loading.take');
+    const ok = await vidtk(
+      '--json',
+      'make',
+      DEMO,
+      '--from',
+      existingTake,
+      '--still',
+      '--dry-run',
+      '--out',
+      'made',
+    );
+    assert.equal(ok.code, 0, ok.stderr);
+    const plan = JSON.parse(ok.stdout) as { from: string; deliveries: string[] };
+    assert.equal(plan.from, existingTake);
+    assert.deepEqual(plan.deliveries, [join('made', 'demo.mp4'), join('made', 'demo.png')]);
+
+    const missing = await vidtk('make', DEMO, '--from', join(GOLDEN, 'nope.take'), '--dry-run');
+    assert.equal(missing.code, 2);
+    assert.match(missing.stderr, /not a GUI take directory/);
+  });
+
+  it('resolves --settings on vidtk render for a GUI take', async () => {
+    const existingTake = join(GOLDEN, 'loading.take');
+    const run = await vidtk(
+      '--json',
+      'render',
+      existingTake,
+      '--settings',
+      DEMO,
+      '--set',
+      'stage.style=studio',
+      '--dry-run',
+    );
+    assert.equal(run.code, 0, run.stderr);
+    const { settings } = JSON.parse(run.stdout) as {
+      settings: { key: string; value: unknown; source: string }[];
+    };
+    assert.deepEqual(
+      settings.find((s) => s.key === 'captions.min_seconds'),
+      { key: 'captions.min_seconds', value: 2, source: 'file' },
+    );
+    assert.deepEqual(
+      settings.find((s) => s.key === 'stage.style'),
+      { key: 'stage.style', value: 'studio', source: 'flag' },
+    );
+  });
+
   it('refuses a camera of the other backend, saying which to use', async () => {
     const run = await vidtk('make', DEMO, '--set', 'video.camera.name=snapshot', '--dry-run');
     assert.equal(run.code, 2);

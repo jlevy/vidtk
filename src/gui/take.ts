@@ -31,11 +31,12 @@ import {
   statSync,
 } from 'node:fs';
 import { cpus, loadavg, platform, arch } from 'node:os';
-import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { settingsRecord } from '../backends/terminal/take.js';
 import type { Camera, Capture, GuiBackend } from '../backends/camera.js';
 import { Driver, profiles, type ClockSync } from '../backends/chrome/driver.js';
 import type { Session } from '../backends/transport.js';
+import { resolveStageImage } from '../core/check.js';
 import { CliError } from '../core/errors.js';
 import { pruneRepeatedFrames } from '../core/frames.js';
 import { writeFileAtomic, writeJsonAtomic } from '../core/fsutil.js';
@@ -467,12 +468,19 @@ async function runWarmup(
 }
 
 /** Copy an image asset referenced by a scenario into `frames/` so the take is self-contained. */
-function stageAsset(rawPath: string, scenarioDir: string, framesDir: string): string {
-  const source = isAbsolute(rawPath) ? rawPath : resolve(scenarioDir, rawPath);
-  const ext = extname(source).toLowerCase();
-  const data = readFileSync(source);
+function stageAsset(
+  rawPath: string,
+  scenarioDir: string,
+  framesDir: string,
+  where: string,
+): string {
+  const checked = resolveStageImage(rawPath, scenarioDir, where);
+  if (!checked.ok) {
+    throw new CliError(checked.problem);
+  }
+  const data = readFileSync(checked.path);
   const hash = createHash('sha256').update(data).digest('hex').slice(0, 12);
-  const file = `asset-${hash}${ext}`;
+  const file = `asset-${hash}${checked.ext}`;
   mkdirSync(framesDir, { recursive: true });
   writeFileAtomic(join(framesDir, file), data);
   return file;
@@ -495,7 +503,12 @@ async function recordGuiTake(
     scenario.stage.title_bar_mark === null
       ? undefined
       : {
-          file: stageAsset(scenario.stage.title_bar_mark, scenarioDir, framesDir),
+          file: stageAsset(
+            scenario.stage.title_bar_mark,
+            scenarioDir,
+            framesDir,
+            `${scenario.file} stage.title_bar_mark`,
+          ),
           height: scenario.stage.title_bar_mark_height,
         };
   const window = {
@@ -641,7 +654,14 @@ async function recordGuiTake(
           } else {
             const { image, ...rest } = step.callout;
             const stagedImage =
-              image === undefined ? undefined : stageAsset(image, scenarioDir, framesDir);
+              image === undefined
+                ? undefined
+                : stageAsset(
+                    image,
+                    scenarioDir,
+                    framesDir,
+                    `${scenario.file} step ${String(index + 1)} callout.image`,
+                  );
             taken.add(calloutAtMs, 'callout', {
               step: index,
               ...rest,

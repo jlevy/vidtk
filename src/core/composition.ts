@@ -18,8 +18,13 @@ import {
   type CalloutPosition,
   type CalloutSize,
   type CalloutSurface,
+  DEFAULT_BADGE_POSITION,
+  DEFAULT_BADGE_SIZE,
   DEFAULT_CALLOUT_FADE,
+  DEFAULT_CALLOUT_POSITION,
   DEFAULT_CALLOUT_RADIUS,
+  DEFAULT_CALLOUT_SIZE,
+  DEFAULT_CALLOUT_SURFACE,
   LOOK,
   type Look,
   type Rect,
@@ -172,6 +177,7 @@ export interface StageComposeOptions {
   calloutRadius?: number;
   calloutFade?: number;
   accent?: string | null;
+  titleBarMarkHeight?: number | undefined;
   chapters: boolean | null;
   title: boolean | null;
   cursorIdleSeconds: number | null;
@@ -322,9 +328,9 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
   // `persist: true`, or until its step ends by default. An explicit `callout: out` begins
   // fading out at the `out` record's time; another callout replaces it cleanly at `next.t`.
   const stageOpt = options.stage;
-  const defaultCalloutPosition = stageOpt?.calloutPosition ?? 'lower-center';
-  const defaultCalloutSurface = stageOpt?.calloutSurface ?? 'glass';
-  const defaultCalloutSize = stageOpt?.calloutSize ?? 'medium';
+  const defaultCalloutPosition = stageOpt?.calloutPosition ?? DEFAULT_CALLOUT_POSITION;
+  const defaultCalloutSurface = stageOpt?.calloutSurface ?? DEFAULT_CALLOUT_SURFACE;
+  const defaultCalloutSize = stageOpt?.calloutSize ?? DEFAULT_CALLOUT_SIZE;
   const defaultCalloutRadius = stageOpt?.calloutRadius ?? DEFAULT_CALLOUT_RADIUS;
   const defaultCalloutFade = stageOpt?.calloutFade ?? DEFAULT_CALLOUT_FADE;
   const calloutRecords = ofKind(records, 'callout');
@@ -447,7 +453,7 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
               : {
                   mark: {
                     file: join('frames', take.title_bar_mark.file),
-                    height: take.title_bar_mark.height,
+                    height: stageOpt?.titleBarMarkHeight ?? take.title_bar_mark.height,
                   },
                 }),
           },
@@ -460,13 +466,16 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
     (stageOpt.style === 'studio' ||
       stageOpt.captions !== null ||
       stageOpt.badges !== null ||
-      (stageOpt.badgesPosition !== undefined && stageOpt.badgesPosition !== 'bottom-right') ||
-      (stageOpt.badgesSize !== undefined && stageOpt.badgesSize !== 'medium') ||
+      (stageOpt.badgesPosition !== undefined &&
+        stageOpt.badgesPosition !== DEFAULT_BADGE_POSITION) ||
+      (stageOpt.badgesSize !== undefined && stageOpt.badgesSize !== DEFAULT_BADGE_SIZE) ||
       (stageOpt.badgesRadius !== undefined && stageOpt.badgesRadius !== null) ||
       (stageOpt.callouts !== undefined && stageOpt.callouts !== null) ||
-      (stageOpt.calloutPosition !== undefined && stageOpt.calloutPosition !== 'lower-center') ||
-      (stageOpt.calloutSurface !== undefined && stageOpt.calloutSurface !== 'glass') ||
-      (stageOpt.calloutSize !== undefined && stageOpt.calloutSize !== 'medium') ||
+      (stageOpt.calloutPosition !== undefined &&
+        stageOpt.calloutPosition !== DEFAULT_CALLOUT_POSITION) ||
+      (stageOpt.calloutSurface !== undefined &&
+        stageOpt.calloutSurface !== DEFAULT_CALLOUT_SURFACE) ||
+      (stageOpt.calloutSize !== undefined && stageOpt.calloutSize !== DEFAULT_CALLOUT_SIZE) ||
       (stageOpt.calloutRadius !== undefined && stageOpt.calloutRadius !== DEFAULT_CALLOUT_RADIUS) ||
       (stageOpt.calloutFade !== undefined && stageOpt.calloutFade !== DEFAULT_CALLOUT_FADE) ||
       (stageOpt.accent !== undefined && stageOpt.accent !== null) ||
@@ -474,10 +483,11 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
       stageOpt.title !== null ||
       stageOpt.cursorIdleSeconds !== null);
   const keydownTimes = inputs.filter((input) => input.type === 'keydown').map((input) => input.t);
+  const { titleBarMarkHeight: _titleBarMarkHeight, ...studioFields } = stageOpt ?? {};
   const studio: { studio: StudioConfig } | Record<string, never> = needsStudio
     ? {
         studio: {
-          ...stageOpt,
+          ...(studioFields as StageComposeOptions),
           ...(keydownTimes.length > 0 ? { keydownTimes } : {}),
         },
       }

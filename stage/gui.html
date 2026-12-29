@@ -160,7 +160,7 @@
         padding: 0 14px;
         display: grid;
         place-items: center;
-        border-radius: 9px;
+        border-radius: var(--badge-radius, 9px);
         background: var(--key);
         border: 1px solid var(--key-edge);
         box-shadow: 0 2px 0 var(--key-edge);
@@ -228,35 +228,7 @@
         pointer-events: none;
       }
       #callout-backdrop[data-surface='backdrop'] {
-        background: linear-gradient(155deg, #fafafa 0%, #eceef0 100%);
-      }
-      html.studio[data-backdrop='mist'] #callout-backdrop[data-surface='backdrop'] {
-        background:
-          radial-gradient(120% 90% at 15% 10%, #ffffff 0%, transparent 55%),
-          radial-gradient(100% 90% at 88% 92%, #e6e7ea 0%, transparent 60%),
-          linear-gradient(150deg, #f5f5f7 0%, #eaebee 100%);
-      }
-      html.studio[data-backdrop='paper'] #callout-backdrop[data-surface='backdrop'] {
-        background:
-          radial-gradient(110% 90% at 20% 10%, #fdfcfa 0%, transparent 55%),
-          linear-gradient(155deg, #f4f1ea 0%, #e8e2d6 100%);
-      }
-      html.studio[data-backdrop='slate'] #callout-backdrop[data-surface='backdrop'] {
-        background:
-          radial-gradient(120% 95% at 18% 12%, #334155 0%, transparent 58%),
-          radial-gradient(100% 85% at 85% 90%, #1e293b 0%, transparent 60%),
-          linear-gradient(150deg, #1e293b 0%, #0f172a 100%);
-      }
-      html.studio[data-backdrop='dusk'] #callout-backdrop[data-surface='backdrop'] {
-        background:
-          radial-gradient(115% 90% at 15% 15%, rgba(99, 102, 241, 0.28) 0%, transparent 55%),
-          radial-gradient(100% 90% at 85% 88%, rgba(56, 189, 248, 0.18) 0%, transparent 55%),
-          linear-gradient(150deg, #181c30 0%, #111525 100%);
-      }
-      html.studio[data-backdrop='midnight'] #callout-backdrop[data-surface='backdrop'] {
-        background:
-          radial-gradient(110% 90% at 50% 0%, #1f2430 0%, transparent 65%),
-          linear-gradient(160deg, #111318 0%, #090b0f 100%);
+        background: var(--studio-bg, linear-gradient(155deg, #fafafa 0%, #eceef0 100%));
       }
       html.studio[data-backdrop='none'] #callout-backdrop[data-surface='backdrop'] {
         background: linear-gradient(160deg, #ffffff 0%, #f8fafc 100%);
@@ -552,33 +524,36 @@
       html.studio body {
         background: #f4f4f6;
       }
-      html.studio[data-backdrop='mist'] #stage {
-        background:
+      html.studio[data-backdrop='mist'] {
+        --studio-bg:
           radial-gradient(120% 90% at 15% 10%, #ffffff 0%, transparent 55%),
           radial-gradient(100% 90% at 88% 92%, #e6e7ea 0%, transparent 60%),
           linear-gradient(150deg, #f5f5f7 0%, #eaebee 100%);
       }
-      html.studio[data-backdrop='paper'] #stage {
-        background:
+      html.studio[data-backdrop='paper'] {
+        --studio-bg:
           radial-gradient(110% 90% at 20% 10%, #fdfcfa 0%, transparent 55%),
           linear-gradient(155deg, #f4f1ea 0%, #e8e2d6 100%);
       }
-      html.studio[data-backdrop='slate'] #stage {
-        background:
+      html.studio[data-backdrop='slate'] {
+        --studio-bg:
           radial-gradient(120% 95% at 18% 12%, #334155 0%, transparent 58%),
           radial-gradient(100% 85% at 85% 90%, #1e293b 0%, transparent 60%),
           linear-gradient(150deg, #1e293b 0%, #0f172a 100%);
       }
-      html.studio[data-backdrop='dusk'] #stage {
-        background:
+      html.studio[data-backdrop='dusk'] {
+        --studio-bg:
           radial-gradient(115% 90% at 15% 15%, rgba(99, 102, 241, 0.28) 0%, transparent 55%),
           radial-gradient(100% 90% at 85% 88%, rgba(56, 189, 248, 0.18) 0%, transparent 55%),
           linear-gradient(150deg, #181c30 0%, #111525 100%);
       }
-      html.studio[data-backdrop='midnight'] #stage {
-        background:
+      html.studio[data-backdrop='midnight'] {
+        --studio-bg:
           radial-gradient(110% 90% at 50% 0%, #1f2430 0%, transparent 65%),
           linear-gradient(160deg, #111318 0%, #090b0f 100%);
+      }
+      html.studio #stage {
+        background: var(--studio-bg, #f4f4f6);
       }
       html.studio[data-backdrop='none'],
       html.studio[data-backdrop='none'] body,

@@ -115,10 +115,22 @@ export const CALLOUT_SURFACES = ['glass', 'light-glass', 'backdrop', 'scrim', 's
 export type CalloutSurface = (typeof CALLOUT_SURFACES)[number];
 export const CALLOUT_SIZES = ['small', 'medium', 'large', 'xlarge'] as const;
 export type CalloutSize = (typeof CALLOUT_SIZES)[number];
-/** Default fade-in and fade-out duration (seconds) for callouts and drop-in titles. */
-export const DEFAULT_CALLOUT_FADE = 0.35;
+/** Default keystroke badge placement in studio mode (opposite lower-right callouts). */
+export const DEFAULT_BADGE_POSITION: BadgePosition = 'bottom-left';
+/** Default keystroke badge scale: compact dark keycaps in studio mode. */
+export const DEFAULT_BADGE_SIZE: BadgeSize = 'medium';
+/** Default callout placement (lower-right, clear of center content and bottom-left keycaps). */
+export const DEFAULT_CALLOUT_POSITION: CalloutPosition = 'lower-right';
+/** Default callout surface: neutral dark translucent frosted glass. */
+export const DEFAULT_CALLOUT_SURFACE: CalloutSurface = 'glass';
+/** Default callout typographic and pane scale. */
+export const DEFAULT_CALLOUT_SIZE: CalloutSize = 'medium';
+/** Default fade-in and fade-out duration (seconds) for cubic-eased callouts and title cards. */
+export const DEFAULT_CALLOUT_FADE = 0.5;
 /** Default corner radius (CSS pixels) for callout panes: 0 draws crisp square corners. */
 export const DEFAULT_CALLOUT_RADIUS = 0;
+/** Default height (CSS pixels) for a trailing title-bar mark, matching macOS accessories. */
+export const DEFAULT_TITLE_BAR_MARK_HEIGHT = 13;
 
 /** Studio presentation and selective overlay configuration carried in `StageData`. */
 export interface StudioConfig {

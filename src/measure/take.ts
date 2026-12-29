@@ -93,7 +93,11 @@ export function stepWindows(records: readonly TrackRecord[]): StepWindow[] {
     const from = begin.t * 1000;
     const next = begins[index + 1];
     const to = ends.get(begin.step) ?? (next === undefined ? end : next.t * 1000);
-    const inStep = sent.filter((event) => event.t * 1000 >= from && event.t * 1000 < to);
+    const inStep = sent.filter((event) =>
+      event.step !== undefined
+        ? event.step === begin.step
+        : event.t * 1000 >= from && event.t * 1000 < to,
+    );
     const input = inStep.find((event) => event.type !== POINTER_MOVE);
     const pointer = inStep[0];
     const [anchor, anchorMs]: [AnchorKind, number] =

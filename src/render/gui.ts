@@ -115,7 +115,7 @@ export async function startGuiStageServer(
     readFile(file).then(
       (body) => {
         response.writeHead(200, {
-          'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
+          'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
           'cache-control': 'no-store',
         });
         response.end(body);
@@ -612,6 +612,7 @@ export function guiCompose(settings: {
       calloutRadius: settings.stage.callout_radius,
       calloutFade: settings.stage.callout_fade,
       accent: settings.stage.accent,
+      titleBarMarkHeight: settings.stage.title_bar_mark_height,
       chapters: settings.stage.chapters,
       title: settings.stage.title,
       cursorIdleSeconds: settings.stage.cursor_idle_seconds,

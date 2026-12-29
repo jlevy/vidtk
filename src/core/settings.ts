@@ -18,16 +18,17 @@ import { CAPTION_SECONDS } from './composition.js';
 import {
   BADGE_POSITIONS,
   BADGE_SIZES,
-  type BadgePosition,
-  type BadgeSize,
   CALLOUT_POSITIONS,
   CALLOUT_SIZES,
   CALLOUT_SURFACES,
-  type CalloutPosition,
-  type CalloutSize,
-  type CalloutSurface,
+  DEFAULT_BADGE_POSITION,
+  DEFAULT_BADGE_SIZE,
   DEFAULT_CALLOUT_FADE,
+  DEFAULT_CALLOUT_POSITION,
   DEFAULT_CALLOUT_RADIUS,
+  DEFAULT_CALLOUT_SIZE,
+  DEFAULT_CALLOUT_SURFACE,
+  DEFAULT_TITLE_BAR_MARK_HEIGHT,
   LOOK,
   STAGE_BACKDROPS,
   STAGE_STYLES,
@@ -263,30 +264,30 @@ export const DEFAULTS = {
     captions: null as boolean | null,
     /** Show keystroke badges; null inherits `video.overlays`. */
     badges: null as boolean | null,
-    /** Where keystroke badges sit on the window (`bottom-right`, `bottom-center`, `bottom-left`, `top-right`, `top-center`, `top-left`, `center`). */
-    badges_position: 'bottom-right' as BadgePosition,
+    /** Where keystroke badges sit on the window (`bottom-left`, `bottom-right`, `bottom-center`, `top-right`, `top-center`, `top-left`, `center`). */
+    badges_position: DEFAULT_BADGE_POSITION,
     /** Keystroke badge scale (`small`, `medium`, `large`, `xlarge`). */
-    badges_size: 'medium' as BadgeSize,
+    badges_size: DEFAULT_BADGE_SIZE,
     /** Keystroke badge corner radius in CSS pixels (0 for square); null uses the size tier's default. */
     badges_radius: null as number | null,
     /** Show callout panes and drop-in titles; null inherits `video.overlays`. */
     callouts: null as boolean | null,
-    /** Default callout placement (`center`, `lower-center`, `bottom-center`, `upper-center`, `top-center`, `lower-left`, `lower-right`). */
-    callout_position: 'lower-center' as CalloutPosition,
+    /** Default callout placement (`lower-right`, `lower-center`, `center`, `bottom-center`, `upper-center`, `top-center`, `lower-left`). */
+    callout_position: DEFAULT_CALLOUT_POSITION,
     /** Default callout surface (`glass`, `light-glass`, `backdrop`, `scrim`, `solid`). */
-    callout_surface: 'glass' as CalloutSurface,
+    callout_surface: DEFAULT_CALLOUT_SURFACE,
     /** Default callout scale (`small`, `medium`, `large`, `xlarge`). */
-    callout_size: 'medium' as CalloutSize,
+    callout_size: DEFAULT_CALLOUT_SIZE,
     /** Default corner radius (CSS pixels) of callout panes; 0 draws crisp square corners. */
     callout_radius: DEFAULT_CALLOUT_RADIUS,
     /** Default seconds a callout takes to fade in, and again to fade out. */
     callout_fade: DEFAULT_CALLOUT_FADE,
-    /** Optional hex accent color (e.g. `#9C62D5`) for studio callout eyebrows; null stays monochrome. */
+    /** Optional hex accent color (e.g. `#6366F1`) for studio callout eyebrows; null stays monochrome. */
     accent: null as string | null,
     /** Optional path (relative to scenario) to a trailing mark image placed on a framed window's title bar. */
     title_bar_mark: null as string | null,
     /** Height in CSS pixels for `stage.title_bar_mark` (default 13 pt, matching macOS title-bar accessories). */
-    title_bar_mark_height: 13,
+    title_bar_mark_height: DEFAULT_TITLE_BAR_MARK_HEIGHT,
     /** Show chapter headings; null inherits `video.overlays`. */
     chapters: null as boolean | null,
     /** Show the scenario title; null inherits `video.overlays` in classic and is off in studio. */
@@ -559,7 +560,7 @@ const Stage = z
     callout_fade: z.number().min(0).max(5).default(D.stage.callout_fade),
     accent: z
       .string()
-      .regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, 'a hex color such as #9C62D5')
+      .regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, 'a hex color such as #6366F1')
       .nullable()
       .default(D.stage.accent),
     title_bar_mark: z.string().min(1).nullable().default(D.stage.title_bar_mark),

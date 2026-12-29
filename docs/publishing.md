@@ -36,8 +36,8 @@ token.
 
 ## One-Time Setup
 
-The repository and npm package maintainers do this before the first release (vt-5ffz,
-vt-tx6t, and vt-u6qx).
+The repository and npm package maintainers configure these once (completed before the
+initial `0.1.2` release; tracked in vt-5ffz, vt-tx6t, and vt-u6qx).
 
 1. In GitHub **Settings → Rulesets**, protect `main` against force pushes and deletion.
    Create one active tag ruleset for `v*` that restricts creation to release maintainers
@@ -52,52 +52,17 @@ vt-tx6t, and vt-u6qx).
    The workflow’s `gh release create` uploads the assets to a draft before publishing
    it. Once published, GitHub protects the tag and the assets.
    [GitHub CLI release creation](https://cli.github.com/manual/gh_release_create)
+4. On npmjs.com, configure a GitHub Actions trusted publisher for `vidtk-cli` with owner
+   `jlevy`, repository `vidtk`, workflow filename `release.yml`, and environment `npm`,
+   allowing direct `npm publish` and requiring 2FA with tokens disabled.
+   [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 
-## First npm Release
-
-The protected `v0.1.0` and `v0.1.1` tags record earlier attempts.
-Both runs ended before npm publication.
-
-1. Prepare `0.1.2` using [Each Release](#each-release).
-   This version goes to `latest`. A prerelease such as `0.1.2-alpha.1` would use `next`.
-   Wait for the final commit’s CI, including the native macOS recording.
-   Rehearse that commit and retain the validated tarball and manifest.
-2. If the npm name still returns 404, reserve it from the maintainer’s npm session using
-   `npm stage publish` with npm 11.15.0 or newer and Node 22.14.0 or newer.
-   Stage a minimal public package named `vidtk-cli` at a separate version such as
-   `0.0.1-bootstrap.0` with `--tag bootstrap --provenance=false`. Keep it unapproved.
-   npm creates a public `0.0.0-stage` placeholder.
-   The staged tarball stays private and its version stays reserved until it is approved
-   or rejected. [npm staged publishing](https://docs.npmjs.com/staged-publishing/)
-3. On the package settings page, add a GitHub Actions trusted publisher with owner
-   `jlevy`, repository `vidtk`, workflow filename `release.yml`, and environment `npm`.
-   Explicitly allow direct `npm publish`, which the workflow calls.
-   Set **Publishing access** to require two-factor authentication and disallow tokens.
-   Create the connection when the release is ready to tag.
-   Its first successful trusted publish must complete within two days.
-   A rehearsal and a run that finds identical bytes already on npm both skip that
-   publish. [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
-4. Confirm that GitHub reports immutable releases enabled, then push the protected tag
-   on the rehearsed commit.
-   The tag run builds its own tarball.
-   At the `npm` environment review, compare its package version, commit, tarball
-   SHA-256, SRI, and size to the rehearsal.
-   The manifest’s run URL differs between runs.
-   If the bytes differ, withhold approval and investigate the toolchain and the build
-   inputs before publishing.
-5. After the run succeeds, verify that npm’s `latest` points to `0.1.2`, its provenance
-   identifies the release commit and workflow, and the registry serves the same
-   integrity as the release manifest.
-   Confirm GitHub marks the release immutable, check its downloaded assets against the
-   rehearsed tarball, then install the exact npm version from an empty directory.
-   Reject the unused bootstrap stage with maintainer 2FA. FDU and Metabrowser can adopt
-   the npm version in separate changes after their demo checks pass.
-
-The release workflow pins Node and its bundled npm version.
-The package job records both versions in its log.
+The release workflow pins Node and its bundled npm version (`RELEASE_NODE_VERSION` and
+`RELEASE_NPM_VERSION` in `release.yml`). The package and publish jobs verify and record
+both versions in their logs.
 
 Renaming `release.yml` or the `npm` environment breaks publishing until the trusted
-publisher is updated to match.
+publisher on npmjs.com is updated to match.
 
 ## Rehearse
 
@@ -115,16 +80,21 @@ and skips the two publishing jobs.
 
 2. Run `npm version <version> --no-git-tag-version --ignore-scripts` to update
    `package.json` and `package-lock.json`. Update the `vidtk-cli@<version>` pins in
-   `skills/vidtk/SKILL.md` and `README.md`. A test requires the skill’s pin to equal the
-   package version.
+   `skills/vidtk/SKILL.md`, `README.md`, and `examples/terminal/record-a-demo.yaml`. A
+   test (`tests/skill.test.ts`) requires the skill’s pin to equal the package version.
 
-3. Merge to `main`, wait for CI on that commit to pass, and rehearse it.
+3. Open a release-preparation pull request, merge it to `main`, wait for CI on that
+   commit to pass, and rehearse it via Actions → Release → Run workflow.
 
 4. Tag that exact commit and push the tag:
 
    ```sh
    git tag v<version> <sha> && git push origin v<version>
    ```
+
+   At the `npm` environment approval gate, compare the tag run’s package version,
+   commit, tarball SHA-256, SRI, and size against the rehearsal artifact before
+   approving.
 
 5. The workflow ends by checking the registry and an install itself.
    To look by hand: `npm view vidtk-cli@<version> dist.attestations` and

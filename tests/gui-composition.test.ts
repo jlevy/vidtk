@@ -356,7 +356,7 @@ describe('composeStage annotations', () => {
     ]);
   });
 
-  it('forwards callout images, title-bar marks, and stage accent into StageData', () => {
+  it('forwards callout images, title-bar marks, height overrides, and stage accent into StageData', () => {
     const stage = compose(
       [
         { t: 0.1, kind: 'title_bar', top: 32, file: 'bar-1.png' },
@@ -364,7 +364,7 @@ describe('composeStage annotations', () => {
           t: 0,
           kind: 'callout',
           step: 0,
-          wordmark: 'Metabrowser',
+          wordmark: 'SampleApp',
           title: 'Hello',
           image: 'asset-abcdef012345.png',
           image_height: 92,
@@ -381,7 +381,8 @@ describe('composeStage annotations', () => {
             padding: 36,
             captions: false,
             badges: true,
-            accent: '#9C62D5',
+            accent: '#6366F1',
+            titleBarMarkHeight: 18,
             chapters: false,
             title: false,
             cursorIdleSeconds: null,
@@ -391,14 +392,21 @@ describe('composeStage annotations', () => {
     );
     assert.deepEqual(stage.windowFrame?.mark, {
       file: join('frames', 'asset-1234567890ab.svg'),
-      height: 13,
+      height: 18,
     });
-    assert.equal(stage.studio?.accent, '#9C62D5');
+    assert.equal(stage.studio?.accent, '#6366F1');
     const first = stage.callouts?.[0];
     assert.ok(first !== undefined);
-    assert.equal(first.wordmark, 'Metabrowser');
+    assert.equal(first.wordmark, 'SampleApp');
     assert.equal(first.image, join('frames', 'asset-abcdef012345.png'));
     assert.equal(first.imageHeight, 92);
+    // Without a stage override, the take's recorded title-bar mark height is preserved.
+    const defaultHeight = compose(
+      [{ t: 0.1, kind: 'title_bar', top: 32, file: 'bar-1.png' }, END],
+      { 'bar-1.png': BYTES.bar },
+      { take: { ...TAKE, title_bar_mark: { file: 'asset-1234567890ab.svg', height: 13 } } },
+    );
+    assert.equal(defaultHeight.windowFrame?.mark?.height, 13);
   });
 });
 

@@ -4,7 +4,7 @@
  * Metabrowser's gui-demo (`core/check.mjs`).
  */
 
-import { existsSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { dirname, extname, isAbsolute, resolve } from 'node:path';
 import type { GuiBackendName } from '../backends/camera.js';
 import {
@@ -49,18 +49,45 @@ function references(step: GuiStep): [string, string, 'targets' | 'waits'][] {
   return found;
 }
 
-const STAGE_IMAGE_EXTENSIONS = new Set(['.png', '.svg', '.webp', '.jpg', '.jpeg']);
+/** Image formats accepted for staged callout logos and framed title-bar marks. */
+export const STAGE_IMAGE_EXTENSIONS: ReadonlySet<string> = new Set([
+  '.png',
+  '.svg',
+  '.webp',
+  '.jpg',
+  '.jpeg',
+]);
 
-function checkStageImage(rawPath: string, scenarioFile: string, where: string): string | null {
+/**
+ * Resolve and validate an image path referenced by `stage.title_bar_mark` or `callout.image`.
+ * Returns the resolved file path, or a descriptive problem message when invalid or missing.
+ */
+export function resolveStageImage(
+  rawPath: string,
+  baseDir: string,
+  where: string,
+): { ok: true; path: string; ext: string } | { ok: false; problem: string } {
   const ext = extname(rawPath).toLowerCase();
   if (!STAGE_IMAGE_EXTENSIONS.has(ext)) {
-    return `${where}: unsupported image extension "${ext || '(none)'}" (use .png, .svg, .webp, or .jpg)`;
+    return {
+      ok: false,
+      problem: `${where}: unsupported image extension "${ext || '(none)'}" (use .png, .svg, .webp, or .jpg)`,
+    };
   }
-  const full = isAbsolute(rawPath) ? rawPath : resolve(dirname(scenarioFile), rawPath);
-  if (!existsSync(full)) {
-    return `${where}: image file not found: ${rawPath}`;
+  const full = isAbsolute(rawPath) ? rawPath : resolve(baseDir, rawPath);
+  const stat = statSync(full, { throwIfNoEntry: false });
+  if (stat === undefined) {
+    return { ok: false, problem: `${where}: image file not found: ${rawPath}` };
   }
-  return null;
+  if (!stat.isFile()) {
+    return { ok: false, problem: `${where}: image path is not a regular file: ${rawPath}` };
+  }
+  return { ok: true, path: full, ext };
+}
+
+function checkStageImage(rawPath: string, scenarioFile: string, where: string): string | null {
+  const checked = resolveStageImage(rawPath, dirname(scenarioFile), where);
+  return checked.ok ? null : checked.problem;
 }
 
 /**

@@ -23,6 +23,8 @@ import {
   captionsEnabled,
   chaptersEnabled,
   CURSOR_ART,
+  DEFAULT_BADGE_POSITION,
+  DEFAULT_BADGE_SIZE,
   eventTimes,
   isStudioStage,
   marginOf,
@@ -160,7 +162,7 @@ async function main(): Promise<void> {
     await titleBarMark.decode();
     place(titleBarMark, {
       height: markHeight,
-      top: (inset - markHeight) / 2,
+      top: Math.max(0, (inset - markHeight) / 2),
     });
     titleBarMark.style.display = 'block';
   }
@@ -173,7 +175,7 @@ async function main(): Promise<void> {
   const showTitle = titleEnabled(data);
   const showBadges = badgesEnabled(data);
   const showCaptions = captionsEnabled(data);
-  const showCallouts = calloutsEnabled(data);
+  const showCallouts = !still && calloutsEnabled(data);
   chapter.style.display = showChapter ? '' : 'none';
   title.style.display = showTitle ? '' : 'none';
   badges.style.display = showBadges ? '' : 'none';
@@ -185,13 +187,14 @@ async function main(): Promise<void> {
   const stageRight = size.width - side - width;
   const stageBottom = size.height - contentTop - height;
   const bareBackdrop = studio && data.studio?.backdrop === 'none';
-  const badgesPosition: BadgePosition = data.studio?.badgesPosition ?? 'bottom-right';
-  const badgesSize = data.studio?.badgesSize ?? 'medium';
+  const badgesPosition: BadgePosition = data.studio?.badgesPosition ?? DEFAULT_BADGE_POSITION;
+  const badgesSize = data.studio?.badgesSize ?? DEFAULT_BADGE_SIZE;
   const badgesRadius = data.studio?.badgesRadius ?? null;
   const customBadgePlacement =
     studio ||
-    (data.studio?.badgesPosition !== undefined && data.studio.badgesPosition !== 'bottom-right') ||
-    (data.studio?.badgesSize !== undefined && data.studio.badgesSize !== 'medium') ||
+    (data.studio?.badgesPosition !== undefined &&
+      data.studio.badgesPosition !== DEFAULT_BADGE_POSITION) ||
+    (data.studio?.badgesSize !== undefined && data.studio.badgesSize !== DEFAULT_BADGE_SIZE) ||
     badgesRadius !== null;
   badges.dataset.position = badgesPosition;
   badges.dataset.size = badgesSize;
