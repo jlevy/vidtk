@@ -3,9 +3,9 @@ type: is
 id: is-01mapn5dg987z7hxrpxyk8wcke
 title: "GUI video polish: studio framing, floating overlays, 1x auto-hiding cursor, key-hold, and smooth scroll"
 kind: feature
-status: in_progress
+status: closed
 priority: 2
-version: 7
+version: 8
 refs:
   - kind: pr
     url: https://github.com/jlevy/vidtk/pull/33
@@ -18,9 +18,14 @@ labels: []
 dependencies: []
 hold: null
 hold_until: null
+review: null
 created_at: 2026-12-25T13:10:08.648Z
-updated_at: 2026-12-29T15:57:00.150Z
+updated_at: 2026-12-29T16:26:28.186Z
 started_at: 2026-12-25T13:11:03.051Z
+closed_at: 2026-12-29T16:26:28.186Z
+close_reason: "Merged PR #33 into main via merge commit."
+resolution: null
+duplicate_of: null
 ---
 Upgrade Vidtk's GUI stage and driver for highly polished demos: crisp macOS-grade cursor SVGs with 1x scale under zoom, click press-dip, idle cursor fade-out, studio backdrop framing and selective floating overlays (keystroke pills + lower-third captions), clean hold_end fade-out, key hold support (e.g. Shift reveal on Chrome and macOS flagsChanged), and configurable smooth scroll.
 
