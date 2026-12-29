@@ -85,7 +85,7 @@ func encode(_ image: CGImage, to url: URL, format: FrameFormat) -> Bool {
 /// write fails, no more frames are accepted and the take reports the first failure.
 final class FrameWriter: @unchecked Sendable {
     private let byteLimit: Int
-    private let frameLimit = 8
+    private let frameLimit: Int
     private let queue: DispatchQueue
     private let group = DispatchGroup()
     private let lock = NSLock()
@@ -93,10 +93,14 @@ final class FrameWriter: @unchecked Sendable {
     private var pendingBytes = 0
     private var firstError: String?
 
+    /// Default limits hold ~0.5 s of 60 fps 2x Retina burst (32 x ~16 MB <= 512 MB) so
+    /// smooth scrolls absorb transient JPEG encode spikes without unbounded memory growth.
     init(queue: DispatchQueue = DispatchQueue(label: "vidtk.frames", qos: .userInitiated, attributes: .concurrent),
-         byteLimit: Int = 256 * 1024 * 1024) {
+         byteLimit: Int = 512 * 1024 * 1024,
+         frameLimit: Int = 32) {
         self.queue = queue
         self.byteLimit = byteLimit
+        self.frameLimit = frameLimit
     }
 
     var failure: String? { lock.withLock { firstError } }

@@ -21,19 +21,30 @@ interface Call {
 function recorder(): { transport: Transport; calls: Call[]; evaluated: string[] } {
   const calls: Call[] = [];
   const evaluated: string[] = [];
+  let stale = false;
   const transport: Transport = {
     send<M extends TransportMethod>(
       method: M,
       params: TransportCalls[M]['params'],
     ): Promise<TransportCalls[M]['result']> {
       calls.push({ method, params: params as unknown as Record<string, unknown> });
+      if (method === 'Page.navigate') {
+        stale = false;
+      }
       return Promise.resolve({ data: '' } as TransportCalls[M]['result']);
     },
     evaluate<T>(expression: string): Promise<T> {
       evaluated.push(expression);
       const answer = (): unknown => {
-        if (expression.startsWith('typeof window.__vidtk')) {
+        if (expression === 'window.__vidtk_stale = true') {
+          stale = true;
           return true;
+        }
+        if (expression === 'window.__vidtk_stale !== true') {
+          return !stale;
+        }
+        if (expression.startsWith('typeof window.__vidtk')) {
+          return expression.includes('__vidtk_stale') ? !stale : true;
         }
         const call = expression.replace('window.__vidtk.', '');
         if (call.startsWith('locate(')) {
@@ -214,6 +225,20 @@ describe('the driver', () => {
     assert.equal(
       wheel.reduce((sum, call) => sum + Number(call.params.deltaY), 0),
       320,
+    );
+  });
+
+  it('reopens a url through about:blank with a stale-document guard', async () => {
+    const { driver: d, calls, evaluated } = driver();
+    await d.reopen('http://127.0.0.1:1/#home');
+    const navigations = calls
+      .filter((call) => call.method === 'Page.navigate')
+      .map((call) => call.params.url);
+    assert.deepEqual(navigations, ['about:blank', 'http://127.0.0.1:1/#home']);
+    assert.ok(evaluated.includes('window.__vidtk_stale = true'));
+    assert.ok(evaluated.includes('window.__vidtk_stale !== true'));
+    assert.ok(
+      evaluated.includes("typeof window.__vidtk === 'object' && window.__vidtk_stale !== true"),
     );
   });
 });

@@ -130,6 +130,7 @@ async function main(): Promise<void> {
   const frame = element('window');
   const content = element('content');
   const titleBar = element('title-bar') as HTMLImageElement;
+  const titleBarMark = element('title-bar-mark') as HTMLImageElement;
   const zoom = element('zoom');
   const pointerLayer = element('pointer-layer');
   const footage = element('footage') as HTMLImageElement;
@@ -139,7 +140,9 @@ async function main(): Promise<void> {
   const caption = element('caption');
   const calloutBackdrop = element('callout-backdrop');
   const callout = element('callout');
+  const calloutImage = element('callout-image') as HTMLImageElement;
   const calloutEyebrow = element('callout-eyebrow');
+  const calloutWordmark = element('callout-wordmark');
   const calloutTitle = element('callout-title');
   const calloutBody = element('callout-body');
   const chapter = element('chapter');
@@ -151,6 +154,19 @@ async function main(): Promise<void> {
   place(frame, { left: side, top, width, height: height + inset });
   place(content, { top: inset, width, height });
   place(titleBar, { width, height: inset });
+  if (data.windowFrame?.mark !== undefined) {
+    const markHeight = data.windowFrame.mark.height;
+    titleBarMark.src = `take/${data.windowFrame.mark.file}`;
+    await titleBarMark.decode();
+    place(titleBarMark, {
+      height: markHeight,
+      top: (inset - markHeight) / 2,
+    });
+    titleBarMark.style.display = 'block';
+  }
+  if (data.studio?.accent) {
+    stage.style.setProperty('--stage-accent', data.studio.accent);
+  }
   frame.classList.toggle('framed', data.windowFrame !== undefined);
   place(footage, { width, height });
   const showChapter = chaptersEnabled(data);
@@ -189,14 +205,14 @@ async function main(): Promise<void> {
     const centerBottom = bareBackdrop && showCaptions ? (prominent ? 78 : 64) : prominent ? 24 : 22;
     switch (position) {
       case 'bottom-right':
-        place(badges, { right: stageRight + edge, bottom: stageBottom + edge });
+        place(badges, { right: stageRight + edge, bottom: stageBottom + (prominent ? 44 : edge) });
         break;
       case 'bottom-center':
         place(badges, { left: side + width / 2, bottom: stageBottom + centerBottom });
         badges.style.transform = 'translateX(-50%)';
         break;
       case 'bottom-left':
-        place(badges, { left: side + edge, bottom: stageBottom + edge });
+        place(badges, { left: side + edge, bottom: stageBottom + (prominent ? 44 : edge) });
         break;
       case 'top-right':
         place(badges, { right: stageRight + edge, top: contentTop + edge });
@@ -278,10 +294,10 @@ async function main(): Promise<void> {
         callout.style.transform = 'translateX(-50%)';
         break;
       case 'lower-left':
-        place(callout, { left: side + 36, bottom: stageBottom + 44 });
+        place(callout, { left: side + 28, bottom: stageBottom + 28 });
         break;
       case 'lower-right':
-        place(callout, { right: stageRight + 36, bottom: stageBottom + 44 });
+        place(callout, { right: stageRight + 28, bottom: stageBottom + 28 });
         break;
     }
   };
@@ -300,6 +316,7 @@ async function main(): Promise<void> {
 
   let shownFrame = -2;
   let shownBar = -2;
+  let shownCalloutImage = '';
   /**
    * Draw one state. Everything but the footage is set at once; a new captured frame is
    * awaited until it is decoded.
@@ -394,8 +411,22 @@ async function main(): Promise<void> {
       callout.dataset.position = activeCallout.position;
       callout.dataset.tone = calloutTone;
       callout.style.borderRadius = usesBackdrop ? '0px' : `${String(activeCallout.radius ?? 0)}px`;
+      if (activeCallout.image) {
+        if (shownCalloutImage !== activeCallout.image) {
+          shownCalloutImage = activeCallout.image;
+          calloutImage.src = `take/${activeCallout.image}`;
+          await calloutImage.decode();
+        }
+        const imageHeight = activeCallout.imageHeight ?? (usesBackdrop ? 88 : 36);
+        calloutImage.style.height = `${String(imageHeight)}px`;
+        calloutImage.style.display = 'block';
+      } else {
+        calloutImage.style.display = 'none';
+      }
       calloutEyebrow.textContent = activeCallout.eyebrow ?? '';
       calloutEyebrow.style.display = activeCallout.eyebrow ? 'block' : 'none';
+      calloutWordmark.textContent = activeCallout.wordmark ?? '';
+      calloutWordmark.style.display = activeCallout.wordmark ? 'block' : 'none';
       calloutTitle.textContent = activeCallout.title ?? '';
       calloutTitle.style.display = activeCallout.title ? 'block' : 'none';
       calloutBody.textContent = activeCallout.body ?? '';

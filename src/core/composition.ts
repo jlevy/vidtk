@@ -40,6 +40,14 @@ import { ofKind, readTrack, type RecordOf } from './track.js';
  */
 export const CAPTION_SECONDS = 2.5;
 
+/**
+ * Slack (seconds) when matching unowned input events to a step on tracks written without
+ * `input.step`: WebKit quantizes `event.timeStamp` to 1 ms while Node records `step.t` at
+ * sub-millisecond precision, so an input dispatched within 1 ms of `step.t` can land
+ * slightly before it on the page clock.
+ */
+export const INPUT_CLOCK_SLACK_S = 0.015;
+
 /** The least time a caption stays on screen: the take's `captions.min_seconds`, or CAPTION_SECONDS. */
 export function captionMinSeconds(take: RecordOf<'take'>): number {
   return take.captions?.min_seconds ?? CAPTION_SECONDS;
@@ -163,6 +171,7 @@ export interface StageComposeOptions {
   calloutSize?: CalloutSize;
   calloutRadius?: number;
   calloutFade?: number;
+  accent?: string | null;
   chapters: boolean | null;
   title: boolean | null;
   cursorIdleSeconds: number | null;
@@ -256,19 +265,45 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
   // A badge for each shortcut a `key` step presses, at the moment the page saw the key go
   // down. Held key steps also carry `until` so the badge stays lit until the key goes up.
   // Typed text shows in the field it is typed into and gets none.
+  // Match by explicit `input.step` ownership first (immune to WebKit's 1 ms `timeStamp`
+  // quantization); fall back to `step.t` with small clock slack for older tracks.
+  const claimedDowns = new Set<RecordOf<'input'>>();
   const keys = begins
     .filter((step) => step.verb === 'key')
     .flatMap((step) => {
       const endT = stepEnd(step.step);
-      const down = inputs.find(
-        (input) => input.type === 'keydown' && input.t >= step.t && input.t <= endT,
-      );
+      const owned = inputs.filter((input) => input.step === step.step);
+      const down =
+        owned.find((input) => input.type === 'keydown') ??
+        inputs.find(
+          (input) =>
+            input.step === undefined &&
+            !claimedDowns.has(input) &&
+            input.type === 'keydown' &&
+            input.t >= step.t &&
+            input.t <= endT,
+        ) ??
+        inputs.find(
+          (input) =>
+            input.step === undefined &&
+            !claimedDowns.has(input) &&
+            input.type === 'keydown' &&
+            input.t >= step.t - INPUT_CLOCK_SLACK_S &&
+            input.t < step.t,
+        );
       if (down === undefined) {
         return [];
       }
-      const up = inputs.find(
-        (input) => input.type === 'keyup' && input.t >= down.t && input.t <= endT,
-      );
+      claimedDowns.add(down);
+      const up =
+        owned.find((input) => input.type === 'keyup' && input.t >= down.t) ??
+        inputs.find(
+          (input) =>
+            input.step === undefined &&
+            input.type === 'keyup' &&
+            input.t >= down.t &&
+            input.t <= endT,
+        );
       const held = up !== undefined && (step.held_seconds !== undefined || up.t - down.t >= 0.15);
       return [{ t: down.t, ...(held ? { until: up.t } : {}), label: String(step.argument) }];
     });
@@ -334,7 +369,10 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
       {
         t0: record.t,
         t1,
+        ...(record.image === undefined ? {} : { image: join('frames', record.image) }),
+        ...(record.image_height === undefined ? {} : { imageHeight: record.image_height }),
         ...(record.eyebrow === undefined ? {} : { eyebrow: record.eyebrow }),
+        ...(record.wordmark === undefined ? {} : { wordmark: record.wordmark }),
         ...(record.title === undefined ? {} : { title: record.title }),
         ...(record.body === undefined ? {} : { body: record.body }),
         position,
@@ -404,6 +442,14 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
               t: index === 0 ? 0 : Math.max(bar.t, 0),
               file: join('frames', bar.file),
             })),
+            ...(take.title_bar_mark === undefined
+              ? {}
+              : {
+                  mark: {
+                    file: join('frames', take.title_bar_mark.file),
+                    height: take.title_bar_mark.height,
+                  },
+                }),
           },
         };
 
@@ -423,6 +469,7 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
       (stageOpt.calloutSize !== undefined && stageOpt.calloutSize !== 'medium') ||
       (stageOpt.calloutRadius !== undefined && stageOpt.calloutRadius !== DEFAULT_CALLOUT_RADIUS) ||
       (stageOpt.calloutFade !== undefined && stageOpt.calloutFade !== DEFAULT_CALLOUT_FADE) ||
+      (stageOpt.accent !== undefined && stageOpt.accent !== null) ||
       stageOpt.chapters !== null ||
       stageOpt.title !== null ||
       stageOpt.cursorIdleSeconds !== null);

@@ -42,6 +42,7 @@ interface MakeOptions extends SettingsFlags {
   webm?: boolean;
   still?: boolean;
   chrome?: string;
+  warmup?: boolean;
 }
 
 export function registerMake(program: Command): void {
@@ -58,7 +59,8 @@ export function registerMake(program: Command): void {
     .option(
       '--chrome <path>',
       'Chrome executable (default: CHROME_PATH, then the usual install places)',
-    );
+    )
+    .option('--no-warmup', 'skip the scenario’s off-camera warmup steps');
   addSettingsOptions(command, { capture: true, budget: true }).action(
     async (scenarioFile: string, opts: MakeOptions, cmd: Command) => {
       const { options, out } = context(cmd);
@@ -215,6 +217,7 @@ async function makeGui(
     out: takeDir,
     backend,
     ...engineOption(backend.name, scenario, opts.chrome),
+    ...(opts.warmup === false ? { warmup: false } : {}),
     log: (line) => {
       out.note(`  ${line}`);
     },

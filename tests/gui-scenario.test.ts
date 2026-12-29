@@ -20,6 +20,7 @@ import {
   guiStepHold,
   parseReference,
   resolveCamera,
+  resolveWarmup,
   stepsFor,
 } from '../src/scenario/gui.js';
 import { loadAnyScenario } from '../src/scenario/load.js';
@@ -226,6 +227,7 @@ steps:
         `
   - callout:
       eyebrow: TOUR
+      wordmark: SampleApp
       title: Intro card
       body: Clean background title
       surface: backdrop
@@ -257,8 +259,10 @@ steps:
   it('refuses invalid callout combinations and stray callout dismissals', () => {
     assert.throws(
       () => load(scenarioText('  - callout: { eyebrow: ONLY_KICKER }')),
-      /at least `title` or `body`/,
+      /at least `wordmark`, `title`, or `body`/,
     );
+    const wordmarkOnly = load(scenarioText('  - callout: { wordmark: BrandName }'));
+    assert.deepEqual(checkScenario(wordmarkOnly, 'chrome'), []);
     assert.throws(
       () => load(scenarioText('  - callout: { title: Both, persist: true, seconds: 2 }')),
       /cannot set both `persist: true` and `seconds`/,
@@ -477,5 +481,62 @@ describe('summarize', () => {
     assert.equal(summary.zooms, 1);
     // 0.5 lead-in + 1 + 2 + 0 holds + 1 tail, plus three keys at the mean pace.
     assert.ok(summary.min_seconds > 4.5 && summary.min_seconds < 5, String(summary.min_seconds));
+    assert.equal(summary.warmup_steps, undefined);
+  });
+
+  it('parses, validates, and summarizes warmup in boolean, array, and object forms', () => {
+    const boolWarmup = load(
+      scenarioText(
+        `
+  - callout: Intro
+    hold: 1
+  - click: tree.row(docs)
+    wait: tree.open(docs)
+`,
+        'warmup: true',
+      ),
+    );
+    const resolvedBool = resolveWarmup(boolWarmup, 'chrome');
+    assert.ok(resolvedBool !== null);
+    assert.equal(resolvedBool.fromScenario, true);
+    assert.equal(resolvedBool.reload, true);
+    assert.equal(resolvedBool.steps.length, 1);
+    assert.equal(summarize(boolWarmup, 'chrome').warmup_steps, 1);
+
+    const listWarmup = load(
+      scenarioText(
+        '  - click: tree.row(docs)',
+        `warmup:
+  - click: tree.row(docs)
+    wait: tree.open(docs)`,
+      ),
+    );
+    const resolvedList = resolveWarmup(listWarmup, 'chrome');
+    assert.ok(resolvedList !== null);
+    assert.equal(resolvedList.fromScenario, false);
+    assert.equal(resolvedList.reload, true);
+    assert.equal(resolvedList.steps.length, 1);
+    assert.equal(summarize(listWarmup, 'chrome').warmup_steps, 1);
+
+    const objWarmup = load(
+      scenarioText(
+        '  - click: tree.row(docs)',
+        `warmup:
+  steps: scenario
+  reload: false
+  timeout: 45`,
+      ),
+    );
+    const resolvedObj = resolveWarmup(objWarmup, 'chrome');
+    assert.ok(resolvedObj !== null);
+    assert.equal(resolvedObj.reload, false);
+    assert.equal(resolvedObj.timeoutSeconds, 45);
+
+    assert.throws(
+      () => load(scenarioText('  - hold: 1', 'warmup:\n  - click: missing.row(a)')),
+      /warmup\.0\.click: no target "missing\.row\(a\)"/,
+    );
+    const badKey = load(scenarioText('  - hold: 1', 'warmup:\n  - key: Hyper'));
+    assert.match(checkScenario(badKey, 'chrome')[0] ?? '', /warmup step 1 key:/);
   });
 });

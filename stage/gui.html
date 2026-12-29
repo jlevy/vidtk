@@ -70,6 +70,15 @@
         top: 0;
         display: none;
       }
+      #title-bar-mark {
+        position: absolute;
+        right: 14px;
+        top: 0;
+        display: none;
+        width: auto;
+        pointer-events: none;
+        z-index: 2;
+      }
       #window.framed #title-bar {
         display: block;
       }
@@ -176,24 +185,24 @@
         font-size: 17px;
       }
       #badges[data-size='large'] {
-        gap: 12px;
+        gap: 10px;
       }
       #badges[data-size='large'] .badge {
-        min-width: 94px;
-        height: 94px;
-        padding: 0 36px;
-        border-radius: var(--badge-radius, 14px);
-        font-size: 46px;
+        min-width: 64px;
+        height: 64px;
+        padding: 0 22px;
+        border-radius: var(--badge-radius, 12px);
+        font-size: 28px;
       }
       #badges[data-size='xlarge'] {
-        gap: 14px;
+        gap: 12px;
       }
       #badges[data-size='xlarge'] .badge {
-        min-width: 112px;
-        height: 112px;
-        padding: 0 44px;
-        border-radius: var(--badge-radius, 16px);
-        font-size: 56px;
+        min-width: 82px;
+        height: 82px;
+        padding: 0 30px;
+        border-radius: var(--badge-radius, 14px);
+        font-size: 38px;
       }
       #caption {
         position: absolute;
@@ -219,13 +228,13 @@
         pointer-events: none;
       }
       #callout-backdrop[data-surface='backdrop'] {
-        background: linear-gradient(155deg, #f8fafc 0%, #e8eef6 100%);
+        background: linear-gradient(155deg, #fafafa 0%, #eceef0 100%);
       }
       html.studio[data-backdrop='mist'] #callout-backdrop[data-surface='backdrop'] {
         background:
-          radial-gradient(120% 90% at 15% 10%, #f8fafc 0%, transparent 55%),
-          radial-gradient(100% 90% at 88% 92%, #dde6f4 0%, transparent 60%),
-          linear-gradient(150deg, #eef2f8 0%, #e1e8f3 100%);
+          radial-gradient(120% 90% at 15% 10%, #ffffff 0%, transparent 55%),
+          radial-gradient(100% 90% at 88% 92%, #e6e7ea 0%, transparent 60%),
+          linear-gradient(150deg, #f5f5f7 0%, #eaebee 100%);
       }
       html.studio[data-backdrop='paper'] #callout-backdrop[data-surface='backdrop'] {
         background:
@@ -277,84 +286,89 @@
         text-align: left;
       }
       #callout[data-size='small'] {
-        min-width: min(440px, calc(100% - 72px));
-        max-width: min(760px, calc(100% - 48px));
-        padding: 22px 36px;
-        gap: 8px;
+        min-width: 0;
+        max-width: min(440px, calc(100% - 64px));
+        padding: 14px 20px;
+        gap: 5px;
       }
       #callout[data-size='medium'] {
-        min-width: min(600px, calc(100% - 72px));
-        max-width: min(980px, calc(100% - 48px));
-        padding: 30px 48px;
-        gap: 12px;
+        min-width: 0;
+        max-width: min(560px, calc(100% - 64px));
+        padding: 18px 26px;
+        gap: 7px;
       }
       #callout[data-size='large'] {
-        min-width: min(720px, calc(100% - 72px));
-        max-width: min(1100px, calc(100% - 48px));
-        padding: 36px 56px;
-        gap: 14px;
+        min-width: 0;
+        max-width: min(680px, calc(100% - 64px));
+        padding: 24px 34px;
+        gap: 9px;
       }
       #callout[data-size='xlarge'] {
-        min-width: min(820px, calc(100% - 72px));
-        max-width: min(1160px, calc(100% - 48px));
-        padding: 44px 64px;
-        gap: 16px;
+        min-width: 0;
+        max-width: min(820px, calc(100% - 64px));
+        padding: 30px 42px;
+        gap: 11px;
+      }
+      #callout[data-position='lower-left'][data-size='medium'],
+      #callout[data-position='lower-right'][data-size='medium'] {
+        max-width: min(500px, calc(100% - 80px));
       }
       #callout[data-surface='glass'] {
-        background: rgba(15, 23, 42, 0.72);
-        border: 1px solid rgba(255, 255, 255, 0.2);
+        background: rgba(24, 24, 27, 0.42);
+        border: 1px solid rgba(255, 255, 255, 0.22);
         box-shadow:
-          0 1px 0 rgba(255, 255, 255, 0.16) inset,
-          0 22px 54px -12px rgba(15, 23, 42, 0.42);
-        backdrop-filter: blur(22px) saturate(1.35);
-        -webkit-backdrop-filter: blur(22px) saturate(1.35);
-        color: #f8fafc;
+          0 1px 0 rgba(255, 255, 255, 0.14) inset,
+          0 10px 26px -10px rgba(0, 0, 0, 0.26);
+        backdrop-filter: blur(7px) saturate(1.05);
+        -webkit-backdrop-filter: blur(7px) saturate(1.05);
+        color: #ffffff;
+        text-shadow: 0 1px 5px rgba(0, 0, 0, 0.48);
       }
       #callout[data-surface='glass'] #callout-eyebrow {
-        color: #93c5fd;
+        color: var(--stage-accent, rgba(228, 228, 231, 0.92));
       }
       #callout[data-surface='glass'] #callout-body {
-        color: rgba(226, 232, 240, 0.9);
+        color: rgba(250, 250, 250, 0.94);
       }
       #callout[data-surface='light-glass'] {
-        background: rgba(255, 255, 255, 0.78);
-        border: 1px solid rgba(15, 23, 42, 0.12);
+        background: rgba(255, 255, 255, 0.58);
+        border: 1px solid rgba(24, 24, 27, 0.14);
         box-shadow:
-          0 1px 0 rgba(255, 255, 255, 0.92) inset,
-          0 22px 52px -12px rgba(15, 23, 42, 0.2);
-        backdrop-filter: blur(22px) saturate(1.3);
-        -webkit-backdrop-filter: blur(22px) saturate(1.3);
-        color: #0f172a;
+          0 1px 0 rgba(255, 255, 255, 0.85) inset,
+          0 12px 30px -10px rgba(0, 0, 0, 0.14);
+        backdrop-filter: blur(8px) saturate(1.05);
+        -webkit-backdrop-filter: blur(8px) saturate(1.05);
+        color: #09090b;
       }
       #callout[data-surface='light-glass'] #callout-eyebrow {
-        color: #1d4ed8;
+        color: var(--stage-accent, #52525b);
       }
       #callout[data-surface='light-glass'] #callout-body {
-        color: #334155;
+        color: #3f3f46;
       }
       #callout[data-surface='solid'][data-tone='light'] {
         background: #ffffff;
-        border: 1px solid rgba(15, 23, 42, 0.1);
-        box-shadow: 0 24px 56px -14px rgba(15, 23, 42, 0.24);
-        color: #0f172a;
+        border: 1px solid rgba(24, 24, 27, 0.12);
+        box-shadow: 0 24px 56px -14px rgba(0, 0, 0, 0.22);
+        color: #09090b;
       }
       #callout[data-surface='solid'][data-tone='light'] #callout-eyebrow {
-        color: #1d4ed8;
+        color: var(--stage-accent, #52525b);
       }
       #callout[data-surface='solid'][data-tone='light'] #callout-body {
-        color: #475569;
+        color: #52525b;
       }
       #callout[data-surface='solid'][data-tone='dark'] {
-        background: #0f172a;
+        background: #18181b;
         border: 1px solid rgba(255, 255, 255, 0.16);
         box-shadow: 0 24px 56px -14px rgba(0, 0, 0, 0.5);
-        color: #f8fafc;
+        color: #fafafa;
       }
       #callout[data-surface='solid'][data-tone='dark'] #callout-eyebrow {
-        color: #93c5fd;
+        color: var(--stage-accent, #d4d4d8);
       }
       #callout[data-surface='solid'][data-tone='dark'] #callout-body {
-        color: #cbd5e1;
+        color: #d4d4d8;
       }
       #callout[data-surface='backdrop'],
       #callout[data-surface='scrim'] {
@@ -362,6 +376,7 @@
         border: none;
         box-shadow: none;
         padding: 16px 36px;
+        gap: 12px;
         max-width: min(1120px, calc(100% - 64px));
       }
       #callout[data-surface='backdrop'][data-size='xlarge'],
@@ -369,118 +384,165 @@
         max-width: min(1180px, calc(100% - 64px));
       }
       #callout[data-surface='backdrop'][data-tone='light'] {
-        color: #0f172a;
+        color: #09090b;
       }
       #callout[data-surface='backdrop'][data-tone='light'] #callout-eyebrow {
-        color: #1d4ed8;
+        color: var(--stage-accent, #52525b);
       }
       #callout[data-surface='backdrop'][data-tone='light'] #callout-body {
-        color: #475569;
+        color: #52525b;
       }
       #callout[data-surface='backdrop'][data-tone='dark'] {
-        color: #f8fafc;
+        color: #fafafa;
       }
       #callout[data-surface='backdrop'][data-tone='dark'] #callout-eyebrow {
-        color: #93c5fd;
+        color: var(--stage-accent, #d4d4d8);
       }
       #callout[data-surface='backdrop'][data-tone='dark'] #callout-body {
-        color: #cbd5e1;
+        color: #d4d4d8;
       }
       #callout[data-surface='scrim'] {
         color: #ffffff;
-        text-shadow: 0 2px 22px rgba(15, 23, 42, 0.5);
+        text-shadow: 0 2px 22px rgba(0, 0, 0, 0.5);
       }
       #callout[data-surface='scrim'] #callout-eyebrow {
-        color: #93c5fd;
+        color: var(--stage-accent, #d4d4d8);
       }
       #callout[data-surface='scrim'] #callout-body {
-        color: rgba(241, 245, 249, 0.94);
+        color: rgba(244, 244, 245, 0.94);
+      }
+      #callout-image {
+        display: none;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        margin-bottom: 6px;
+        filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.16));
       }
       #callout-eyebrow {
-        font-size: 18px;
+        font-size: 13px;
         font-weight: 700;
-        letter-spacing: 0.13em;
+        letter-spacing: 0.12em;
         text-transform: uppercase;
         line-height: 1.2;
       }
       #callout[data-size='small'] #callout-eyebrow {
-        font-size: 15px;
+        font-size: 11.5px;
       }
       #callout[data-size='large'] #callout-eyebrow {
-        font-size: 20px;
+        font-size: 15px;
       }
       #callout[data-size='xlarge'] #callout-eyebrow {
-        font-size: 22px;
+        font-size: 17px;
+      }
+      #callout-wordmark {
+        font-size: 32px;
+        font-weight: 700;
+        font-variant-caps: all-small-caps;
+        letter-spacing: 0.12em;
+        line-height: 1.1;
+        white-space: pre-line;
+      }
+      #callout[data-size='small'] #callout-wordmark {
+        font-size: 25px;
+      }
+      #callout[data-size='large'] #callout-wordmark {
+        font-size: 44px;
+      }
+      #callout[data-size='xlarge'] #callout-wordmark {
+        font-size: 55px;
+      }
+      #callout[data-surface='backdrop'][data-size='small'] #callout-wordmark,
+      #callout[data-surface='scrim'][data-size='small'] #callout-wordmark {
+        font-size: 42px;
+      }
+      #callout[data-surface='backdrop'][data-size='medium'] #callout-wordmark,
+      #callout[data-surface='scrim'][data-size='medium'] #callout-wordmark {
+        font-size: 48px;
+      }
+      #callout[data-surface='backdrop'][data-size='large'] #callout-wordmark,
+      #callout[data-surface='scrim'][data-size='large'] #callout-wordmark {
+        font-size: 66px;
+      }
+      #callout[data-surface='backdrop'][data-size='xlarge'] #callout-wordmark,
+      #callout[data-surface='scrim'][data-size='xlarge'] #callout-wordmark {
+        font-size: 82px;
       }
       #callout-title {
-        font-size: 48px;
+        font-size: 28px;
         font-weight: 700;
-        letter-spacing: -0.025em;
-        line-height: 1.14;
+        letter-spacing: -0.02em;
+        line-height: 1.18;
         white-space: pre-line;
         text-wrap: balance;
       }
       #callout[data-size='small'] #callout-title {
-        font-size: 34px;
+        font-size: 22px;
       }
       #callout[data-size='large'] #callout-title {
-        font-size: 60px;
-        letter-spacing: -0.028em;
+        font-size: 38px;
+        letter-spacing: -0.024em;
       }
       #callout[data-size='xlarge'] #callout-title {
-        font-size: 72px;
-        letter-spacing: -0.03em;
+        font-size: 48px;
+        letter-spacing: -0.028em;
       }
       #callout[data-surface='backdrop'][data-size='small'] #callout-title,
       #callout[data-surface='scrim'][data-size='small'] #callout-title {
-        font-size: 42px;
+        font-size: 36px;
       }
       #callout[data-surface='backdrop'][data-size='medium'] #callout-title,
       #callout[data-surface='scrim'][data-size='medium'] #callout-title {
-        font-size: 58px;
+        font-size: 42px;
+        font-weight: 650;
+        letter-spacing: -0.022em;
       }
       #callout[data-surface='backdrop'][data-size='large'] #callout-title,
       #callout[data-surface='scrim'][data-size='large'] #callout-title {
-        font-size: 74px;
+        font-size: 58px;
         letter-spacing: -0.03em;
       }
       #callout[data-surface='backdrop'][data-size='xlarge'] #callout-title,
       #callout[data-surface='scrim'][data-size='xlarge'] #callout-title {
-        font-size: 88px;
+        font-size: 72px;
         letter-spacing: -0.032em;
       }
       #callout-body {
-        font-size: 30px;
+        font-size: 22px;
         font-weight: 450;
         letter-spacing: -0.01em;
-        line-height: 1.35;
+        line-height: 1.38;
         white-space: pre-line;
         text-wrap: balance;
       }
       #callout[data-size='small'] #callout-body {
-        font-size: 22px;
+        font-size: 17px;
       }
       #callout[data-size='large'] #callout-body {
-        font-size: 38px;
+        font-size: 27px;
       }
       #callout[data-size='xlarge'] #callout-body {
-        font-size: 44px;
+        font-size: 32px;
       }
       #callout[data-surface='backdrop'][data-size='small'] #callout-body,
       #callout[data-surface='scrim'][data-size='small'] #callout-body {
-        font-size: 26px;
+        font-size: 22px;
+        line-height: 1.5;
       }
       #callout[data-surface='backdrop'][data-size='medium'] #callout-body,
       #callout[data-surface='scrim'][data-size='medium'] #callout-body {
-        font-size: 34px;
+        font-size: 26px;
+        line-height: 1.5;
       }
       #callout[data-surface='backdrop'][data-size='large'] #callout-body,
       #callout[data-surface='scrim'][data-size='large'] #callout-body {
-        font-size: 42px;
+        font-size: 32px;
+        line-height: 1.48;
       }
       #callout[data-surface='backdrop'][data-size='xlarge'] #callout-body,
       #callout[data-surface='scrim'][data-size='xlarge'] #callout-body {
-        font-size: 48px;
+        font-size: 38px;
+        line-height: 1.45;
       }
       /*
     Studio stage: soft graded backdrop, crisp layered macOS window shadow, unscaled 1×
@@ -488,13 +550,13 @@
   */
       html.studio,
       html.studio body {
-        background: #eef2f8;
+        background: #f4f4f6;
       }
       html.studio[data-backdrop='mist'] #stage {
         background:
-          radial-gradient(120% 90% at 15% 10%, #f8fafc 0%, transparent 55%),
-          radial-gradient(100% 90% at 88% 92%, #dde6f4 0%, transparent 60%),
-          linear-gradient(150deg, #eef2f8 0%, #e1e8f3 100%);
+          radial-gradient(120% 90% at 15% 10%, #ffffff 0%, transparent 55%),
+          radial-gradient(100% 90% at 88% 92%, #e6e7ea 0%, transparent 60%),
+          linear-gradient(150deg, #f5f5f7 0%, #eaebee 100%);
       }
       html.studio[data-backdrop='paper'] #stage {
         background:
@@ -543,8 +605,8 @@
         filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.28));
       }
       html.studio .ripple {
-        border: 2px solid rgba(31, 111, 235, 0.78);
-        background: rgba(31, 111, 235, 0.12);
+        border: 2px solid rgba(24, 24, 27, 0.52);
+        background: rgba(24, 24, 27, 0.1);
       }
       html.studio #badges {
         gap: 6px;
@@ -556,11 +618,11 @@
         height: 52px;
         padding: 0 18px;
         border-radius: var(--badge-radius, 10px);
-        background: rgba(17, 24, 39, 0.84);
-        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(24, 24, 27, 0.86);
+        border: 1px solid rgba(255, 255, 255, 0.16);
         box-shadow:
-          0 1px 0 rgba(255, 255, 255, 0.12) inset,
-          0 6px 18px rgba(15, 23, 42, 0.24);
+          0 1px 0 rgba(255, 255, 255, 0.1) inset,
+          0 6px 18px rgba(0, 0, 0, 0.24);
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
         font:
@@ -569,7 +631,7 @@
           'SF Pro Text',
           var(--sans);
         letter-spacing: 0.01em;
-        color: #f8fafc;
+        color: #fafafa;
       }
       html.studio #badges[data-size='small'] {
         gap: 6px;
@@ -582,59 +644,54 @@
         font-size: 15px;
       }
       html.studio #badges[data-size='large'] {
-        gap: 14px;
+        gap: 10px;
       }
       html.studio #badges[data-size='large'] .badge {
-        min-width: 94px;
-        height: 94px;
-        padding: 0 36px;
-        border-radius: var(--badge-radius, 14px);
-        background: rgba(15, 23, 42, 0.88);
-        border: 1px solid rgba(255, 255, 255, 0.24);
+        min-width: 64px;
+        height: 64px;
+        padding: 0 22px;
+        border-radius: var(--badge-radius, 12px);
+        background: rgba(24, 24, 27, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.16);
         box-shadow:
-          0 1px 0 rgba(255, 255, 255, 0.22) inset,
+          0 1px 0 rgba(255, 255, 255, 0.14) inset,
           0 -2px 0 rgba(0, 0, 0, 0.28) inset,
-          0 14px 36px rgba(15, 23, 42, 0.36);
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
-        font-size: 46px;
+          0 10px 26px rgba(0, 0, 0, 0.3);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        font-size: 28px;
         font-weight: 700;
         letter-spacing: 0.015em;
       }
       html.studio #badges[data-size='xlarge'] {
-        gap: 16px;
+        gap: 12px;
       }
       html.studio #badges[data-size='xlarge'] .badge {
-        min-width: 112px;
-        height: 112px;
-        padding: 0 44px;
-        border-radius: var(--badge-radius, 16px);
-        background: rgba(15, 23, 42, 0.88);
-        border: 1px solid rgba(255, 255, 255, 0.24);
+        min-width: 82px;
+        height: 82px;
+        padding: 0 30px;
+        border-radius: var(--badge-radius, 14px);
+        background: rgba(24, 24, 27, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.16);
         box-shadow:
-          0 1px 0 rgba(255, 255, 255, 0.22) inset,
+          0 1px 0 rgba(255, 255, 255, 0.14) inset,
           0 -2px 0 rgba(0, 0, 0, 0.3) inset,
-          0 16px 42px rgba(15, 23, 42, 0.4);
-        backdrop-filter: blur(18px);
-        -webkit-backdrop-filter: blur(18px);
-        font-size: 56px;
+          0 14px 34px rgba(0, 0, 0, 0.34);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        font-size: 38px;
         font-weight: 700;
         letter-spacing: 0.015em;
       }
-      html.studio .badge.held {
-        background: rgba(23, 37, 84, 0.9);
-        border-color: rgba(96, 165, 250, 0.92);
-        box-shadow:
-          0 0 0 2px rgba(59, 130, 246, 0.35),
-          0 6px 18px rgba(15, 23, 42, 0.28);
-      }
+      html.studio .badge.held,
       html.studio #badges[data-size='large'] .badge.held,
       html.studio #badges[data-size='xlarge'] .badge.held {
-        background: rgba(23, 37, 84, 0.92);
-        border-color: rgba(96, 165, 250, 0.95);
+        background: rgba(17, 17, 19, 0.92);
+        border: 1px solid rgba(255, 255, 255, 0.22);
         box-shadow:
-          0 0 0 3px rgba(59, 130, 246, 0.38),
-          0 14px 36px rgba(15, 23, 42, 0.38);
+          0 1px 0 rgba(255, 255, 255, 0.16) inset,
+          0 -2px 0 rgba(0, 0, 0, 0.32) inset,
+          0 10px 26px rgba(0, 0, 0, 0.34);
       }
       html.studio #caption {
         z-index: 4;
@@ -735,6 +792,7 @@
       <div id="title"></div>
       <div id="window">
         <img id="title-bar" alt="" />
+        <img id="title-bar-mark" alt="" />
         <div id="content">
           <div id="zoom">
             <img id="footage" alt="" />
@@ -848,7 +906,9 @@
       <div id="caption"></div>
       <div id="callout-backdrop"></div>
       <div id="callout">
+        <img id="callout-image" alt="" />
         <div id="callout-eyebrow"></div>
+        <div id="callout-wordmark"></div>
         <div id="callout-title"></div>
         <div id="callout-body"></div>
       </div>

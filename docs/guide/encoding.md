@@ -297,6 +297,9 @@ changes are settings.
 | `stage.callout_size` | `medium` | `small`, `medium`, `large`, `xlarge` | Default scale for `callout:` panes and titles (`small`, `medium`, `large`, `xlarge`); individual steps can override `callout.size`. |
 | `stage.callout_radius` | `0` | `0`–`16` | Default corner radius in CSS pixels for `callout:` panes (`0` draws crisp square corners); individual steps can override `callout.radius`. |
 | `stage.callout_fade` | `0.35` | 0.2–0.6 | Default seconds a `callout:` takes to fade in, and again to fade out; individual steps can override `fade`, `fade_in`, or `fade_out`. |
+| `stage.accent` | `null` | `#9C62D5` | Optional hex accent colour for studio callout eyebrows; `null` stays monochrome. |
+| `stage.title_bar_mark` | `null` |  | Optional path (relative to the scenario) to a brand mark image drawn at the trailing right edge of a framed window’s title bar. |
+| `stage.title_bar_mark_height` | `13` | 10–20 | Height in CSS pixels for `stage.title_bar_mark` (13 matches macOS title-bar accessories). |
 | `stage.chapters` | `null` | `true`, `false` | Show chapter headings independently of `video.overlays`; `null` inherits `video.overlays`. |
 | `stage.title` | `null` | `true`, `false` | Show the scenario title; `null` inherits `video.overlays` in `classic` and stays off in `studio`. |
 | `stage.cursor_idle_seconds` | `null` | 1–3 | Seconds an idle cursor stays visible before fading out (accelerated when typing or pressing shortcuts). `null` leaves hiding off in `classic` and defaults to 1.8 s in `studio`; `0` disables auto-hiding. |

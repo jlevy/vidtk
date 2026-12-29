@@ -281,6 +281,12 @@ export const DEFAULTS = {
     callout_radius: DEFAULT_CALLOUT_RADIUS,
     /** Default seconds a callout takes to fade in, and again to fade out. */
     callout_fade: DEFAULT_CALLOUT_FADE,
+    /** Optional hex accent color (e.g. `#9C62D5`) for studio callout eyebrows; null stays monochrome. */
+    accent: null as string | null,
+    /** Optional path (relative to scenario) to a trailing mark image placed on a framed window's title bar. */
+    title_bar_mark: null as string | null,
+    /** Height in CSS pixels for `stage.title_bar_mark` (default 13 pt, matching macOS title-bar accessories). */
+    title_bar_mark_height: 13,
     /** Show chapter headings; null inherits `video.overlays`. */
     chapters: null as boolean | null,
     /** Show the scenario title; null inherits `video.overlays` in classic and is off in studio. */
@@ -551,6 +557,13 @@ const Stage = z
     callout_size: z.enum(CALLOUT_SIZES).default(D.stage.callout_size),
     callout_radius: z.number().int().min(0).max(32).default(D.stage.callout_radius),
     callout_fade: z.number().min(0).max(5).default(D.stage.callout_fade),
+    accent: z
+      .string()
+      .regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, 'a hex color such as #9C62D5')
+      .nullable()
+      .default(D.stage.accent),
+    title_bar_mark: z.string().min(1).nullable().default(D.stage.title_bar_mark),
+    title_bar_mark_height: z.number().positive().max(48).default(D.stage.title_bar_mark_height),
     chapters: z.boolean().nullable().default(D.stage.chapters),
     title: z.boolean().nullable().default(D.stage.title),
     cursor_idle_seconds: z.number().min(0).max(60).nullable().default(D.stage.cursor_idle_seconds),

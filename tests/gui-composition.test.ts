@@ -324,6 +324,82 @@ describe('composeStage annotations', () => {
     assert.equal(styled.look.zoom.ramp, 1);
     assert.deepEqual(styled.look.margin, plain.look.margin, 'the rest of the look is the constant');
   });
+
+  it('matches key badges across WebKit 1ms timeStamp quantization via step ownership or clock slack', () => {
+    const stage = compose(
+      [
+        // Legacy track without `input.step`: keydown lands 0.3 ms before `step.t`.
+        { t: 1.0005, kind: 'input', type: 'keydown', key: 't' },
+        { t: 1.0008, kind: 'step', step: 0, phase: 'begin', verb: 'key', argument: 'T' },
+        { t: 1.0025, kind: 'input', type: 'keyup', key: 't' },
+        { t: 1.5, kind: 'step', step: 0, phase: 'end' },
+        // Track with explicit `input.step`: held Shift lands 0.3 ms before `step.t`.
+        { t: 2.0005, kind: 'input', step: 1, type: 'keydown', key: 'Shift' },
+        {
+          t: 2.0008,
+          kind: 'step',
+          step: 1,
+          phase: 'begin',
+          verb: 'key',
+          argument: 'Shift',
+          held_seconds: 1.5,
+        },
+        { t: 3.5005, kind: 'input', step: 1, type: 'keyup', key: 'Shift' },
+        { t: 4.0, kind: 'step', step: 1, phase: 'end' },
+        END,
+      ],
+      {},
+    );
+    assert.deepEqual(stage.keys, [
+      { t: 1.0005, label: 'T' },
+      { t: 2.0005, until: 3.5005, label: 'Shift' },
+    ]);
+  });
+
+  it('forwards callout images, title-bar marks, and stage accent into StageData', () => {
+    const stage = compose(
+      [
+        { t: 0.1, kind: 'title_bar', top: 32, file: 'bar-1.png' },
+        {
+          t: 0,
+          kind: 'callout',
+          step: 0,
+          wordmark: 'Metabrowser',
+          title: 'Hello',
+          image: 'asset-abcdef012345.png',
+          image_height: 92,
+        },
+        END,
+      ],
+      { 'bar-1.png': BYTES.bar },
+      {
+        take: { ...TAKE, title_bar_mark: { file: 'asset-1234567890ab.svg', height: 13 } },
+        options: {
+          stage: {
+            style: 'studio',
+            backdrop: 'mist',
+            padding: 36,
+            captions: false,
+            badges: true,
+            accent: '#9C62D5',
+            chapters: false,
+            title: false,
+            cursorIdleSeconds: null,
+          },
+        },
+      },
+    );
+    assert.deepEqual(stage.windowFrame?.mark, {
+      file: join('frames', 'asset-1234567890ab.svg'),
+      height: 13,
+    });
+    assert.equal(stage.studio?.accent, '#9C62D5');
+    const first = stage.callouts?.[0];
+    assert.ok(first !== undefined);
+    assert.equal(first.wordmark, 'Metabrowser');
+    assert.equal(first.image, join('frames', 'asset-abcdef012345.png'));
+    assert.equal(first.imageHeight, 92);
+  });
 });
 
 describe('composeStage windowFrame', () => {

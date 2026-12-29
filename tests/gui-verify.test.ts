@@ -481,13 +481,14 @@ describe('checkCaptions selective studio override', () => {
 });
 
 describe('checkHygiene callout scanning', () => {
-  it('flags denied words appearing in callout eyebrow, title, or body', () => {
+  it('flags denied words appearing in callout eyebrow, wordmark, title, or body', () => {
     const s = stageOf({
       callouts: [
         {
           t0: 0,
           t1: 2,
           eyebrow: 'PRIVATE',
+          wordmark: 'SecretBrand',
           title: 'SecretCorp overview',
           body: 'Internal preview',
           position: 'center',
@@ -501,9 +502,10 @@ describe('checkHygiene callout scanning', () => {
     const check = checkHygiene(
       records([{ t: 0, kind: 'text', step: 0, when: 'after-wait', title: 'ok', text: 'clean' }]),
       s,
-      { deny: ['SecretCorp'], allow: [] },
+      { deny: ['SecretCorp', 'SecretBrand'], allow: [] },
     );
     assert.equal(check.ok, false);
     assert.match(check.details.join('\n'), /SecretCorp/);
+    assert.match(check.details.join('\n'), /SecretBrand/);
   });
 });

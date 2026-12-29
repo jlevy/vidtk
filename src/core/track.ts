@@ -58,6 +58,7 @@ const KINDS = {
     overlays: z.boolean().optional(),
     busy_selectors: z.array(z.string()).optional(),
     captions: z.looseObject({ min_seconds: z.number().optional() }).optional(),
+    title_bar_mark: z.object({ file: z.string(), height: z.number().positive() }).optional(),
   }),
   step: z.looseObject({
     ...base,
@@ -73,6 +74,7 @@ const KINDS = {
   input: z.looseObject({
     ...base,
     kind: z.literal('input'),
+    step: z.number().int().optional(),
     type: z.string(),
     trusted: z.boolean().optional(),
     x: z.number().optional(),
@@ -83,6 +85,7 @@ const KINDS = {
   sent: z.looseObject({
     ...base,
     kind: z.literal('sent'),
+    step: z.number().int().optional(),
     type: z.string(),
     x: z.number().optional(),
     y: z.number().optional(),
@@ -99,7 +102,10 @@ const KINDS = {
     kind: z.literal('callout'),
     step: z.number().int(),
     out: z.literal(true).optional(),
+    image: z.string().optional(),
+    image_height: z.number().positive().optional(),
     eyebrow: z.string().optional(),
+    wordmark: z.string().optional(),
     title: z.string().optional(),
     body: z.string().optional(),
     position: z.string().optional(),

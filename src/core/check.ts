@@ -4,12 +4,15 @@
  * Metabrowser's gui-demo (`core/check.mjs`).
  */
 
+import { existsSync } from 'node:fs';
+import { dirname, extname, isAbsolute, resolve } from 'node:path';
 import type { GuiBackendName } from '../backends/camera.js';
 import {
   type GuiScenario,
   type GuiStep,
   guiStepHold,
   parseReference,
+  resolveWarmup,
   stepsFor,
 } from '../scenario/gui.js';
 import { keyForCharacter, keyForName } from './keys.js';
@@ -46,6 +49,20 @@ function references(step: GuiStep): [string, string, 'targets' | 'waits'][] {
   return found;
 }
 
+const STAGE_IMAGE_EXTENSIONS = new Set(['.png', '.svg', '.webp', '.jpg', '.jpeg']);
+
+function checkStageImage(rawPath: string, scenarioFile: string, where: string): string | null {
+  const ext = extname(rawPath).toLowerCase();
+  if (!STAGE_IMAGE_EXTENSIONS.has(ext)) {
+    return `${where}: unsupported image extension "${ext || '(none)'}" (use .png, .svg, .webp, or .jpg)`;
+  }
+  const full = isAbsolute(rawPath) ? rawPath : resolve(dirname(scenarioFile), rawPath);
+  if (!existsSync(full)) {
+    return `${where}: image file not found: ${rawPath}`;
+  }
+  return null;
+}
+
 /**
  * Everything about a loaded scenario that can be wrong before anything is filmed, beyond
  * what the schema and the loader already reject: the argument counts of references, keys
@@ -55,6 +72,16 @@ function references(step: GuiStep): [string, string, 'targets' | 'waits'][] {
  */
 export function checkScenario(scenario: GuiScenario, backend: GuiBackendName): string[] {
   const problems: string[] = [];
+  if (scenario.stage.title_bar_mark !== null) {
+    const issue = checkStageImage(
+      scenario.stage.title_bar_mark,
+      scenario.file,
+      `${scenario.file} stage.title_bar_mark`,
+    );
+    if (issue !== null) {
+      problems.push(issue);
+    }
+  }
   if (stepsFor(scenario, backend).length === 0) {
     problems.push(`${scenario.file}: no step runs on ${backend}; each is \`only\` another backend`);
   }
@@ -103,9 +130,15 @@ export function checkScenario(scenario: GuiScenario, backend: GuiBackendName): s
       }
       calloutOpen = true;
     } else if (typeof step.callout === 'object') {
-      for (const field of ['eyebrow', 'title', 'body'] as const) {
+      for (const field of ['eyebrow', 'wordmark', 'title', 'body'] as const) {
         if (step.callout[field]?.trim() === '') {
           problems.push(`${where} callout.${field}: is empty`);
+        }
+      }
+      if (step.callout.image !== undefined) {
+        const issue = checkStageImage(step.callout.image, scenario.file, `${where} callout.image`);
+        if (issue !== null) {
+          problems.push(issue);
         }
       }
       calloutOpen = true;
@@ -121,11 +154,45 @@ export function checkScenario(scenario: GuiScenario, backend: GuiBackendName): s
       zoomed = step.zoom !== 'out';
     }
   });
+  const explicitWarmup = Array.isArray(scenario.warmup)
+    ? scenario.warmup
+    : typeof scenario.warmup === 'object' && Array.isArray(scenario.warmup.steps)
+      ? scenario.warmup.steps
+      : [];
+  explicitWarmup.forEach((step, index) => {
+    if (step.only !== undefined && step.only !== backend) {
+      return;
+    }
+    const where = `${scenario.file} warmup step ${index + 1}`;
+    for (const [field, reference, table] of references(step)) {
+      const { name, args } = parseReference(reference);
+      const specs = scenario.map[table];
+      const want = needed(Object.hasOwn(specs, name) ? specs[name] : undefined);
+      if (args.length < want) {
+        problems.push(`${where} ${field}: ${name} needs ${want} argument(s), got ${args.length}`);
+      }
+    }
+    if (step.key !== undefined) {
+      try {
+        keyForName(typeof step.key === 'string' ? step.key : step.key.hold);
+      } catch (error) {
+        problems.push(`${where} key: ${(error as Error).message}`);
+      }
+    }
+    for (const character of step.type ?? '') {
+      try {
+        keyForCharacter(character);
+      } catch (error) {
+        problems.push(`${where} type: ${(error as Error).message}`);
+      }
+    }
+  });
   return problems;
 }
 
 export interface Summary {
   steps: number;
+  warmup_steps?: number;
   chapters: string[];
   captions: number;
   callouts: number;
@@ -141,6 +208,7 @@ export interface Summary {
  */
 export function summarize(scenario: GuiScenario, backend: GuiBackendName): Summary {
   const steps = stepsFor(scenario, backend);
+  const warmupSteps = resolveWarmup(scenario, backend)?.steps.length ?? 0;
   const pace = averageInterval({ ...DEFAULT_PROFILE, wpm: scenario.typing.wpm });
   let seconds = scenario.lead_in + scenario.tail;
   for (const step of steps) {
@@ -150,6 +218,7 @@ export function summarize(scenario: GuiScenario, backend: GuiBackendName): Summa
   }
   return {
     steps: steps.length,
+    ...(warmupSteps > 0 ? { warmup_steps: warmupSteps } : {}),
     chapters: steps.flatMap((step) => (step.chapter === undefined ? [] : [step.chapter])),
     captions: steps.filter((step) => step.caption !== undefined).length,
     callouts: steps.filter((step) => step.callout !== undefined && step.callout !== 'out').length,

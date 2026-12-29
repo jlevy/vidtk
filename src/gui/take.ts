@@ -31,7 +31,7 @@ import {
   statSync,
 } from 'node:fs';
 import { cpus, loadavg, platform, arch } from 'node:os';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
 import { settingsRecord } from '../backends/terminal/take.js';
 import type { Camera, Capture, GuiBackend } from '../backends/camera.js';
 import { Driver, profiles, type ClockSync } from '../backends/chrome/driver.js';
@@ -49,6 +49,7 @@ import {
   type GuiStep,
   guiStepHold,
   resolveCamera,
+  resolveWarmup,
   stepsFor,
 } from '../scenario/gui.js';
 import { onStop } from './lifecycle.js';
@@ -74,7 +75,7 @@ function describe(step: GuiStep): { verb: string; argument: string } {
         ? 'out'
         : typeof step.callout === 'string'
           ? step.callout
-          : (step.callout.title ?? step.callout.body ?? '');
+          : (step.callout.title ?? step.callout.wordmark ?? step.callout.body ?? '');
     return { verb: 'callout', argument: label };
   }
   return { verb: 'wait', argument: '' };
@@ -131,6 +132,12 @@ export interface StepResult {
   failing?: string[];
 }
 
+export interface WarmupReceipt {
+  steps: number;
+  reload: boolean;
+  seconds: number;
+}
+
 export interface GuiTakeReceipt {
   kind: 'vidtk.gui-take';
   track_version: number;
@@ -150,6 +157,7 @@ export interface GuiTakeReceipt {
   clock: (ClockSync & { epoch_ms: number | null }) | null;
   engine?: Record<string, unknown>;
   capture_host?: string;
+  warmup?: WarmupReceipt;
   duration_seconds: number;
   steps: StepResult[];
   /** Every setting the scenario resolved, each with where its value came from. */
@@ -167,6 +175,8 @@ export interface GuiTakeOptions {
   backend: GuiBackend;
   /** The engine to run, when the user named one (`--chrome`). */
   executable?: string;
+  /** Set false (`--no-warmup`) to skip the scenario's off-camera warmup steps. */
+  warmup?: boolean;
   log?: (line: string) => void;
 }
 
@@ -209,7 +219,10 @@ function takeDestination(out: string): 'absent' | 'empty' | 'take' {
       if (
         frames.every(
           (frame) =>
-            frame.isFile() && /^(?:\d{6,}\.(?:png|jpg)|title-\d{3,}\.png)$/.test(frame.name),
+            frame.isFile() &&
+            /^(?:\d{6,}\.(?:png|jpg)|title-\d{3,}\.png|asset-[0-9a-f]{12}\.(?:png|svg|webp|jpe?g))$/.test(
+              frame.name,
+            ),
         )
       ) {
         continue;
@@ -331,6 +344,140 @@ function hostIdentity(file: string): string | undefined {
   return undefined;
 }
 
+/** Maximum wheel duration (seconds) during scenario-derived warmup so scrolls stay brisk. */
+const WARMUP_MAX_SCROLL_SECONDS = 0.25;
+
+/** Wait for every `opened` readiness wait on `scenario.map` to hold. */
+async function waitOpened(driver: Driver, scenario: GuiScenario): Promise<void> {
+  for (const reference of scenario.map.opened) {
+    const waited = await driver.wait(reference, null);
+    if (!waited.ok) {
+      throw new CliError(
+        `the page opened, but ${reference} did not hold: ${(waited.failing ?? []).join('; ')}`,
+        1,
+      );
+    }
+  }
+}
+
+/**
+ * Run the scenario's off-camera browser warmup in the live filming window before the camera
+ * starts, then cleanly reload `url` when `warmup.reload` is true.
+ */
+async function runWarmup(
+  opened: Session,
+  scenario: GuiScenario,
+  backendName: GuiBackend['name'],
+  log: (line: string) => void,
+): Promise<WarmupReceipt | null> {
+  const warmup = resolveWarmup(scenario, backendName);
+  if (warmup === null || warmup.steps.length === 0) {
+    return null;
+  }
+  const started = Date.now();
+  const p = profiles(scenario);
+  const driver = new Driver(opened, {
+    map: scenario.map,
+    pointer: { seed: scenario.pointer.seed, profile: p.pointer },
+    typing: { seed: scenario.typing.seed, profile: { ...p.typing, wpm: 1200, sigma: 0 } },
+    waitBoundMs: warmup.timeoutSeconds * 1000,
+    stillFrames: scenario.wait.still_frames,
+  });
+  log(`warming up (${String(warmup.steps.length)} step${warmup.steps.length === 1 ? '' : 's'})`);
+  for (const [index, step] of warmup.steps.entries()) {
+    const { verb, argument } = describe(step);
+    const label =
+      `warmup ${String(index + 1)}/${String(warmup.steps.length)} ${verb} ${argument}`.trim();
+    let mark: number | null = null;
+    let heldKey: { name: string; seconds: number } | null = null;
+    const pointed = step.click ?? step.hover;
+    if (pointed !== undefined) {
+      const target = await driver.locate(pointed);
+      await driver.park(target.point);
+      if (step.click !== undefined) {
+        mark = await driver.mark();
+        await driver.press();
+      }
+    } else if (step.key !== undefined) {
+      if (typeof step.key === 'string') {
+        mark = await driver.mark();
+        await driver.key(step.key);
+      } else {
+        mark = await driver.mark();
+        heldKey = { name: step.key.hold, seconds: warmup.fromScenario ? 0 : step.key.seconds };
+        await driver.keyDown(heldKey.name);
+      }
+    } else if (step.type !== undefined) {
+      mark = await driver.type(step.type);
+    } else if (step.scroll !== undefined) {
+      const target = await driver.locate(step.scroll.over);
+      if (step.scroll.move_pointer !== false) {
+        await driver.park(target.point);
+      }
+      mark = await driver.mark();
+      const scrollSeconds = warmup.fromScenario
+        ? Math.min(step.scroll.duration ?? 0.5, WARMUP_MAX_SCROLL_SECONDS)
+        : step.scroll.duration;
+      await driver.scroll(target.point, step.scroll.by, scrollSeconds);
+    }
+    const waitName = step.wait ?? (mark === null ? null : 'settled');
+    try {
+      let readyMs: number | null = null;
+      if (waitName !== null) {
+        const waited = await driver.wait(waitName, mark);
+        if (!waited.ok) {
+          const detail = waited.failing?.length ? `: ${waited.failing.join('; ')}` : '';
+          throw new CliError(`${label}: wait ${waitName} fell back to its bound${detail}`, 1);
+        }
+        if (waited.input !== null && waited.ready != null) {
+          readyMs = round(waited.ready - waited.input);
+        }
+      }
+      log(`${label}${readyMs === null ? '' : `  ${String(readyMs)} ms`}`);
+      if (heldKey !== null) {
+        if (heldKey.seconds > 0) {
+          await driver.clock.sleepUntil(driver.clock.now() + heldKey.seconds * 1000);
+        }
+        const toRelease = heldKey.name;
+        heldKey = null;
+        await driver.keyUp(toRelease);
+        await driver.wait('still', null);
+      }
+    } finally {
+      if (heldKey !== null) {
+        await driver.keyUp(heldKey.name).catch(() => undefined);
+      }
+    }
+    if (!warmup.fromScenario && step.hold !== undefined && step.hold > 0) {
+      await driver.clock.sleepUntil(driver.clock.now() + step.hold * 1000);
+    }
+  }
+  if (warmup.reload) {
+    log(`reloading ${scenario.resolvedUrl}`);
+    await driver.reopen(scenario.resolvedUrl);
+    await waitOpened(driver, scenario);
+  } else {
+    // Discard every input, busy state, and request logged during off-camera warmup so none
+    // of it leaks into the filmed take's track.jsonl.
+    await driver.drain();
+  }
+  const seconds = round((Date.now() - started) / 1000);
+  log(`warmup ok (${String(warmup.steps.length)} steps, ${seconds.toFixed(1)} s)`);
+  return { steps: warmup.steps.length, reload: warmup.reload, seconds };
+}
+
+/** Copy an image asset referenced by a scenario into `frames/` so the take is self-contained. */
+function stageAsset(rawPath: string, scenarioDir: string, framesDir: string): string {
+  const source = isAbsolute(rawPath) ? rawPath : resolve(scenarioDir, rawPath);
+  const ext = extname(source).toLowerCase();
+  const data = readFileSync(source);
+  const hash = createHash('sha256').update(data).digest('hex').slice(0, 12);
+  const file = `asset-${hash}${ext}`;
+  mkdirSync(framesDir, { recursive: true });
+  writeFileAtomic(join(framesDir, file), data);
+  return file;
+}
+
 async function recordGuiTake(
   scenario: GuiScenario,
   options: GuiTakeOptions,
@@ -343,6 +490,14 @@ async function recordGuiTake(
   const spec = resolveCamera(backend.name, scenario.video.camera);
   const camera: Camera | null = backend.camera(spec);
   const framesDir = join(out, 'frames');
+  const scenarioDir = dirname(scenario.file);
+  const stagedTitleBarMark =
+    scenario.stage.title_bar_mark === null
+      ? undefined
+      : {
+          file: stageAsset(scenario.stage.title_bar_mark, scenarioDir, framesDir),
+          height: scenario.stage.title_bar_mark_height,
+        };
   const window = {
     width: scenario.window.width,
     height: scenario.window.height,
@@ -358,6 +513,7 @@ async function recordGuiTake(
   let capture: Capture | null = null;
   let clock: ClockSync | null = null;
   let engine: Record<string, unknown> | null = null;
+  let warmupReceipt: WarmupReceipt | null = null;
   let session: Session | null = null;
   let closeSession: (() => Promise<void>) | null = null;
   const startMs = Date.now();
@@ -372,25 +528,25 @@ async function recordGuiTake(
     session = opened;
     closeSession = onStop(() => opened.close());
     const p = profiles(scenario);
-    const driver = new Driver(opened, {
-      map: scenario.map,
-      pointer: { seed: scenario.pointer.seed, profile: p.pointer },
-      typing: { seed: scenario.typing.seed, profile: p.typing },
-      waitBoundMs: scenario.wait.timeout * 1000,
-      stillFrames: scenario.wait.still_frames,
-    });
+    const makeDriver = (): Driver =>
+      new Driver(opened, {
+        map: scenario.map,
+        pointer: { seed: scenario.pointer.seed, profile: p.pointer },
+        typing: { seed: scenario.typing.seed, profile: p.typing },
+        waitBoundMs: scenario.wait.timeout * 1000,
+        stillFrames: scenario.wait.still_frames,
+      });
+    let driver = makeDriver();
     const scanMs = scenario.wait.scan_interval * 1000;
     try {
       await driver.install();
       await driver.open(scenario.resolvedUrl);
-      for (const reference of scenario.map.opened) {
-        const waited = await driver.wait(reference, null);
-        if (!waited.ok) {
-          throw new CliError(
-            `the page opened, but ${reference} did not hold: ${(waited.failing ?? []).join('; ')}`,
-            1,
-          );
-        }
+      await waitOpened(driver, scenario);
+      warmupReceipt =
+        options.warmup === false ? null : await runWarmup(opened, scenario, backend.name, log);
+      if (warmupReceipt !== null) {
+        // Fresh driver so the filmed take starts with untouched pointer/typing RNG seeds.
+        driver = makeDriver();
       }
       const [startX, startY] = scenario.pointer.start;
       await driver.park({
@@ -406,13 +562,14 @@ async function recordGuiTake(
       track = taken;
       const steps = stepsFor(scenario, backend.name);
       /** Move everything logged so far, by the page and by the driver, onto the track. */
-      const drain = async (): Promise<void> => {
+      const drain = async (step?: number): Promise<void> => {
         const logged = await driver.drain();
+        const owner = step === undefined ? {} : { step };
         for (const { at, ...sent } of logged.sent) {
-          taken.add(at, 'sent', { ...sent });
+          taken.add(at, 'sent', { ...owner, ...sent });
         }
         for (const { t, seen, ...input } of logged.inputs) {
-          taken.add(t, 'input', { ...input, seen_ms: round(seen - t) });
+          taken.add(t, 'input', { ...owner, ...input, seen_ms: round(seen - t) });
         }
         for (const { t, read, ...frame } of logged.frames) {
           taken.add(t, 'page', { ...frame, read_ms: round(read - t) });
@@ -482,7 +639,14 @@ async function recordGuiTake(
           } else if (typeof step.callout === 'string') {
             taken.add(calloutAtMs, 'callout', { step: index, title: step.callout });
           } else {
-            taken.add(calloutAtMs, 'callout', { step: index, ...step.callout });
+            const { image, ...rest } = step.callout;
+            const stagedImage =
+              image === undefined ? undefined : stageAsset(image, scenarioDir, framesDir);
+            taken.add(calloutAtMs, 'callout', {
+              step: index,
+              ...rest,
+              ...(stagedImage === undefined ? {} : { image: stagedImage }),
+            });
           }
         }
         if (step.zoom === 'out') {
@@ -598,7 +762,7 @@ async function recordGuiTake(
           await driver.clock.sleepUntil(driver.clock.now() + hold * 1000);
           await noteText(index, 'after-hold');
         }
-        await drain();
+        await drain(index);
         taken.add(driver.clock.pageNow(), 'step', { step: index, phase: 'end' });
       }
       if (failures.length === 0) {
@@ -699,6 +863,7 @@ async function recordGuiTake(
       : {};
   const about = {
     ...captureHost,
+    ...(stagedTitleBarMark === undefined ? {} : { title_bar_mark: stagedTitleBarMark }),
     kind: 'vidtk.gui-take' as const,
     track_version: TRACK_VERSION,
     ok: failures.length === 0,
@@ -734,6 +899,7 @@ async function recordGuiTake(
             wall_ahead_ms: round(clock.wall_ahead_ms),
           },
     ...(engine === null ? {} : { engine }),
+    ...(warmupReceipt === null ? {} : { warmup: warmupReceipt }),
     duration_seconds: Math.round(duration * 1000) / 1000,
     settings: settingsRecord(scenario.sources),
     env_passed: Object.keys(allowlistedEnv(process.env, scenario.pass_env))

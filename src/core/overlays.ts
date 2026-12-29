@@ -136,6 +136,7 @@ export interface StudioConfig {
   calloutSize?: CalloutSize;
   calloutRadius?: number;
   calloutFade?: number;
+  accent?: string | null;
   chapters: boolean | null;
   title: boolean | null;
   cursorIdleSeconds: number | null;
@@ -146,7 +147,10 @@ export interface StudioConfig {
 export interface StageCallout {
   t0: number;
   t1: number;
+  image?: string;
+  imageHeight?: number;
   eyebrow?: string;
+  wordmark?: string;
   title?: string;
   body?: string;
   position: CalloutPosition;
@@ -158,7 +162,10 @@ export interface StageCallout {
 }
 
 export interface CalloutState {
+  image?: string;
+  imageHeight?: number;
   eyebrow?: string;
+  wordmark?: string;
   title?: string;
   body?: string;
   position: CalloutPosition;
@@ -187,9 +194,14 @@ export interface StageData {
   targets: { t: number; t1: number; step: number; name: string; rect: Rect }[];
   /**
    * When the camera filmed the window's frame: the title bar's height in CSS pixels and
-   * its stills, each shown from `t`. The stage then draws them above the content.
+   * its stills, each shown from `t`, plus an optional trailing brand mark. The stage draws
+   * them above the content.
    */
-  windowFrame?: { top: number; bars: { t: number; file: string }[] };
+  windowFrame?: {
+    top: number;
+    bars: { t: number; file: string }[];
+    mark?: { file: string; height: number };
+  };
   /** Present when studio styling or selective overlay / cursor-idle overrides are active. */
   studio?: StudioConfig;
   look: Look;
@@ -324,9 +336,12 @@ function fade(since: number, seconds: number, fadeIn: number, fadeOut: number): 
   return tidy(Math.max(snap(Math.min(rising, falling, 1), 0.1), 0.1));
 }
 
+/** Studio key badges fade in and out briskly so shortcuts read faster than section titles. */
+const STUDIO_BADGE = { seconds: 1.15, fadeIn: 0.08, fadeOut: 0.2 } as const;
+
 export function badgesAt(stage: StageData, t: number): StageState['badges'] {
-  const { seconds, fadeIn, fadeOut } = stage.look.badge;
   const studio = isStudioStage(stage);
+  const { seconds, fadeIn, fadeOut } = studio ? STUDIO_BADGE : stage.look.badge;
   const result: StageState['badges'] = [];
   for (const key of stage.keys) {
     const baseLife = key.until !== undefined ? key.until - key.t + fadeOut : seconds;
@@ -355,6 +370,16 @@ export function captionAt(stage: StageData, t: number): StageState['caption'] {
   return null;
 }
 
+/** Smooth cubic-eased opacity (in 0.05 steps) so callouts glide in and out gently. */
+function calloutFade(since: number, seconds: number, fadeIn: number, fadeOut: number): number {
+  if (since < 0 || since >= seconds) {
+    return 0;
+  }
+  const rising = fadeIn > 0 ? easeInOut(Math.min(since / fadeIn, 1)) : 1;
+  const falling = fadeOut > 0 ? easeInOut(Math.min((seconds - since) / fadeOut, 1)) : 1;
+  return tidy(Math.max(snap(Math.min(rising, falling, 1), 0.05), 0.05));
+}
+
 export function calloutAt(stage: StageData, t: number): CalloutState | null {
   const callouts = stage.callouts;
   if (callouts === undefined || callouts.length === 0) {
@@ -371,14 +396,17 @@ export function calloutAt(stage: StageData, t: number): CalloutState | null {
       // An outro card with `fade_out: 0` at the end of the take stays lit into `hold_end`.
       opacity =
         callout.fadeIn > 0
-          ? tidy(Math.max(snap(Math.min(since / callout.fadeIn, 1), 0.1), 0.1))
+          ? tidy(Math.max(snap(easeInOut(Math.min(since / callout.fadeIn, 1)), 0.05), 0.05))
           : 1;
     } else {
-      opacity = fade(since, life, callout.fadeIn, callout.fadeOut);
+      opacity = calloutFade(since, life, callout.fadeIn, callout.fadeOut);
     }
     if (opacity > 0) {
       return {
+        ...(callout.image === undefined ? {} : { image: callout.image }),
+        ...(callout.imageHeight === undefined ? {} : { imageHeight: callout.imageHeight }),
         ...(callout.eyebrow === undefined ? {} : { eyebrow: callout.eyebrow }),
+        ...(callout.wordmark === undefined ? {} : { wordmark: callout.wordmark }),
         ...(callout.title === undefined ? {} : { title: callout.title }),
         ...(callout.body === undefined ? {} : { body: callout.body }),
         position: callout.position,

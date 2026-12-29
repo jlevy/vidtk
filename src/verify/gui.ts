@@ -21,7 +21,12 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir, hostname, userInfo } from 'node:os';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { z } from 'zod';
-import { captionMinSeconds, type ComposeOptions, composeStage } from '../core/composition.js';
+import {
+  captionMinSeconds,
+  type ComposeOptions,
+  composeStage,
+  INPUT_CLOCK_SLACK_S,
+} from '../core/composition.js';
 import { spawnSync } from '../core/commands.js';
 import { CliError } from '../core/errors.js';
 import { changedFramesByHash, expectedChangeFrames, firstFrameAtOrAfter } from '../core/frames.js';
@@ -387,7 +392,10 @@ export function checkCursor(
   }
   const details: string[] = [];
   for (const press of presses) {
-    const target = data.targets.findLast((candidate) => candidate.t <= press.t);
+    const target =
+      press.step !== undefined
+        ? data.targets.findLast((candidate) => candidate.step === press.step)
+        : data.targets.findLast((candidate) => candidate.t <= press.t + INPUT_CLOCK_SLACK_S);
     if (target === undefined) {
       details.push(`a press at ${press.t} s has no target before it`);
       continue;
@@ -596,7 +604,9 @@ export function checkHygiene(
         ...data.captions.map((c) => c.text),
         ...data.chapters.map((c) => c.title),
         ...(data.callouts ?? []).flatMap((c) =>
-          [c.eyebrow, c.title, c.body].filter((part): part is string => part !== undefined),
+          [c.eyebrow, c.wordmark, c.title, c.body].filter(
+            (part): part is string => part !== undefined,
+          ),
         ),
       ].join('\n'),
     },
@@ -636,6 +646,7 @@ const StageComposeReceipt = z.strictObject({
   calloutSize: z.enum(CALLOUT_SIZES).default('medium'),
   calloutRadius: z.number().default(DEFAULT_CALLOUT_RADIUS),
   calloutFade: z.number().default(DEFAULT_CALLOUT_FADE),
+  accent: z.string().nullable().default(null),
   chapters: z.boolean().nullable(),
   title: z.boolean().nullable(),
   cursorIdleSeconds: z.number().nullable(),

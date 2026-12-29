@@ -57,7 +57,10 @@ const TYPES: Record<string, string> = {
   '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json',
   '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.webp': 'image/webp',
 };
 
 /** The stage's own files, as built: the page, its script, and the module both share. */
@@ -608,6 +611,7 @@ export function guiCompose(settings: {
       calloutSize: settings.stage.callout_size,
       calloutRadius: settings.stage.callout_radius,
       calloutFade: settings.stage.callout_fade,
+      accent: settings.stage.accent,
       chapters: settings.stage.chapters,
       title: settings.stage.title,
       cursorIdleSeconds: settings.stage.cursor_idle_seconds,

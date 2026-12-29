@@ -67,7 +67,7 @@ Toggle individual overlay channels with `stage.captions`, `stage.badges`,
 `stage.callouts`, `stage.chapters`, and `stage.title`. Configure keystroke pill
 placement, prominence, and corner radius with `stage.badges_position` (`bottom-right`,
 `bottom-center`, `bottom-left`, `top-right`, `top-center`, `top-left`, or `center`),
-`stage.badges_size` (`small`, `medium`, `large`, or `xlarge` — for example
+`stage.badges_size` (`small`, `medium`, `large`, or `xlarge`; for example
 `bottom-center` with `large` for prominent lower-middle shortcuts), and
 `stage.badges_radius` (CSS pixels, `0` for square).
 To hold a key down (for example `Shift` to reveal shortcuts), write
@@ -104,7 +104,7 @@ steps:
   - key: t
     callout:
       title: Visual Treemap
-      body: Size every directory at a glance — press T anytime.
+      body: Size every directory at a glance. Press T anytime.
       surface: glass
       position: lower-center
       seconds: 2.6
@@ -121,12 +121,51 @@ Available surfaces are `glass` (dark translucent frosted pane), `light-glass` (l
 translucent frosted pane), `backdrop` (full-stage clean background matching
 `stage.backdrop`), `scrim` (full-stage blurred dim scrim overlaid on the live app), and
 `solid` (opaque floating card).
-A callout stays until its step ends by default, for an explicit `seconds` duration, or
+Studio overlays stay neutral gray, white, and black by default; set `stage.accent` to a
+hex color (for example `"#9C62D5"`) to tint callout eyebrows with your own brand color.
+Any callout can include a logo or icon via `image:` (and optional `image_height:`) and a
+small-caps brand name via `wordmark:` rendered in the primary ink color above `title:`.
+Framed windows (`video.camera.frame: true`) can place an app mark at the trailing right
+edge of the title bar with `stage.title_bar_mark` and `stage.title_bar_mark_height`. A
+callout stays until its step ends by default, for an explicit `seconds` duration, or
 across steps with `persist: true` until `callout: out`, another `callout`, or the end of
 the take.
 Setting `fade_out: 0` on a final persistent callout keeps an outro card visible
 through `video.hold_end`. Callouts are hidden from `--still` exports, and their text is
 checked by `hygiene`.
+
+### Browser Warmup
+
+Real web apps often pay cold-start costs on the first click: server or disk caches, lazy
+JavaScript bundles, JIT compilation, web fonts, and rendered views.
+Set `warmup:` in a GUI scenario to walk the app in the **exact same live browser or
+`WKWebView` window before the camera starts**, so nothing cold is filmed and warmup
+actions stay out of `track.jsonl`:
+
+```yaml
+# Walk the scenario's own actionable steps off-camera (skipping holds/callouts),
+# then cleanly reload `url` before frame 0:
+warmup: true
+
+# Or run an explicit pre-camera walkthrough using the same targets and waits:
+warmup:
+  - click: nav(Pulls)
+    wait: pulls.ready
+  - click: doc(Diagram)
+    wait: diagram.rendered
+
+# Or configure reload and wait timeout explicitly:
+warmup:
+  steps: scenario   # 'scenario' or an explicit step list
+  reload: true      # true (default) reloads `url` fresh; false stays on the reached UI state
+  timeout: 60       # optional wait timeout (seconds) during warmup
+```
+
+When `reload: true` (the default), vidtk tears down the warmed document cleanly before
+navigating back to `url`, waits for `opened`, resets the seeded pointer and typing RNGs,
+and starts filming from a fresh initial page while keeping the server, HTTP cache,
+compiled scripts, and fonts warm.
+Pass `--no-warmup` to `vidtk take` or `vidtk make` to skip warmup for a single run.
 
 ## The macOS Window
 

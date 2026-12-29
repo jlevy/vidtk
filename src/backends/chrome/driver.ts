@@ -160,8 +160,7 @@ export class Driver implements ClockOwner {
     });
   }
 
-  /** Open `url` and wait, at most the wait bound, for the helper to answer in it. */
-  async open(url: string): Promise<void> {
+  private async navigate(url: string): Promise<void> {
     // Chrome says at once when it could not load the page (`net::ERR_CONNECTION_REFUSED`),
     // where the helper would only be missing after the wait's bound. A transport that says
     // nothing of the kind returns no `errorText`.
@@ -169,23 +168,50 @@ export class Driver implements ClockOwner {
     if (navigated.success && navigated.data.errorText !== undefined) {
       throw new CliError(`could not open ${url}: ${navigated.data.errorText}`, 1);
     }
-    // The helper answers once the new document exists; nothing before that can be asked.
+  }
+
+  private async waitUntil(expression: string, timeoutMessage: string): Promise<void> {
     const deadline = Date.now() + this.options.waitBoundMs;
     for (;;) {
-      const loaded = await this.transport
-        .evaluate<boolean>("typeof window.__vidtk === 'object'")
-        .catch(() => false);
-      if (loaded) {
+      const ready = await this.transport.evaluate<boolean>(expression).catch(() => false);
+      if (ready) {
         return;
       }
       if (Date.now() > deadline) {
-        throw new CliError(
-          `the page helper did not load at ${url} in ${this.options.waitBoundMs / 1000} s`,
-          1,
-        );
+        throw new CliError(timeoutMessage, 1);
       }
       await new Promise((resolve) => setTimeout(resolve, HELPER_POLL_MS));
     }
+  }
+
+  /** Open `url` and wait, at most the wait bound, for the helper to answer in it. */
+  async open(url: string): Promise<void> {
+    await this.navigate(url);
+    // The helper answers once the new document exists; nothing before that can be asked.
+    await this.waitUntil(
+      "typeof window.__vidtk === 'object'",
+      `the page helper did not load at ${url} in ${this.options.waitBoundMs / 1000} s`,
+    );
+  }
+
+  /**
+   * Reload `url` into a brand-new document after off-camera warmup, tearing down any SPA
+   * state left on the previous document (even when `url` matches or differs only by hash)
+   * while keeping the engine's HTTP cache, compiled scripts, and fonts warm.
+   */
+  async reopen(url: string): Promise<void> {
+    await this.transport.evaluate('window.__vidtk_stale = true');
+    await this.navigate('about:blank');
+    await this.waitUntil(
+      'window.__vidtk_stale !== true',
+      `the previous document did not unload before reopening ${url} in ${this.options.waitBoundMs / 1000} s`,
+    );
+    await this.transport.evaluate('window.__vidtk_stale = true');
+    await this.navigate(url);
+    await this.waitUntil(
+      "typeof window.__vidtk === 'object' && window.__vidtk_stale !== true",
+      `the page helper did not load at ${url} in ${this.options.waitBoundMs / 1000} s`,
+    );
   }
 
   /** Call the page helper (`window.__vidtk.<call>`) and return its value. */

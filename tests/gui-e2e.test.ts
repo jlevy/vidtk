@@ -364,6 +364,64 @@ describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
     },
   );
   it(
+    'warms up a real browser session before filming when warmup: true is set',
+    { timeout: 180_000 },
+    async () => {
+      const example = join(dir, 'warmup-e2e');
+      cpSync(join(import.meta.dirname, '..', 'examples', 'chrome'), example, { recursive: true });
+      const port = await freePort();
+      const hitsFile = join(example, 'hits.txt');
+      writeFileSync(
+        join(example, 'serve-counting.mjs'),
+        [
+          "import { appendFileSync } from 'node:fs';",
+          "import { createServer } from 'node:http';",
+          "import { readFileSync } from 'node:fs';",
+          "import { join } from 'node:path';",
+          'const site = process.argv[2];',
+          'const port = Number(process.argv[3]);',
+          `const hits = ${JSON.stringify(hitsFile)};`,
+          'createServer((req, res) => {',
+          "  if (req.url === '/' || req.url === '/index.html') appendFileSync(hits, 'load\\n');",
+          "  const file = req.url === '/' ? 'index.html' : (req.url ?? '/').slice(1);",
+          '  try {',
+          '    const body = readFileSync(join(site, file));',
+          "    const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'text/html';",
+          "    res.writeHead(200, { 'content-type': type });",
+          '    res.end(body);',
+          '  } catch {',
+          '    res.writeHead(404);',
+          '    res.end();',
+          '  }',
+          "}).listen(port, '127.0.0.1');",
+          '',
+        ].join('\n'),
+      );
+      const tour = join(example, 'tour.yaml');
+      const updated = readFileSync(tour, 'utf8')
+        .replaceAll('47321', String(port))
+        .replace('node serve.mjs ', 'node serve-counting.mjs ')
+        .replace('steps:\n', 'warmup: true\nsteps:\n');
+      writeFileSync(tour, updated);
+      const takeOut = join(dir, 'warmup-e2e.take');
+      const took = vidtk(['take', tour, '-o', takeOut, '--json']);
+      assert.equal(took.status, 0, `${took.stderr}\n${took.stdout.slice(0, 4000)}`);
+      const receipt = JSON.parse(took.stdout) as {
+        ok: boolean;
+        warmup?: { steps: number; reload: boolean; seconds: number };
+      };
+      assert.equal(receipt.ok, true);
+      assert.ok(receipt.warmup && receipt.warmup.steps > 0, JSON.stringify(receipt.warmup));
+      assert.equal(receipt.warmup.reload, true);
+      // Warmup opened the page once, then reloaded it before the filmed take.
+      const loads = readFileSync(hitsFile, 'utf8').trim().split('\n');
+      assert.ok(
+        loads.length >= 2,
+        `expected at least 2 document loads, got ${String(loads.length)}`,
+      );
+    },
+  );
+  it(
     'ends a take whose frames cannot be written in an error, with Chrome, its profile, and the server stopped',
     { timeout: 120_000 },
     async () => {
