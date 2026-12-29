@@ -1,1 +1,0 @@
-- The README demo prints and records its own YAML scenario.

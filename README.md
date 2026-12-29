@@ -90,7 +90,7 @@ steps:
   - label: replay
     run: |-
       test -d out/replay ||
-        npx --yes --progress=false vidtk-cli@0.2.0 --quiet \
+        npx --yes --progress=false vidtk-cli@0.3.0 --quiet \
           make record-a-demo.yaml --out out/replay
   - run: |-
       if [ -f out/replay/record-a-demo.mp4 ]; then
@@ -103,7 +103,7 @@ steps:
 ```
 
 ```sh
-npx vidtk-cli@0.2.0 make record-a-demo.yaml
+npx vidtk-cli@0.3.0 make record-a-demo.yaml
 ```
 
 The first video goes in `out/`. The replay goes in `out/replay/`. Vidtk creates the

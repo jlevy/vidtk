@@ -12,7 +12,7 @@ steps:
   - label: replay
     run: |-
       test -d out/replay ||
-        npx --yes --progress=false vidtk-cli@0.2.0 --quiet \
+        npx --yes --progress=false vidtk-cli@0.3.0 --quiet \
           make record-a-demo.yaml --out out/replay
   - run: |-
       if [ -f out/replay/record-a-demo.mp4 ]; then
