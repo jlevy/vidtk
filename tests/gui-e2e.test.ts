@@ -213,6 +213,234 @@ describe.skipIf(!enabled)('GUI make and verify in Chrome (VIDTK_E2E=1)', () => {
     assert.equal(retaken.status, 0, retaken.stderr);
     assert.ok(!existsSync(join(take, METRICS_FILE)), 'no stale metrics beside the new take');
   });
+
+  it(
+    'renders and frame-verifies studio callouts (backdrop, glass, scrim) and lower-middle key badges',
+    { timeout: 120_000 },
+    () => {
+      const take = join(dir, 'callouts.take');
+      const out = join(dir, 'callouts-out');
+      const frames = join(take, 'frames');
+      mkdirSync(frames, { recursive: true });
+      const gen = spawnSync(findProgram('ffmpeg'), [
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=c=white:s=640x400',
+        '-frames:v',
+        '1',
+        join(frames, '0.png'),
+      ]);
+      assert.equal(gen.status, 0, gen.stderr.toString());
+      const logoGen = spawnSync(findProgram('ffmpeg'), [
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=c=0x6366f1:s=32x32',
+        '-frames:v',
+        '1',
+        join(frames, 'asset-abcdef012345.png'),
+      ]);
+      assert.equal(logoGen.status, 0, logoGen.stderr.toString());
+      const records = [
+        {
+          t: 0,
+          kind: 'take',
+          title: 'Callouts',
+          backend: 'chrome',
+          window: { width: 640, height: 400, scale: 1 },
+          overlays: true,
+        },
+        { t: 0, kind: 'frame', file: '0.png' },
+        { t: 0, kind: 'text', step: 0, when: 'start', title: 'Callouts', text: 'clean' },
+        { t: 0, kind: 'step', phase: 'begin', step: 0, verb: 'callout', argument: 'Intro' },
+        {
+          t: 0,
+          kind: 'callout',
+          step: 0,
+          image: 'asset-abcdef012345.png',
+          image_height: 48,
+          eyebrow: 'TOUR',
+          wordmark: 'SampleApp',
+          title: 'Clean Intro',
+          surface: 'backdrop',
+          position: 'center',
+          size: 'large',
+          fade_in: 0,
+          fade_out: 0.3,
+        },
+        { t: 0.8, kind: 'step', phase: 'end', step: 0 },
+        { t: 1.0, kind: 'step', phase: 'begin', step: 1, verb: 'key', argument: 'T' },
+        { t: 1.0, kind: 'sent', step: 1, type: 'keyDown', key: 'T' },
+        { t: 1.02, kind: 'input', step: 1, type: 'keydown', trusted: true, key: 'T' },
+        { t: 1.08, kind: 'sent', step: 1, type: 'keyUp', key: 'T' },
+        { t: 1.1, kind: 'input', step: 1, type: 'keyup', trusted: true, key: 'T' },
+        {
+          t: 1.0,
+          kind: 'callout',
+          step: 1,
+          title: 'Quick Search',
+          body: 'Jump to any file.',
+          surface: 'glass',
+          seconds: 0.9,
+        },
+        { t: 2.0, kind: 'step', phase: 'end', step: 1 },
+        { t: 2.1, kind: 'step', phase: 'begin', step: 2, verb: 'callout', argument: 'Overlaid' },
+        {
+          t: 2.1,
+          kind: 'callout',
+          step: 2,
+          title: 'Overlaid Scrim',
+          surface: 'scrim',
+          position: 'center',
+          persist: true,
+        },
+        { t: 2.5, kind: 'callout', step: 3, out: true },
+        { t: 3.0, kind: 'step', phase: 'end', step: 2 },
+        { t: 3.0, kind: 'end', ok: true },
+      ];
+      writeFileSync(
+        join(take, 'track.jsonl'),
+        `${records.map((r) => JSON.stringify(r)).join('\n')}\n`,
+      );
+      writeFileSync(
+        join(take, 'receipt.json'),
+        JSON.stringify({
+          kind: 'vidtk.gui-take',
+          ok: true,
+          failures: [],
+          title: 'Callouts',
+          backend: 'chrome',
+          duration_seconds: 3,
+          settings: {},
+        }),
+      );
+      // Re-render, deliver web + still, and verify in one step via `make --from`.
+      const scenarioFile = join(dir, 'callouts.vidtk.yaml');
+      writeFileSync(
+        scenarioFile,
+        [
+          'format: vidtk/v1.0',
+          'title: Callouts',
+          'url: http://127.0.0.1:9/',
+          'video: { backend: chrome, fps: 20, hold_end: 0.2 }',
+          'stage:',
+          '  style: studio',
+          '  backdrop: mist',
+          '  accent: "#6366F1"',
+          '  captions: false',
+          'steps:',
+          '  - hold: 1',
+          '',
+        ].join('\n'),
+      );
+      const madeFrom = vidtk([
+        'make',
+        scenarioFile,
+        '--from',
+        take,
+        '--still',
+        '--out',
+        out,
+        '--json',
+      ]);
+      assert.equal(madeFrom.status, 0, `${madeFrom.stderr}\n${madeFrom.stdout.slice(0, 4000)}`);
+      const madeResult = JSON.parse(madeFrom.stdout) as { verify: GuiVerifyResult };
+      assert.equal(madeResult.verify.ok, true, JSON.stringify(madeResult.verify.checks, null, 2));
+      const framesCheck = madeResult.verify.checks.find((c) => c.name === 'frames');
+      assert.equal(framesCheck?.ok, true, framesCheck?.summary);
+      assert.equal(madeResult.verify.checks.find((c) => c.name === 'still')?.ok, true);
+      for (const file of [
+        'callouts.master.mp4',
+        'callouts.mp4',
+        'callouts.mp4.json',
+        'callouts.png',
+        'callouts.png.json',
+      ]) {
+        assert.ok(existsSync(join(out, file)), `${file} missing after make --from`);
+      }
+
+      // `render <take> --settings <scenario>` also restyles the take directly.
+      const restyled = join(out, 'restyled.mp4');
+      const rendered = vidtk([
+        'render',
+        take,
+        '--settings',
+        scenarioFile,
+        '--set',
+        'stage.badges_position=bottom-center',
+        '--set',
+        'stage.badges_size=large',
+        '--output',
+        restyled,
+        '--json',
+      ]);
+      assert.equal(rendered.status, 0, `${rendered.stderr}\n${rendered.stdout.slice(0, 4000)}`);
+      assert.ok(existsSync(restyled));
+    },
+  );
+  it(
+    'warms up a real browser session before filming when warmup: true is set',
+    { timeout: 180_000 },
+    async () => {
+      const example = join(dir, 'warmup-e2e');
+      cpSync(join(import.meta.dirname, '..', 'examples', 'chrome'), example, { recursive: true });
+      const port = await freePort();
+      const hitsFile = join(example, 'hits.txt');
+      writeFileSync(
+        join(example, 'serve-counting.mjs'),
+        [
+          "import { appendFileSync } from 'node:fs';",
+          "import { createServer } from 'node:http';",
+          "import { readFileSync } from 'node:fs';",
+          "import { join } from 'node:path';",
+          'const site = process.argv[2];',
+          'const port = Number(process.argv[3]);',
+          `const hits = ${JSON.stringify(hitsFile)};`,
+          'createServer((req, res) => {',
+          "  if (req.url === '/' || req.url === '/index.html') appendFileSync(hits, 'load\\n');",
+          "  const file = req.url === '/' ? 'index.html' : (req.url ?? '/').slice(1);",
+          '  try {',
+          '    const body = readFileSync(join(site, file));',
+          "    const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'text/html';",
+          "    res.writeHead(200, { 'content-type': type });",
+          '    res.end(body);',
+          '  } catch {',
+          '    res.writeHead(404);',
+          '    res.end();',
+          '  }',
+          "}).listen(port, '127.0.0.1');",
+          '',
+        ].join('\n'),
+      );
+      const tour = join(example, 'tour.yaml');
+      const updated = readFileSync(tour, 'utf8')
+        .replaceAll('47321', String(port))
+        .replace('node serve.mjs ', 'node serve-counting.mjs ')
+        .replace('steps:\n', 'warmup: true\nsteps:\n');
+      writeFileSync(tour, updated);
+      const takeOut = join(dir, 'warmup-e2e.take');
+      const took = vidtk(['take', tour, '-o', takeOut, '--json']);
+      assert.equal(took.status, 0, `${took.stderr}\n${took.stdout.slice(0, 4000)}`);
+      const receipt = JSON.parse(took.stdout) as {
+        ok: boolean;
+        warmup?: { steps: number; reload: boolean; seconds: number };
+      };
+      assert.equal(receipt.ok, true);
+      assert.ok(receipt.warmup && receipt.warmup.steps > 0, JSON.stringify(receipt.warmup));
+      assert.equal(receipt.warmup.reload, true);
+      // Warmup opened the page once, then reloaded it before the filmed take.
+      const loads = readFileSync(hitsFile, 'utf8').trim().split('\n');
+      assert.ok(
+        loads.length >= 2,
+        `expected at least 2 document loads, got ${String(loads.length)}`,
+      );
+    },
+  );
   it(
     'ends a take whose frames cannot be written in an error, with Chrome, its profile, and the server stopped',
     { timeout: 120_000 },

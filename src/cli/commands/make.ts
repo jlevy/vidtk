@@ -4,7 +4,7 @@
  * deliveries are made first and the verdict decides the exit status.
  */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Command } from 'commander';
 import { CliError, EXIT_CHECK_FAILED } from '../../core/errors.js';
@@ -20,6 +20,7 @@ import { verify } from '../../verify/verify.js';
 import { findProgram, requireEncoderFor } from '../../core/tools.js';
 import { context, ensureFonts, positive, stem } from '../lib/context.js';
 import type { GuiBackendName } from '../../backends/camera.js';
+import { isTakeDir, readTakeReceipt } from '../../gui/receipt.js';
 import { guiTake } from '../../gui/take.js';
 import { deliverGui, renderGuiMasterFile, stillGui } from '../../render/gui.js';
 import type { GuiScenario } from '../../scenario/gui.js';
@@ -36,12 +37,14 @@ import {
 
 interface MakeOptions extends SettingsFlags {
   out: string;
+  from?: string;
   idleLimit?: number;
   gif?: boolean;
   webp?: boolean;
   webm?: boolean;
   still?: boolean;
   chrome?: string;
+  warmup?: boolean;
 }
 
 export function registerMake(program: Command): void {
@@ -50,6 +53,10 @@ export function registerMake(program: Command): void {
     .description('take, render, verify, and deliver in one step')
     .argument('<scenario>', 'scenario file: YAML, or Markdown with YAML front matter')
     .option('--out <dir>', 'output directory', 'out')
+    .option(
+      '--from <recording>',
+      're-render, deliver, and verify an existing cast or GUI take without filming again',
+    )
     .option('--idle-limit <seconds>', 'cap time without terminal output in the video', positive)
     .option('--gif', 'also deliver an animated GIF')
     .option('--webp', 'also deliver an animated WebP')
@@ -58,7 +65,8 @@ export function registerMake(program: Command): void {
     .option(
       '--chrome <path>',
       'Chrome executable (default: CHROME_PATH, then the usual install places)',
-    );
+    )
+    .option('--no-warmup', 'skip the scenario’s off-camera warmup steps');
   addSettingsOptions(command, { capture: true, budget: true }).action(
     async (scenarioFile: string, opts: MakeOptions, cmd: Command) => {
       const { options, out } = context(cmd);
@@ -67,6 +75,21 @@ export function registerMake(program: Command): void {
       const loaded = loadAnyScenario(scenarioFile, process.env, overrides);
       if (loaded.backend !== 'terminal' && opts.idleLimit !== undefined) {
         throw new CliError('--idle-limit requires a terminal scenario');
+      }
+      if (opts.from !== undefined) {
+        if (loaded.backend !== 'terminal') {
+          if (!isTakeDir(opts.from)) {
+            throw new CliError(`${opts.from} is not a GUI take directory`);
+          }
+          readTakeReceipt(opts.from);
+        } else {
+          if (!existsSync(opts.from)) {
+            throw new CliError(`cast not found: ${opts.from}`);
+          }
+          if (isTakeDir(opts.from)) {
+            throw new CliError(`${opts.from} is a directory, not an asciicast file`);
+          }
+        }
       }
       // The `deliveries` setting (a channel's, the file's, or the default), then the flags'.
       const flagged: DeliveryName[] = [
@@ -78,8 +101,9 @@ export function registerMake(program: Command): void {
       const profiles = [...new Set([...loaded.scenario.deliveries, ...flagged])];
       const name = stem(scenarioFile);
       const deliveries = profiles.map((p) => join(opts.out, `${name}${PROFILES[p].extension}`));
+      const fromExtra = opts.from === undefined ? {} : { from: opts.from };
       if (loaded.backend !== 'terminal' && opts.dryRun) {
-        guiPlan(out, loaded.backend, loaded.scenario, null, { deliveries });
+        guiPlan(out, loaded.backend, loaded.scenario, null, { deliveries, ...fromExtra });
         return;
       }
       if (!opts.dryRun) {
@@ -103,20 +127,25 @@ export function registerMake(program: Command): void {
             };
       const playbackResult = playback === undefined ? {} : { playback };
       if (opts.dryRun) {
-        printSettings(out, scenario.sources, { deliveries, ...playbackResult });
+        printSettings(out, scenario.sources, { deliveries, ...playbackResult, ...fromExtra });
         return;
       }
-      const cast = join(opts.out, `${name}.cast`);
+      const cast = opts.from ?? join(opts.out, `${name}.cast`);
       const master = join(opts.out, `${name}.master.mp4`);
       // The tree as it was before anything ran: every receipt this make writes records it.
       const source = sourceState(dirname(scenario.file));
       await ensureFonts(out, scenario.terminal.font_family);
-      out.note(`taking ${scenarioFile} (commands run for real)`);
-      const recorded = take(scenarioFile, cast, {
-        quiet: options.quiet || options.json,
-        overrides,
-        source,
-      });
+      let recorded = null;
+      if (opts.from === undefined) {
+        out.note(`taking ${scenarioFile} (commands run for real)`);
+        recorded = take(scenarioFile, cast, {
+          quiet: options.quiet || options.json,
+          overrides,
+          source,
+        });
+      } else {
+        out.note(`re-rendering ${cast} with ${scenarioFile}`);
+      }
       if (playback !== undefined) {
         const original = parseCast(readFileSync(cast, 'utf8'));
         writeFileAtomic(
@@ -134,10 +163,11 @@ export function registerMake(program: Command): void {
         },
       });
       const verified = verify(captureInput, master, scenario.video.fps);
+      const takeResult = recorded === null ? fromExtra : { take: recorded };
       if (!verified.ok) {
         out.result(
           {
-            take: recorded,
+            ...takeResult,
             ...playbackResult,
             capture: captured,
             verify: verified,
@@ -176,28 +206,32 @@ export function registerMake(program: Command): void {
         }
         delivered.push({ video, size: receipt.size, limits: sized });
       }
+      const stepLines =
+        recorded === null
+          ? ''
+          : `\n${recorded.steps
+              .map((s) => `  ${s.label.padEnd(24)} ${s.wall_seconds.toFixed(3)} s`)
+              .join('\n')}`;
       out.result(
         {
-          take: recorded,
+          ...takeResult,
           ...playbackResult,
           capture: captured,
           verify: verified,
           limits,
           deliveries: delivered,
         },
-        `${out.colors.success('made')} ${delivered.map((d) => out.colors.path(d.video)).join(', ')}\n` +
-          recorded.steps
-            .map((s) => `  ${s.label.padEnd(24)} ${s.wall_seconds.toFixed(3)} s`)
-            .join('\n'),
+        `${out.colors.success('made')} ${delivered.map((d) => out.colors.path(d.video)).join(', ')}${stepLines}`,
       );
     },
   );
 }
 
 /**
- * A GUI make: the take, its master, each delivery, then every check, over the take, the
- * master, the web MP4, and the still if one was made. A failed take stops before the
- * render; a failed check leaves the deliveries beside the verdict and exits 1.
+ * A GUI make: the take (or an existing `--from` take), its master, each delivery, then
+ * every check, over the take, the master, the web MP4, and the still if one was made. A
+ * failed take stops before the render; a failed check leaves the deliveries beside the
+ * verdict and exits 1.
  */
 async function makeGui(
   out: Output,
@@ -207,18 +241,25 @@ async function makeGui(
   profiles: readonly DeliveryName[],
   opts: MakeOptions,
 ): Promise<void> {
-  const backend = filmingBackend(backendName, scenario);
-  const takeDir = join(opts.out, `${name}.take`);
+  const takeDir = opts.from ?? join(opts.out, `${name}.take`);
   const master = join(opts.out, `${name}.master.mp4`);
-  out.note(`taking ${scenario.file} on ${backend.name} into ${takeDir}`);
-  const taken = await guiTake(scenario, {
-    out: takeDir,
-    backend,
-    ...engineOption(backend.name, scenario, opts.chrome),
-    log: (line) => {
-      out.note(`  ${line}`);
-    },
-  });
+  let taken;
+  if (opts.from === undefined) {
+    const backend = filmingBackend(backendName, scenario);
+    out.note(`taking ${scenario.file} on ${backend.name} into ${takeDir}`);
+    taken = await guiTake(scenario, {
+      out: takeDir,
+      backend,
+      ...engineOption(backend.name, scenario, opts.chrome),
+      ...(opts.warmup === false ? { warmup: false } : {}),
+      log: (line) => {
+        out.note(`  ${line}`);
+      },
+    });
+  } else {
+    out.note(`re-rendering ${takeDir} with ${scenario.file}`);
+    taken = readTakeReceipt(takeDir);
+  }
   if (!taken.ok) {
     out.result(
       { take: taken, deliveries: [] },

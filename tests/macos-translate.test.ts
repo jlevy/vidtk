@@ -24,7 +24,16 @@ const PUNCTUATION_CODES = [
   'Slash',
   'Backquote',
 ];
-const NAMED_CODES = ['Enter', 'Escape', 'Tab', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'];
+const NAMED_CODES = [
+  'Enter',
+  'Escape',
+  'Tab',
+  'ShiftLeft',
+  'ArrowDown',
+  'ArrowUp',
+  'ArrowRight',
+  'ArrowLeft',
+];
 
 describe('the key table', () => {
   it('has every key the driver presses on a US keyboard', () => {
@@ -114,6 +123,40 @@ describe('translate', () => {
       ignoring: 'k',
       modifiers: ['command'],
     });
+    assert.deepEqual(
+      translate('Input.dispatchKeyEvent', {
+        type: 'rawKeyDown',
+        key: 'Shift',
+        code: 'ShiftLeft',
+        windowsVirtualKeyCode: 16,
+        modifiers: 8,
+      }),
+      {
+        op: 'key',
+        type: 'down',
+        keyCode: 0x38,
+        characters: '',
+        ignoring: '',
+        modifiers: ['shift'],
+      },
+    );
+    assert.deepEqual(
+      translate('Input.dispatchKeyEvent', {
+        type: 'keyUp',
+        key: 'Shift',
+        code: 'ShiftLeft',
+        windowsVirtualKeyCode: 16,
+        modifiers: 0,
+      }),
+      {
+        op: 'key',
+        type: 'up',
+        keyCode: 0x38,
+        characters: '',
+        ignoring: '',
+        modifiers: [],
+      },
+    );
   });
 
   it('refuses a key it has no Mac key code for, naming it', () => {

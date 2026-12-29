@@ -21,6 +21,32 @@ import { parseYaml } from '../core/yaml.js';
 /** The extensions read as Markdown, whose front matter is the document. */
 const MARKDOWN = new Set(['.md', '.markdown']);
 
+/** Supported scenario format identifiers, checked before schema parsing for future upgrades. */
+export const SCENARIO_FORMAT = 'vidtk/v1.0' as const;
+export const SCENARIO_FORMATS = [SCENARIO_FORMAT] as const;
+export type ScenarioFormat = (typeof SCENARIO_FORMATS)[number];
+
+/**
+ * Validate a scenario document's optional `format` identifier before strict schema
+ * parsing so a future version reports an actionable upgrade error instead of field errors.
+ */
+export function checkScenarioFormat(raw: unknown, file: string): ScenarioFormat | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return undefined;
+  }
+  const { format } = raw as { format?: unknown };
+  if (format === undefined) {
+    return undefined;
+  }
+  if (typeof format !== 'string' || !SCENARIO_FORMATS.includes(format as ScenarioFormat)) {
+    throw new CliError(
+      `${file}: unsupported scenario format ${JSON.stringify(format)} ` +
+        `(this vidtk supports ${SCENARIO_FORMATS.join(', ')}); upgrade vidtk or check the format field`,
+    );
+  }
+  return format as ScenarioFormat;
+}
+
 /**
  * The YAML between a Markdown file's opening `---` line and the next `---` (or `...`)
  * line, or a `CliError` when the file does not start with front matter.

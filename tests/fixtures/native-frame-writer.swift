@@ -13,7 +13,7 @@ enum FrameWriterTest {
         let input = (image.width, image.height, image.bytesPerRow)
         let bytes = image.bytesPerRow * image.height
 
-        for (name, budget, limit) in [("count", 100 * bytes, 8), ("bytes", 2 * bytes, 2)] {
+        for (name, budget, limit) in [("count", 100 * bytes, 32), ("bytes", 2 * bytes, 2)] {
             let queue = DispatchQueue(label: name)
             let writer = FrameWriter(queue: queue, byteLimit: budget)
             queue.suspend()

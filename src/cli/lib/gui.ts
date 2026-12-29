@@ -31,8 +31,10 @@ export function guiPlan(
     { ...extra, backend, camera: camera.name, summary, problems },
     [
       '',
-      `${backend} take, ${camera.name} camera: ${summary.steps} steps, at least ` +
-        `${summary.min_seconds} s; ${summary.captions} captions, ${summary.zooms} zooms; ` +
+      `${backend} take, ${camera.name} camera: ${summary.steps} steps` +
+        `${summary.warmup_steps ? ` (${summary.warmup_steps} warmup)` : ''}, at least ` +
+        `${summary.min_seconds} s; ${summary.captions} captions` +
+        `${summary.callouts > 0 ? `, ${summary.callouts} callouts` : ''}, ${summary.zooms} zooms; ` +
         `chapters: ${chapters}`,
       ...problems.map((problem) => `${out.colors.error('problem:')} ${problem}`),
     ],

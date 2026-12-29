@@ -80,6 +80,9 @@ extension Host {
         webView.scrollWheel(with: event)
     }
 
+    /// Virtual key codes of standalone modifier keys, which AppKit delivers as `flagsChanged`.
+    private static let modifierKeyCodes: Set<Int> = [0x37, 0x38, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e]
+
     /// A key down or up: `keyCode` is the Mac virtual key code, `characters` what the key
     /// types with the modifiers held, and `ignoring` what it types without them.
     func key(_ message: [String: Any], in window: HostWindow) throws {
@@ -92,9 +95,25 @@ extension Host {
         guard let code = message["keyCode"] as? Int, (0...0x7f).contains(code) else {
             throw Failure(description: "a key command needs a Mac virtual keyCode")
         }
+        let flags = try modifierFlags(message)
+        if Self.modifierKeyCodes.contains(code) {
+            guard let cg = CGEvent(
+                keyboardEventSource: nil,
+                virtualKey: CGKeyCode(code),
+                keyDown: kind == .keyDown)
+            else { throw Failure(description: "could not make a modifier key event") }
+            cg.type = .flagsChanged
+            cg.flags = CGEventFlags(rawValue: UInt64(flags.rawValue))
+            cg.timestamp = CGEventTimestamp(ProcessInfo.processInfo.systemUptime * 1e9)
+            guard let event = NSEvent(cgEvent: cg) else {
+                throw Failure(description: "could not wrap a modifier key event")
+            }
+            window.inject(event)
+            return
+        }
         eventNumber += 1
         guard let event = NSEvent.keyEvent(
-            with: kind, location: .zero, modifierFlags: try modifierFlags(message),
+            with: kind, location: .zero, modifierFlags: flags,
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
             characters: message["characters"] as? String ?? "",
             charactersIgnoringModifiers: message["ignoring"] as? String ?? "", isARepeat: false,

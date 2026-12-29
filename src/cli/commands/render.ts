@@ -5,12 +5,11 @@
 
 import { rmSync } from 'node:fs';
 import { type Command, Option } from 'commander';
-import { CliError } from '../../core/errors.js';
 import { temporarySibling } from '../../core/fsutil.js';
 import { PROFILE_NAMES, PROFILES, type ProfileName } from '../../core/profiles.js';
 import { type ResolvedSetting, resolveSettings, type Settings } from '../../core/settings.js';
 import { findProgram, requireEncoderFor } from '../../core/tools.js';
-import { isTakeDir, takeBase, takeSettings } from '../../gui/receipt.js';
+import { isTakeDir, readTakeReceipt, takeBase, takeSettings } from '../../gui/receipt.js';
 import { render } from '../../render/capture.js';
 import {
   compositePath,
@@ -127,16 +126,23 @@ export function guiRequest(
 
 /**
  * Render a GUI take: the master, the still, or a delivery derived from a master kept at
- * `--master` or made for it and removed after. The take's own settings are the base; a
- * `--settings` file is refused, since the scenario already chose them.
+ * `--master` or made for it and removed after. Defaults to the settings the take was made
+ * with (`receipt.json`); `--settings <file>` loads settings from a scenario or settings
+ * YAML file instead so stage styling or delivery settings can be iterated without filming
+ * again.
  */
 async function renderTake(out: Output, takeDir: string, opts: RenderOptions): Promise<void> {
-  if (opts.settings !== undefined) {
-    throw new CliError(
-      'a GUI take renders with the settings it was taken with; change one with --set',
-    );
-  }
-  const { settings, sources } = takeSettings(takeDir, flagOverrides(opts));
+  const { settings, sources } =
+    opts.settings === undefined
+      ? takeSettings(takeDir, flagOverrides(opts))
+      : (() => {
+          readTakeReceipt(takeDir);
+          return resolveSettings(
+            readSettingsFile(opts.settings),
+            flagOverrides(opts),
+            opts.settings,
+          );
+        })();
   if (opts.dryRun) {
     printSettings(out, sources);
     return;

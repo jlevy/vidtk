@@ -21,19 +21,30 @@ interface Call {
 function recorder(): { transport: Transport; calls: Call[]; evaluated: string[] } {
   const calls: Call[] = [];
   const evaluated: string[] = [];
+  let stale = false;
   const transport: Transport = {
     send<M extends TransportMethod>(
       method: M,
       params: TransportCalls[M]['params'],
     ): Promise<TransportCalls[M]['result']> {
       calls.push({ method, params: params as unknown as Record<string, unknown> });
+      if (method === 'Page.navigate') {
+        stale = false;
+      }
       return Promise.resolve({ data: '' } as TransportCalls[M]['result']);
     },
     evaluate<T>(expression: string): Promise<T> {
       evaluated.push(expression);
       const answer = (): unknown => {
-        if (expression.startsWith('typeof window.__vidtk')) {
+        if (expression === 'window.__vidtk_stale = true') {
+          stale = true;
           return true;
+        }
+        if (expression === 'window.__vidtk_stale !== true') {
+          return !stale;
+        }
+        if (expression.startsWith('typeof window.__vidtk')) {
+          return expression.includes('__vidtk_stale') ? !stale : true;
         }
         const call = expression.replace('window.__vidtk.', '');
         if (call.startsWith('locate(')) {
@@ -81,6 +92,7 @@ const MAP: TargetMap = {
   regions: {},
   busy: [],
   reading: [],
+  ambient: [],
 };
 
 function driver(seed = 1): { driver: Driver; calls: Call[]; evaluated: string[] } {
@@ -191,5 +203,42 @@ describe('the driver', () => {
     const { driver: d, evaluated } = driver();
     await d.wait('row(docs)', 7);
     assert.ok(evaluated.includes('window.__vidtk.wait("row", ["docs"], 7, 20000)'));
+  });
+
+  it('holds and releases Shift clearing the modifier bit on keyUp, and scrolls smoothly over duration', async () => {
+    const { driver: d, calls } = driver();
+    await d.keyDown('Shift');
+    await d.keyUp('Shift');
+    await d.scroll({ x: 300, y: 300 }, 320, 1.0);
+    const keys = calls.filter((call) => call.method === 'Input.dispatchKeyEvent');
+    assert.equal(keys.length, 2);
+    assert.equal(keys[0]!.params.type, 'rawKeyDown');
+    assert.equal(keys[0]!.params.code, 'ShiftLeft');
+    assert.equal(keys[0]!.params.modifiers, 8);
+    assert.equal(keys[1]!.params.type, 'keyUp');
+    assert.equal(keys[1]!.params.code, 'ShiftLeft');
+    assert.equal(keys[1]!.params.modifiers, 0);
+    const wheel = calls.filter(
+      (call) => call.method === 'Input.dispatchMouseEvent' && call.params.type === 'mouseWheel',
+    );
+    assert.ok(wheel.length >= 20, `expected smooth wheel ticks, got ${wheel.length}`);
+    assert.equal(
+      wheel.reduce((sum, call) => sum + Number(call.params.deltaY), 0),
+      320,
+    );
+  });
+
+  it('reopens a url through about:blank with a stale-document guard', async () => {
+    const { driver: d, calls, evaluated } = driver();
+    await d.reopen('http://127.0.0.1:1/#home');
+    const navigations = calls
+      .filter((call) => call.method === 'Page.navigate')
+      .map((call) => call.params.url);
+    assert.deepEqual(navigations, ['about:blank', 'http://127.0.0.1:1/#home']);
+    assert.ok(evaluated.includes('window.__vidtk_stale = true'));
+    assert.ok(evaluated.includes('window.__vidtk_stale !== true'));
+    assert.ok(
+      evaluated.includes("typeof window.__vidtk === 'object' && window.__vidtk_stale !== true"),
+    );
   });
 });

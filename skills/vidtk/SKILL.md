@@ -88,12 +88,16 @@ paths. A UI inspection can end with the audit and replay evidence.
 
 ## Make a Video
 
-1. Write a scenario: a YAML file of steps, each a `run` (a command, typed and then run
-   for real) or a `comment` (narration).
+1. Write a scenario (conventionally named `*.vidtk.md` with YAML front matter and
+   optional Markdown notes, or `*.vidtk.yaml`, starting with `format: vidtk/v1.0` so
+   scripts are self-describing video scripts; plain `.yaml`/`.md` without `format` also
+   work, and vidtk strips `.vidtk.*` when naming outputs): a YAML document of steps,
+   each a `run` (a command, typed and then run for real) or a `comment` (narration).
    Unknown keys are errors that name the field.
    For a web GUI, `vidtk guide gui` gives the scenario and its target map.
 
    ```yaml
+   format: vidtk/v1.0
    title: "mytool: a first look"
    terminal: { cols: 100, rows: 30 }
    steps:
@@ -102,14 +106,27 @@ paths. A UI inspection can end with the audit and replay evidence.
        hold: 1.5
    ```
 
-2. Pick the channel with `vidtk channels`, then `vidtk make demo.yaml --channel <name>`.
-   Any value a channel sets can be overridden with `--set <path>=<value>` or in the
-   scenario.
+2. For web or native macOS demos (`video.backend: chrome` or `macos`), set
+   `stage.style: studio` for neutral monochrome studio framing (bottom-left compact dark
+   keycaps, lower-right frosted `glass` callouts, unscaled 1x auto-hiding cursor).
+   Add optional brand touches with `stage.accent`, `stage.title_bar_mark`,
+   `callout.image`, and `callout.wordmark`. Use per-step `callout:` for drop-in title
+   cards or frosted panes, `key: { hold: Shift, seconds: ... }` for held keys,
+   `scroll.duration` for smooth scrolls, `warmup:` (or `--no-warmup`) to warm caches in
+   the live browser before frame 0, and `ambient:` in `targets.yaml` for live telemetry
+   widgets.
 
-3. Watch it with `vidtk serve out/demo.cast` (`out/demo.take` for a GUI take), or open
+3. Pick the channel with `vidtk channels`, then
+   `vidtk make demo.vidtk.yaml --channel <name>`. Any value a channel sets can be
+   overridden with `--set <path>=<value>` or in the scenario.
+   To iterate on stage or encoding settings without filming again, preview with
+   `vidtk serve out/demo.take --settings demo.vidtk.md` and re-deliver with
+   `vidtk make demo.vidtk.md --from out/demo.take`.
+
+4. Watch it with `vidtk serve out/demo.cast` (`out/demo.take` for a GUI take), or open
    the delivered files.
 
-4. Follow `vidtk guide <name>` to host and embed it.
+5. Follow `vidtk guide <name>` to host and embed it.
    vidtk talks to no host: it prints each upload or delete as a command and runs none.
    Those change what people can see, so get the user’s yes first.
 

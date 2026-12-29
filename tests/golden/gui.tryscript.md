@@ -86,7 +86,7 @@ chrome take, screencast camera: 6 steps, at least 12.6 s; 1 captions, 1 zooms; c
 ```console
 $ vidtk --json make demo.md --gif --dry-run | node -e 'const r = JSON.parse(require("fs").readFileSync(0)); console.log(r.deliveries.join(" ")); console.log(r.backend, r.camera, JSON.stringify(r.summary), JSON.stringify(r.problems))'
 out/demo.mp4 out/demo.gif
-chrome screencast {"steps":6,"chapters":["Pages","Search"],"captions":1,"zooms":1,"min_seconds":12.6} []
+chrome screencast {"steps":6,"chapters":["Pages","Search"],"captions":1,"callouts":0,"zooms":1,"min_seconds":12.6} []
 ? 0
 ```
 
@@ -113,7 +113,7 @@ $ vidtk make broken.md --dry-run > plan.txt; echo "exit $?"; tail -5 plan.txt
 exit 1
 chrome take, screencast camera: 4 steps, at least 8.8 s; 0 captions, 0 zooms; chapters: none
 problem: [..]broken.md step 1 click: result needs 1 argument(s), got 0
-problem: [..]broken.md step 2 key: "Hyper" is not a key the driver knows (Enter, Escape, Tab, ArrowDown, ArrowUp, ArrowRight, ArrowLeft)
+problem: [..]broken.md step 2 key: "Hyper" is not a key the driver knows (Enter, Escape, Tab, Shift, ArrowDown, ArrowUp, ArrowRight, ArrowLeft)
 problem: [..]broken.md step 3 type: no key types "é" on the driver's US keyboard
 problem: [..]broken.md step 4 zoom: out with no earlier zoom in
 ? 0

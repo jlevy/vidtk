@@ -35,6 +35,7 @@ export interface HelperConfig {
   regions: TargetMap['regions'];
   busy: string[];
   reading: string[];
+  ambient?: string[];
   stillFrames: number;
 }
 
@@ -298,9 +299,38 @@ export function installPageHelper(config: HelperConfig): void {
 
   // ----------------------------------------------------------------------- frame state
 
+  const ambient = config.ambient ?? [];
+  /** Whether `node` lives inside an ambient live widget that does not prevent wait stillness. */
+  const inAmbient = (node: Node | null | undefined): boolean => {
+    if (ambient.length === 0 || node === null || node === undefined) {
+      return false;
+    }
+    const element = node instanceof Element ? node : node.parentElement;
+    if (element === null) {
+      return false;
+    }
+    for (const selector of ambient) {
+      try {
+        if (element.closest(selector) !== null) {
+          return true;
+        }
+      } catch {
+        invalid.add(selector);
+      }
+    }
+    return false;
+  };
   let mutations = 0;
   new MutationObserver((records) => {
-    mutations += records.length;
+    if (ambient.length === 0) {
+      mutations += records.length;
+      return;
+    }
+    for (const record of records) {
+      if (!inAmbient(record.target)) {
+        mutations += 1;
+      }
+    }
   }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
 
   /**
@@ -377,8 +407,11 @@ export function installPageHelper(config: HelperConfig): void {
   const animating = (): number => {
     let running = 0;
     for (const animation of document.getAnimations()) {
-      const end = animation.effect?.getComputedTiming().endTime;
-      if (animation.playState === 'running' && Number.isFinite(Number(end))) {
+      const effect = animation.effect;
+      const end = effect?.getComputedTiming().endTime;
+      const target =
+        effect !== null && 'target' in effect ? (effect as KeyframeEffect).target : null;
+      if (animation.playState === 'running' && Number.isFinite(Number(end)) && !inAmbient(target)) {
         running += 1;
       }
     }

@@ -11,7 +11,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, it } from 'vitest';
 import { PACKAGE_ROOT } from '../src/core/paths.js';
-import { documentBackend, frontMatter, parseDocument } from '../src/scenario/envelope.js';
+import { knownKeys } from '../src/cli/lib/settings.js';
+import {
+  checkScenarioFormat,
+  documentBackend,
+  frontMatter,
+  parseDocument,
+  SCENARIO_FORMAT,
+} from '../src/scenario/envelope.js';
 import { loadAnyScenario } from '../src/scenario/load.js';
 import { scenarioJsonSchema, schemaText, targetMapJsonSchema } from '../src/scenario/schema.js';
 import { loadScenario } from '../src/scenario/terminal.js';
@@ -54,13 +61,43 @@ describe('the scenario envelope', () => {
 
   it('loads a terminal scenario written as Markdown', () => {
     const file = write(
-      'demo.md',
-      '---\ntitle: Markdown\nsteps:\n  - run: echo hi\n---\n\n# Demo\n\nWhat it shows.\n',
+      'demo.vidtk.md',
+      `---\nformat: ${SCENARIO_FORMAT}\ntitle: Markdown\nsteps:\n  - run: echo hi\n---\n\n# Demo\n\nWhat it shows.\n`,
     );
     const loaded = loadAnyScenario(file, {});
     assert.equal(loaded.backend, 'terminal');
+    assert.equal(loaded.scenario.format, SCENARIO_FORMAT);
     assert.equal(loaded.scenario.title, 'Markdown');
     assert.equal(loadScenario(file, {}).steps.length, 1);
+  });
+
+  it('accepts optional format: vidtk/v1.0 and reports unsupported future versions before schema errors', () => {
+    assert.equal(checkScenarioFormat({ format: SCENARIO_FORMAT }, 'x.vidtk.md'), SCENARIO_FORMAT);
+    assert.equal(checkScenarioFormat({}, 'x.vidtk.md'), undefined);
+    assert.equal(checkScenarioFormat(null, 'x.vidtk.md'), undefined);
+    const gui = write(
+      'future.vidtk.md',
+      '---\nformat: vidtk/v2.0\nvideo: { backend: future_backend }\nfuture_field: true\n---\n',
+    );
+    assert.throws(
+      () => loadAnyScenario(gui, {}),
+      /unsupported scenario format "vidtk\/v2\.0".*vidtk\/v1\.0.*upgrade vidtk/,
+    );
+    assert.throws(
+      () => knownKeys({ format: 'vidtk/v2.0', future_field: true }, 'future.vidtk.md'),
+      /unsupported scenario format "vidtk\/v2\.0"/,
+    );
+    assert.throws(
+      () => checkScenarioFormat({ format: 1 }, 'bad.vidtk.md'),
+      /unsupported scenario format 1/,
+    );
+    const guiV1 = write(
+      'ok.vidtk.md',
+      `---\nformat: ${SCENARIO_FORMAT}\nurl: http://x/\nvideo: { backend: chrome }\nsteps: [{ hold: 1 }]\n---\n`,
+    );
+    const loaded = loadAnyScenario(guiV1, {});
+    assert.equal(loaded.backend, 'chrome');
+    assert.equal(loaded.scenario.format, SCENARIO_FORMAT);
   });
 
   it('refuses a GUI scenario where only a terminal one will do, and the reverse', () => {

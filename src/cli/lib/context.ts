@@ -22,8 +22,22 @@ export function context(command: Command): Context {
   return { options, out: createOutput(options) };
 }
 
-/** A file's name without its directory or extension. */
-export const stem = (path: string): string => basename(path, extname(path));
+/** Compound scenario suffixes stripped in full so `demo.vidtk.md` delivers `demo.mp4`. */
+const VIDTK_SUFFIX = /\.vidtk\.(?:md|markdown|ya?ml)$/i;
+
+/**
+ * A file's base name without its directory or extension. Strips compound Vidtk scenario
+ * suffixes (`.vidtk.md`, `.vidtk.markdown`, `.vidtk.yaml`, `.vidtk.yml`) as a unit when
+ * a non-empty name precedes `.vidtk.`.
+ */
+export const stem = (path: string): string => {
+  const name = basename(path);
+  const stripped = name.replace(VIDTK_SUFFIX, '');
+  if (stripped.length > 0 && stripped !== name) {
+    return stripped;
+  }
+  return basename(path, extname(path));
+};
 
 /** Commander option parsers that refuse what they cannot parse. */
 export function integer(value: string): number {

@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { type TrackRecord, trackRecord } from '../src/core/track.js';
+import { stepWindows } from '../src/measure/take.js';
 import { auditTrack } from '../src/verify/audit.js';
 
 const step = (index: number, t: number): unknown => ({
@@ -82,5 +83,31 @@ describe('auditTrack', () => {
 
   it('counts every request as a read when nothing is ignored', () => {
     expect(auditTrack(records, []).totals.reads).toBe(7);
+  });
+});
+
+describe('stepWindows step ownership', () => {
+  it('matches sent inputs by explicit step ownership before falling back to timestamps', () => {
+    const track = [
+      {
+        t: 0,
+        kind: 'take',
+        title: 't',
+        backend: 'macos',
+        window: { width: 100, height: 80, scale: 1 },
+      },
+      { t: 0.999, kind: 'sent', step: 0, type: 'keyDown', key: 't' },
+      { t: 1.0, kind: 'step', phase: 'begin', step: 0, verb: 'key', argument: 'T' },
+      { t: 1.5, kind: 'step', phase: 'end', step: 0 },
+      { t: 2.0, kind: 'step', phase: 'begin', step: 1, verb: 'key', argument: 'H' },
+      { t: 2.05, kind: 'sent', type: 'keyDown', key: 'h' },
+      { t: 2.5, kind: 'step', phase: 'end', step: 1 },
+      { t: 3.0, kind: 'end', ok: true },
+    ].map((r, i) => trackRecord(r, `r${String(i)}`));
+    const windows = stepWindows(track);
+    expect(windows[0]?.anchor).toBe('input');
+    expect(windows[0]?.anchor_ms).toBe(999);
+    expect(windows[1]?.anchor).toBe('input');
+    expect(windows[1]?.anchor_ms).toBe(2050);
   });
 });

@@ -9,7 +9,32 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { LOOK, type Look, type Rect, type StageData, type StageFrame } from './overlays.js';
+import {
+  type BadgePosition,
+  type BadgeSize,
+  CALLOUT_POSITIONS,
+  CALLOUT_SIZES,
+  CALLOUT_SURFACES,
+  type CalloutPosition,
+  type CalloutSize,
+  type CalloutSurface,
+  DEFAULT_BADGE_POSITION,
+  DEFAULT_BADGE_SIZE,
+  DEFAULT_CALLOUT_FADE,
+  DEFAULT_CALLOUT_POSITION,
+  DEFAULT_CALLOUT_RADIUS,
+  DEFAULT_CALLOUT_SIZE,
+  DEFAULT_CALLOUT_SURFACE,
+  LOOK,
+  type Look,
+  type Rect,
+  type StageBackdrop,
+  type StageCallout,
+  type StageData,
+  type StageFrame,
+  type StageStyle,
+  type StudioConfig,
+} from './overlays.js';
 import { spawnSync } from './commands.js';
 import { findProgram } from './tools.js';
 import { ofKind, readTrack, type RecordOf } from './track.js';
@@ -19,6 +44,14 @@ import { ofKind, readTrack, type RecordOf } from './track.js';
  * The stage and the captions check both read it through `captionMinSeconds`.
  */
 export const CAPTION_SECONDS = 2.5;
+
+/**
+ * Slack (seconds) when matching unowned input events to a step on tracks written without
+ * `input.step`: WebKit quantizes `event.timeStamp` to 1 ms while Node records `step.t` at
+ * sub-millisecond precision, so an input dispatched within 1 ms of `step.t` can land
+ * slightly before it on the page clock.
+ */
+export const INPUT_CLOCK_SLACK_S = 0.015;
 
 /** The least time a caption stays on screen: the take's `captions.min_seconds`, or CAPTION_SECONDS. */
 export function captionMinSeconds(take: RecordOf<'take'>): number {
@@ -127,6 +160,29 @@ export function damageBetween(
   };
 }
 
+/** Stage styling options forwarded from settings (`stage.*`). */
+export interface StageComposeOptions {
+  style: StageStyle;
+  backdrop: StageBackdrop;
+  padding: number;
+  captions: boolean | null;
+  badges: boolean | null;
+  badgesPosition?: BadgePosition;
+  badgesSize?: BadgeSize;
+  badgesRadius?: number | null;
+  callouts?: boolean | null;
+  calloutPosition?: CalloutPosition;
+  calloutSurface?: CalloutSurface;
+  calloutSize?: CalloutSize;
+  calloutRadius?: number;
+  calloutFade?: number;
+  accent?: string | null;
+  titleBarMarkHeight?: number | undefined;
+  chapters: boolean | null;
+  title: boolean | null;
+  cursorIdleSeconds: number | null;
+}
+
 /** How a render restyles a take; each is the take's own, or the default, when unset. */
 export interface ComposeOptions {
   /** Draw the text overlays, whichever the take was filmed with. */
@@ -137,6 +193,8 @@ export interface ComposeOptions {
   captionFade?: number;
   /** How long a zoom takes to arrive and leave, seconds (`zoom.ramp`). */
   zoomRamp?: number;
+  /** Studio presentation and selective overlay controls (`stage.*`). */
+  stage?: StageComposeOptions;
 }
 
 export function composeStage(takeDir: string, options: ComposeOptions = {}): StageData {
@@ -211,14 +269,49 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
       : [],
   );
   // A badge for each shortcut a `key` step presses, at the moment the page saw the key go
-  // down. Typed text shows in the field it is typed into and gets none.
+  // down. Held key steps also carry `until` so the badge stays lit until the key goes up.
+  // Typed text shows in the field it is typed into and gets none.
+  // Match by explicit `input.step` ownership first (immune to WebKit's 1 ms `timeStamp`
+  // quantization); fall back to `step.t` with small clock slack for older tracks.
+  const claimedDowns = new Set<RecordOf<'input'>>();
   const keys = begins
     .filter((step) => step.verb === 'key')
     .flatMap((step) => {
-      const down = inputs.find(
-        (input) => input.type === 'keydown' && input.t >= step.t && input.t <= stepEnd(step.step),
-      );
-      return down === undefined ? [] : [{ t: down.t, label: String(step.argument) }];
+      const endT = stepEnd(step.step);
+      const owned = inputs.filter((input) => input.step === step.step);
+      const down =
+        owned.find((input) => input.type === 'keydown') ??
+        inputs.find(
+          (input) =>
+            input.step === undefined &&
+            !claimedDowns.has(input) &&
+            input.type === 'keydown' &&
+            input.t >= step.t &&
+            input.t <= endT,
+        ) ??
+        inputs.find(
+          (input) =>
+            input.step === undefined &&
+            !claimedDowns.has(input) &&
+            input.type === 'keydown' &&
+            input.t >= step.t - INPUT_CLOCK_SLACK_S &&
+            input.t < step.t,
+        );
+      if (down === undefined) {
+        return [];
+      }
+      claimedDowns.add(down);
+      const up =
+        owned.find((input) => input.type === 'keyup' && input.t >= down.t) ??
+        inputs.find(
+          (input) =>
+            input.step === undefined &&
+            input.type === 'keyup' &&
+            input.t >= down.t &&
+            input.t <= endT,
+        );
+      const held = up !== undefined && (step.held_seconds !== undefined || up.t - down.t >= 0.15);
+      return [{ t: down.t, ...(held ? { until: up.t } : {}), label: String(step.argument) }];
     });
 
   // A caption stays until its step ends, and at least long enough to read, but gives way
@@ -229,6 +322,73 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
     const next = captionRecords[index + 1]?.t ?? duration;
     const t1 = Math.min(Math.max(stepEnd(caption.step), caption.t + minSeconds), next, duration);
     return { t0: caption.t, t1, text: caption.text };
+  });
+
+  // A callout runs for `seconds`, across steps until `callout: out` / replacement when
+  // `persist: true`, or until its step ends by default. An explicit `callout: out` begins
+  // fading out at the `out` record's time; another callout replaces it cleanly at `next.t`.
+  const stageOpt = options.stage;
+  const defaultCalloutPosition = stageOpt?.calloutPosition ?? DEFAULT_CALLOUT_POSITION;
+  const defaultCalloutSurface = stageOpt?.calloutSurface ?? DEFAULT_CALLOUT_SURFACE;
+  const defaultCalloutSize = stageOpt?.calloutSize ?? DEFAULT_CALLOUT_SIZE;
+  const defaultCalloutRadius = stageOpt?.calloutRadius ?? DEFAULT_CALLOUT_RADIUS;
+  const defaultCalloutFade = stageOpt?.calloutFade ?? DEFAULT_CALLOUT_FADE;
+  const calloutRecords = ofKind(records, 'callout');
+  const callouts: StageCallout[] = calloutRecords.flatMap((record, index) => {
+    if (record.out === true) {
+      return [];
+    }
+    const fadeBase = record.fade ?? defaultCalloutFade;
+    const fadeIn = record.fade_in ?? fadeBase;
+    const fadeOut = record.fade_out ?? fadeBase;
+    const next = calloutRecords[index + 1];
+    const nextReplacement = calloutRecords
+      .slice(index + 1)
+      .find((candidate) => candidate.out !== true)?.t;
+    const nextCap =
+      next === undefined
+        ? duration
+        : next.out === true
+          ? Math.min(next.t + fadeOut, nextReplacement ?? duration, duration)
+          : next.t;
+    const naturalEnd =
+      record.seconds !== undefined
+        ? record.t + record.seconds
+        : record.persist === true
+          ? duration
+          : stepEnd(record.step);
+    const t1 = Math.min(naturalEnd, nextCap, duration);
+    if (t1 <= record.t) {
+      return [];
+    }
+    const position = (CALLOUT_POSITIONS as readonly string[]).includes(record.position ?? '')
+      ? (record.position as CalloutPosition)
+      : defaultCalloutPosition;
+    const surface = (CALLOUT_SURFACES as readonly string[]).includes(record.surface ?? '')
+      ? (record.surface as CalloutSurface)
+      : defaultCalloutSurface;
+    const size = (CALLOUT_SIZES as readonly string[]).includes(record.size ?? '')
+      ? (record.size as CalloutSize)
+      : defaultCalloutSize;
+    const radius = record.radius ?? defaultCalloutRadius;
+    return [
+      {
+        t0: record.t,
+        t1,
+        ...(record.image === undefined ? {} : { image: join('frames', record.image) }),
+        ...(record.image_height === undefined ? {} : { imageHeight: record.image_height }),
+        ...(record.eyebrow === undefined ? {} : { eyebrow: record.eyebrow }),
+        ...(record.wordmark === undefined ? {} : { wordmark: record.wordmark }),
+        ...(record.title === undefined ? {} : { title: record.title }),
+        ...(record.body === undefined ? {} : { body: record.body }),
+        position,
+        surface,
+        size,
+        ...(radius === DEFAULT_CALLOUT_RADIUS ? {} : { radius }),
+        fadeIn,
+        fadeOut,
+      },
+    ];
   });
 
   // A zoom lasts from its record to the next `zoom: out`, or to where the take's last
@@ -288,11 +448,55 @@ export function composeStage(takeDir: string, options: ComposeOptions = {}): Sta
               t: index === 0 ? 0 : Math.max(bar.t, 0),
               file: join('frames', bar.file),
             })),
+            ...(take.title_bar_mark === undefined
+              ? {}
+              : {
+                  mark: {
+                    file: join('frames', take.title_bar_mark.file),
+                    height: stageOpt?.titleBarMarkHeight ?? take.title_bar_mark.height,
+                  },
+                }),
           },
         };
 
+  // Only attach `studio` when studio presentation or a selective overlay/idle override is
+  // active, so default classic StageData stays unchanged.
+  const needsStudio =
+    stageOpt !== undefined &&
+    (stageOpt.style === 'studio' ||
+      stageOpt.captions !== null ||
+      stageOpt.badges !== null ||
+      (stageOpt.badgesPosition !== undefined &&
+        stageOpt.badgesPosition !== DEFAULT_BADGE_POSITION) ||
+      (stageOpt.badgesSize !== undefined && stageOpt.badgesSize !== DEFAULT_BADGE_SIZE) ||
+      (stageOpt.badgesRadius !== undefined && stageOpt.badgesRadius !== null) ||
+      (stageOpt.callouts !== undefined && stageOpt.callouts !== null) ||
+      (stageOpt.calloutPosition !== undefined &&
+        stageOpt.calloutPosition !== DEFAULT_CALLOUT_POSITION) ||
+      (stageOpt.calloutSurface !== undefined &&
+        stageOpt.calloutSurface !== DEFAULT_CALLOUT_SURFACE) ||
+      (stageOpt.calloutSize !== undefined && stageOpt.calloutSize !== DEFAULT_CALLOUT_SIZE) ||
+      (stageOpt.calloutRadius !== undefined && stageOpt.calloutRadius !== DEFAULT_CALLOUT_RADIUS) ||
+      (stageOpt.calloutFade !== undefined && stageOpt.calloutFade !== DEFAULT_CALLOUT_FADE) ||
+      (stageOpt.accent !== undefined && stageOpt.accent !== null) ||
+      stageOpt.chapters !== null ||
+      stageOpt.title !== null ||
+      stageOpt.cursorIdleSeconds !== null);
+  const keydownTimes = inputs.filter((input) => input.type === 'keydown').map((input) => input.t);
+  const { titleBarMarkHeight: _titleBarMarkHeight, ...studioFields } = stageOpt ?? {};
+  const studio: { studio: StudioConfig } | Record<string, never> = needsStudio
+    ? {
+        studio: {
+          ...(studioFields as StageComposeOptions),
+          ...(keydownTimes.length > 0 ? { keydownTimes } : {}),
+        },
+      }
+    : {};
+
   return {
     ...windowFrame,
+    ...studio,
+    ...(callouts.length > 0 ? { callouts } : {}),
     title: take.title,
     // A take made before `overlays` was recorded drew them.
     overlays: options.overlays ?? take.overlays !== false,

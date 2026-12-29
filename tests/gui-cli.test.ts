@@ -6,6 +6,8 @@
  */
 
 import assert from 'node:assert/strict';
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it, vi } from 'vitest';
 import { GUI_BACKENDS } from '../src/backends/camera.js';
@@ -69,6 +71,22 @@ describe('a dry run of a GUI scenario', () => {
     assert.deepEqual(plan.problems, []);
   });
 
+  it('strips compound .vidtk.md suffix when naming deliveries', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'vidtk-suffix-'));
+    try {
+      const scenario = join(dir, 'tour.vidtk.md');
+      copyFileSync(DEMO, scenario);
+      copyFileSync(join(GOLDEN, 'targets.yaml'), join(dir, 'targets.yaml'));
+      const run = await vidtk('--json', 'make', scenario, '--gif', '--dry-run', '--out', 'made');
+      assert.equal(run.code, 0, run.stderr);
+      const plan = JSON.parse(run.stdout) as { deliveries: string[]; problems: string[] };
+      assert.deepEqual(plan.deliveries, [join('made', 'tour.mp4'), join('made', 'tour.gif')]);
+      assert.deepEqual(plan.problems, []);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('follows the backend a flag sets, and the camera follows it', async () => {
     const run = await vidtk('make', DEMO, '--set', 'video.backend=macos', '--dry-run');
     assert.equal(run.code, 0, run.stderr);
@@ -79,6 +97,55 @@ describe('a dry run of a GUI scenario', () => {
     const run = await vidtk('take', BROKEN, '--dry-run');
     assert.equal(run.code, 1);
     assert.equal((run.stdout.match(/^problem: /gm) ?? []).length, 4);
+  });
+
+  it('plans make --from against an existing GUI take and rejects invalid --from paths', async () => {
+    const existingTake = join(GOLDEN, 'loading.take');
+    const ok = await vidtk(
+      '--json',
+      'make',
+      DEMO,
+      '--from',
+      existingTake,
+      '--still',
+      '--dry-run',
+      '--out',
+      'made',
+    );
+    assert.equal(ok.code, 0, ok.stderr);
+    const plan = JSON.parse(ok.stdout) as { from: string; deliveries: string[] };
+    assert.equal(plan.from, existingTake);
+    assert.deepEqual(plan.deliveries, [join('made', 'demo.mp4'), join('made', 'demo.png')]);
+
+    const missing = await vidtk('make', DEMO, '--from', join(GOLDEN, 'nope.take'), '--dry-run');
+    assert.equal(missing.code, 2);
+    assert.match(missing.stderr, /not a GUI take directory/);
+  });
+
+  it('resolves --settings on vidtk render for a GUI take', async () => {
+    const existingTake = join(GOLDEN, 'loading.take');
+    const run = await vidtk(
+      '--json',
+      'render',
+      existingTake,
+      '--settings',
+      DEMO,
+      '--set',
+      'stage.style=studio',
+      '--dry-run',
+    );
+    assert.equal(run.code, 0, run.stderr);
+    const { settings } = JSON.parse(run.stdout) as {
+      settings: { key: string; value: unknown; source: string }[];
+    };
+    assert.deepEqual(
+      settings.find((s) => s.key === 'captions.min_seconds'),
+      { key: 'captions.min_seconds', value: 2, source: 'file' },
+    );
+    assert.deepEqual(
+      settings.find((s) => s.key === 'stage.style'),
+      { key: 'stage.style', value: 'studio', source: 'flag' },
+    );
   });
 
   it('refuses a camera of the other backend, saying which to use', async () => {

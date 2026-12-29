@@ -22,6 +22,7 @@ import {
 interface TakeOptions extends SettingsFlags {
   output?: string;
   chrome?: string;
+  warmup?: boolean;
 }
 
 export function registerTake(program: Command): void {
@@ -36,7 +37,8 @@ export function registerTake(program: Command): void {
     .option(
       '--chrome <path>',
       'Chrome executable (default: CHROME_PATH, then the usual install places)',
-    );
+    )
+    .option('--no-warmup', 'skip the scenario’s off-camera warmup steps');
   addSettingsOptions(command).action(
     async (scenarioFile: string, opts: TakeOptions, cmd: Command) => {
       const { options, out } = context(cmd);
@@ -55,6 +57,7 @@ export function registerTake(program: Command): void {
           out: takeDir,
           backend,
           ...engineOption(backend.name, loaded.scenario, opts.chrome),
+          ...(opts.warmup === false ? { warmup: false } : {}),
           log: (line) => {
             out.note(`  ${line}`);
           },

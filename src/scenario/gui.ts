@@ -19,6 +19,7 @@ import {
   type GuiBackendName,
 } from '../backends/camera.js';
 import { CliError } from '../core/errors.js';
+import { CALLOUT_POSITIONS, CALLOUT_SIZES, CALLOUT_SURFACES } from '../core/overlays.js';
 import {
   issueLines,
   type Override,
@@ -28,7 +29,12 @@ import {
   videoSettings,
   withOverrides,
 } from '../core/settings.js';
-import { documentBackend, readDocument } from './envelope.js';
+import {
+  checkScenarioFormat,
+  documentBackend,
+  readDocument,
+  SCENARIO_FORMATS,
+} from './envelope.js';
 import { expandVars } from './vars.js';
 
 // ----------------------------------------------------------------------------- targets
@@ -87,6 +93,8 @@ export const TargetMapSchema = z.strictObject({
   busy: z.array(z.string().min(1)).default([]),
   /** States that paint nothing but say a read is running. */
   reading: z.array(z.string().min(1)).default([]),
+  /** Ambient live regions (activity meters, clocks, tickers) whose mutations and animations do not prevent wait stillness. */
+  ambient: z.array(z.string().min(1)).default([]),
 });
 export type TargetMap = z.infer<typeof TargetMapSchema>;
 
@@ -104,16 +112,75 @@ const Zoom = z.union([
   }),
 ]);
 
+const KeyHold = z.strictObject({
+  /** The key to hold down, as `key:` names it (for example `Shift`). */
+  hold: z.string().min(1),
+  /** Seconds to keep the key held after its wait resolves, before releasing it. */
+  seconds: z.number().positive().max(30),
+});
+
+const CalloutObject = z
+  .strictObject({
+    /** Optional path (relative to scenario) to a logo or icon image (`.png`, `.svg`, `.webp`, `.jpg`) drawn above the title. */
+    image: z.string().min(1).optional(),
+    /** Optional height in CSS pixels for `image` (defaults to 88 on full-stage cards, 36 on pane callouts). */
+    image_height: z.number().positive().max(400).optional(),
+    /** Short uppercase kicker label above the title. */
+    eyebrow: z.string().min(1).optional(),
+    /** Brand or product wordmark rendered in small caps in the primary ink color above the title. */
+    wordmark: z.string().min(1).optional(),
+    /** Heading text of the callout or title card. */
+    title: z.string().min(1).optional(),
+    /** Supporting description below the title. */
+    body: z.string().min(1).optional(),
+    /** Where on the window the callout sits; inherits `stage.callout_position` when unset. */
+    position: z.enum(CALLOUT_POSITIONS).optional(),
+    /** Surface style (`glass`, `light-glass`, `backdrop`, `scrim`, `solid`); inherits `stage.callout_surface` when unset. */
+    surface: z.enum(CALLOUT_SURFACES).optional(),
+    /** Typographic and pane scale (`small`, `medium`, `large`, `xlarge`); inherits `stage.callout_size` when unset. */
+    size: z.enum(CALLOUT_SIZES).optional(),
+    /** Corner radius in CSS pixels (0 for crisp square corners); inherits `stage.callout_radius` when unset. */
+    radius: z.number().int().min(0).max(32).optional(),
+    /** Seconds the callout stays visible (fades included); defaults to the step's end. */
+    seconds: z.number().positive().max(60).optional(),
+    /** Keep visible across following steps until `callout: out`, another callout, or the take's end. */
+    persist: z.boolean().optional(),
+    /** Seconds to fade in and out; inherits `stage.callout_fade` when unset. */
+    fade: z.number().min(0).max(5).optional(),
+    /** Seconds to fade in; overrides `fade` (0 starts at full opacity). */
+    fade_in: z.number().min(0).max(5).optional(),
+    /** Seconds to fade out; overrides `fade` (0 keeps an ending card visible through `hold_end`). */
+    fade_out: z.number().min(0).max(5).optional(),
+  })
+  .refine((c) => c.wordmark !== undefined || c.title !== undefined || c.body !== undefined, {
+    error: 'a callout needs at least `wordmark`, `title`, or `body`',
+  })
+  .refine((c) => !(c.persist === true && c.seconds !== undefined), {
+    error: 'a callout cannot set both `persist: true` and `seconds`',
+  });
+
+const Callout = z.union([z.literal('out'), z.string().min(1), CalloutObject]);
+
 const GuiStepSchema = z
   .strictObject({
     label: z.string().optional(),
     chapter: z.string().optional(),
     caption: z.string().optional(),
+    callout: Callout.optional(),
     click: z.string().optional(),
     hover: z.string().optional(),
     type: z.string().min(1).optional(),
-    key: z.string().min(1).optional(),
-    scroll: z.strictObject({ over: z.string().min(1), by: z.number() }).optional(),
+    key: z.union([z.string().min(1), KeyHold]).optional(),
+    scroll: z
+      .strictObject({
+        over: z.string().min(1),
+        by: z.number(),
+        /** Seconds the wheel gesture lasts; default 0.5 s. */
+        duration: z.number().positive().max(15).optional(),
+        /** Move the pointer over the target before scrolling; false leaves it where it is. */
+        move_pointer: z.boolean().optional(),
+      })
+      .optional(),
     wait: z.string().optional(),
     /** Seconds after the step's wait; the `hold` setting when unset. */
     hold: z.number().nonnegative().optional(),
@@ -140,8 +207,26 @@ const Server = z.strictObject({
   timeout: z.number().positive().max(600).default(30),
 });
 
+/**
+ * Off-camera browser warmup run in the filming window before the camera starts, so server
+ * caches, lazy bundles, JIT compilation, fonts, and rendered views are warm before frame 0.
+ */
+const WarmupObject = z.strictObject({
+  /** `'scenario'` walks `steps` off-camera, or give an explicit list of warmup steps. */
+  steps: z.union([z.literal('scenario'), z.array(GuiStepSchema).min(1)]).default('scenario'),
+  /** Reload `url` into a fresh document after warmup before filming starts (default true). */
+  reload: z.boolean().default(true),
+  /** Seconds a warmup wait may take before failing (defaults to `wait.timeout`). */
+  timeout: z.number().positive().max(600).optional(),
+});
+
+const Warmup = z.union([z.boolean(), z.array(GuiStepSchema).min(1), WarmupObject]);
+export type GuiWarmup = z.infer<typeof Warmup>;
+
 /** The scenario fields that are not settings: what the take opens, prepares, and does. */
 const GUI_FIELDS = {
+  /** Self-describing scenario format identifier (for example `vidtk/v1.0`). */
+  format: z.enum(SCENARIO_FORMATS).optional(),
   title: z.string().default(''),
   /** The page the take opens; `$VAR` and `${VAR}` expand from the environment. */
   url: z.string().min(1),
@@ -155,6 +240,8 @@ const GUI_FIELDS = {
   pass_env: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'a variable name')).default([]),
   /** Commands run before the take, out of the film, in `cwd`. */
   setup: z.array(z.string()).default([]),
+  /** Optional browser warmup run in the live window before the camera starts. */
+  warmup: Warmup.optional(),
   steps: z.array(GuiStepSchema).min(1),
 };
 
@@ -218,9 +305,10 @@ function loadTargetMap(
   return { map: result.data, mapFile };
 }
 
-/** Check that every target and wait a step names is in the map, naming the step if not. */
-function checkReferences(
+/** Check that every target and wait in `steps` is in the map, naming the step if not. */
+function checkStepReferences(
   steps: readonly GuiStep[],
+  prefix: string,
   map: TargetMap,
   file: string,
   mapFile: string,
@@ -235,7 +323,7 @@ function checkReferences(
   };
   // A map's own names only: `constructor` is no target, though every object inherits one.
   steps.forEach((step, index) => {
-    const where = `${file}: steps.${index}`;
+    const where = `${file}: ${prefix}.${index}`;
     const named: [string, string | undefined][] = [
       ['click', step.click],
       ['hover', step.hover],
@@ -257,8 +345,32 @@ function checkReferences(
       }
     }
   });
+}
+
+/** Check that every target and wait a scenario names is in the map, naming the step if not. */
+function checkReferences(
+  steps: readonly GuiStep[],
+  warmup: GuiWarmup | undefined,
+  map: TargetMap,
+  file: string,
+  mapFile: string,
+): void {
+  checkStepReferences(steps, 'steps', map, file, mapFile);
+  if (Array.isArray(warmup)) {
+    checkStepReferences(warmup, 'warmup', map, file, mapFile);
+  } else if (typeof warmup === 'object' && Array.isArray(warmup.steps)) {
+    checkStepReferences(warmup.steps, 'warmup.steps', map, file, mapFile);
+  }
   for (const reference of map.opened) {
-    if (!Object.hasOwn(map.waits, nameOf(reference, `${mapFile}: opened`))) {
+    let name: string;
+    try {
+      name = parseReference(reference).name;
+    } catch (error) {
+      throw new CliError(`${mapFile}: opened: ${(error as Error).message}`, undefined, {
+        cause: error,
+      });
+    }
+    if (!Object.hasOwn(map.waits, name)) {
       throw new CliError(`${mapFile}: opened: no wait "${reference}"`);
     }
   }
@@ -271,6 +383,7 @@ export function parseGuiScenario(
   env: NodeJS.ProcessEnv = process.env,
   overrides: readonly Override[] = [],
 ): GuiScenario {
+  checkScenarioFormat(raw, file);
   const backend = documentBackend(raw, file, overrides);
   if (backend === 'terminal') {
     throw new CliError(`${file}: a terminal scenario; set video.backend to chrome or macos`);
@@ -282,7 +395,7 @@ export function parseGuiScenario(
   const scenario = result.data;
   const absolute = resolve(file);
   const { map, mapFile } = loadTargetMap(scenario.targets, absolute);
-  checkReferences(scenario.steps, map, file, mapFile);
+  checkReferences(scenario.steps, scenario.warmup, map, file, mapFile);
   const dir = dirname(absolute);
   const resolveFrom = (p: string): string => {
     const expanded = expandVars(p, env);
@@ -316,6 +429,56 @@ export function stepsFor(
   backend: GuiBackendName,
 ): GuiStep[] {
   return scenario.steps.filter((step) => step.only === undefined || step.only === backend);
+}
+
+/** A resolved off-camera warmup plan for one backend, or null when warmup is disabled. */
+export interface ResolvedWarmup {
+  steps: GuiStep[];
+  /** True when walking `scenario.steps` (skipping holds, non-action steps, and slow scrolls). */
+  fromScenario: boolean;
+  reload: boolean;
+  timeoutSeconds: number;
+}
+
+const hasActionOrWait = (step: GuiStep): boolean =>
+  step.wait !== undefined || ACTIONS.some((verb) => step[verb] !== undefined);
+
+/** Resolve a scenario's `warmup` setting for `backend`, or null when warmup is off. */
+export function resolveWarmup(
+  scenario: Pick<GuiScenario, 'warmup' | 'steps' | 'wait'>,
+  backend: GuiBackendName,
+): ResolvedWarmup | null {
+  const spec = scenario.warmup;
+  if (spec === undefined || spec === false) {
+    return null;
+  }
+  const filterBackend = (list: readonly GuiStep[]): GuiStep[] =>
+    list.filter((step) => step.only === undefined || step.only === backend);
+  if (spec === true) {
+    return {
+      steps: stepsFor(scenario, backend).filter(hasActionOrWait),
+      fromScenario: true,
+      reload: true,
+      timeoutSeconds: scenario.wait.timeout,
+    };
+  }
+  if (Array.isArray(spec)) {
+    return {
+      steps: filterBackend(spec),
+      fromScenario: false,
+      reload: true,
+      timeoutSeconds: scenario.wait.timeout,
+    };
+  }
+  return {
+    steps:
+      spec.steps === 'scenario'
+        ? stepsFor(scenario, backend).filter(hasActionOrWait)
+        : filterBackend(spec.steps),
+    fromScenario: spec.steps === 'scenario',
+    reload: spec.reload,
+    timeoutSeconds: spec.timeout ?? scenario.wait.timeout,
+  };
 }
 
 /** Each camera, the backend it films, and `auto`'s choice on each backend. */

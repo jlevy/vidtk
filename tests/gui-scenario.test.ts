@@ -7,7 +7,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, it } from 'vitest';
@@ -20,6 +20,7 @@ import {
   guiStepHold,
   parseReference,
   resolveCamera,
+  resolveWarmup,
   stepsFor,
 } from '../src/scenario/gui.js';
 import { loadAnyScenario } from '../src/scenario/load.js';
@@ -218,6 +219,97 @@ steps:
     });
     assert.equal(scenario.video.backend, 'macos');
     assert.equal(scenario.sources.find((s) => s.key === 'video.backend')?.source, 'flag');
+  });
+
+  it('loads callout shorthands, structured title cards, dismissals, and badge placement settings', () => {
+    const scenario = load(
+      scenarioText(
+        `
+  - callout:
+      eyebrow: TOUR
+      wordmark: SampleApp
+      title: Intro card
+      body: Clean background title
+      surface: backdrop
+      position: center
+      size: large
+      fade_in: 0
+    hold: 1.5
+  - key: t
+    callout: "Visual Treemap"
+    hold: 2
+  - callout: { title: Persistent note, surface: glass, position: lower-center, persist: true }
+    hold: 1
+  - callout: out
+    hold: 0.5
+`,
+        'stage: { style: studio, badges_position: bottom-center, badges_size: xlarge, badges_radius: 0, callout_surface: glass, callout_size: large, callout_radius: 0 }',
+      ),
+    );
+    assert.equal(scenario.stage.badges_position, 'bottom-center');
+    assert.equal(scenario.stage.badges_size, 'xlarge');
+    assert.equal(scenario.stage.badges_radius, 0);
+    assert.equal(scenario.stage.callout_size, 'large');
+    assert.equal(scenario.stage.callout_radius, 0);
+    assert.equal(scenario.steps.length, 4);
+    assert.deepEqual(checkScenario(scenario, 'chrome'), []);
+    assert.equal(summarize(scenario, 'chrome').callouts, 3);
+  });
+
+  it('refuses invalid callout combinations and stray callout dismissals', () => {
+    assert.throws(
+      () => load(scenarioText('  - callout: { eyebrow: ONLY_KICKER }')),
+      /at least `wordmark`, `title`, or `body`/,
+    );
+    const wordmarkOnly = load(scenarioText('  - callout: { wordmark: BrandName }'));
+    assert.deepEqual(checkScenario(wordmarkOnly, 'chrome'), []);
+    assert.throws(
+      () => load(scenarioText('  - callout: { title: Both, persist: true, seconds: 2 }')),
+      /cannot set both `persist: true` and `seconds`/,
+    );
+    const stray = load(scenarioText('  - callout: out\n  - callout: "   "'));
+    const problems = checkScenario(stray, 'chrome').map((p) => p.replace(/^.* step/, 'step'));
+    assert.deepEqual(problems, [
+      'step 1 callout: out with no earlier callout',
+      'step 2 callout: is empty',
+    ]);
+  });
+
+  it('validates callout.image and stage.title_bar_mark paths and extensions', () => {
+    const assetDir = mkdtempSync(join(root, 'assets-'));
+    const logo = join(assetDir, 'logo.png');
+    const mark = join(assetDir, 'mark.svg');
+    const fakeDir = join(assetDir, 'dir.png');
+    const notes = join(assetDir, 'notes.txt');
+    writeFileSync(logo, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    writeFileSync(mark, '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    mkdirSync(fakeDir);
+    writeFileSync(notes, 'plain text');
+
+    // Relative and absolute image paths both resolve cleanly.
+    const valid = load(
+      scenarioText(
+        `  - callout: { wordmark: SampleApp, image: ${JSON.stringify(logo)} }\n    hold: 1`,
+        `stage: { style: studio, title_bar_mark: ${JSON.stringify(mark)} }`,
+      ),
+    );
+    assert.deepEqual(checkScenario(valid, 'chrome'), []);
+
+    // Missing file, directory path, and unsupported extension are all reported.
+    const invalid = load(
+      scenarioText(
+        `  - callout: { title: Missing, image: ./missing.png }\n` +
+          `  - callout: { title: Dir, image: ${JSON.stringify(fakeDir)} }\n` +
+          `  - callout: { title: BadExt, image: ${JSON.stringify(notes)} }`,
+        'stage: { title_bar_mark: ./no-such-mark.svg }',
+      ),
+    );
+    const problems = checkScenario(invalid, 'chrome');
+    assert.equal(problems.length, 4, problems.join('\n'));
+    assert.match(problems[0]!, /stage\.title_bar_mark: image file not found/);
+    assert.match(problems[1]!, /step 1 callout\.image: image file not found/);
+    assert.match(problems[2]!, /step 2 callout\.image: image path is not a regular file/);
+    assert.match(problems[3]!, /step 3 callout\.image: unsupported image extension "\.txt"/);
   });
 
   it('allows an exact hygiene string only with a reason', () => {
@@ -426,5 +518,62 @@ describe('summarize', () => {
     assert.equal(summary.zooms, 1);
     // 0.5 lead-in + 1 + 2 + 0 holds + 1 tail, plus three keys at the mean pace.
     assert.ok(summary.min_seconds > 4.5 && summary.min_seconds < 5, String(summary.min_seconds));
+    assert.equal(summary.warmup_steps, undefined);
+  });
+
+  it('parses, validates, and summarizes warmup in boolean, array, and object forms', () => {
+    const boolWarmup = load(
+      scenarioText(
+        `
+  - callout: Intro
+    hold: 1
+  - click: tree.row(docs)
+    wait: tree.open(docs)
+`,
+        'warmup: true',
+      ),
+    );
+    const resolvedBool = resolveWarmup(boolWarmup, 'chrome');
+    assert.ok(resolvedBool !== null);
+    assert.equal(resolvedBool.fromScenario, true);
+    assert.equal(resolvedBool.reload, true);
+    assert.equal(resolvedBool.steps.length, 1);
+    assert.equal(summarize(boolWarmup, 'chrome').warmup_steps, 1);
+
+    const listWarmup = load(
+      scenarioText(
+        '  - click: tree.row(docs)',
+        `warmup:
+  - click: tree.row(docs)
+    wait: tree.open(docs)`,
+      ),
+    );
+    const resolvedList = resolveWarmup(listWarmup, 'chrome');
+    assert.ok(resolvedList !== null);
+    assert.equal(resolvedList.fromScenario, false);
+    assert.equal(resolvedList.reload, true);
+    assert.equal(resolvedList.steps.length, 1);
+    assert.equal(summarize(listWarmup, 'chrome').warmup_steps, 1);
+
+    const objWarmup = load(
+      scenarioText(
+        '  - click: tree.row(docs)',
+        `warmup:
+  steps: scenario
+  reload: false
+  timeout: 45`,
+      ),
+    );
+    const resolvedObj = resolveWarmup(objWarmup, 'chrome');
+    assert.ok(resolvedObj !== null);
+    assert.equal(resolvedObj.reload, false);
+    assert.equal(resolvedObj.timeoutSeconds, 45);
+
+    assert.throws(
+      () => load(scenarioText('  - hold: 1', 'warmup:\n  - click: missing.row(a)')),
+      /warmup\.0\.click: no target "missing\.row\(a\)"/,
+    );
+    const badKey = load(scenarioText('  - hold: 1', 'warmup:\n  - key: Hyper'));
+    assert.match(checkScenario(badKey, 'chrome')[0] ?? '', /warmup step 1 key:/);
   });
 });

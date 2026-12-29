@@ -326,3 +326,190 @@ describe('stageSize', () => {
     assert.equal(framed.height % 2, 0);
   });
 });
+
+describe('studio stage', () => {
+  const studioConfig = (
+    over: Partial<NonNullable<StageData['studio']>> = {},
+  ): NonNullable<StageData['studio']> => ({
+    style: 'studio',
+    backdrop: 'mist',
+    padding: 36,
+    captions: null,
+    badges: null,
+    chapters: null,
+    title: null,
+    cursorIdleSeconds: null,
+    ...over,
+  });
+
+  it('sizes margins for studio padding, captions, chapters, and bare backdrop', () => {
+    const plain = stage({ studio: studioConfig() });
+    assert.deepEqual(stageSize(plain), { width: 472, height: 380 });
+    const withCaptions = stage({
+      studio: studioConfig(),
+      captions: [{ t0: 0.5, t1: 3, text: 'Hello' }],
+    });
+    assert.deepEqual(stageSize(withCaptions), { width: 472, height: 410 });
+    const withChapter = stage({
+      studio: studioConfig(),
+      chapters: [{ t: 0, title: 'Overview' }],
+    });
+    assert.deepEqual(stageSize(withChapter), { width: 472, height: 396 });
+    const bare = stage({
+      studio: studioConfig({ backdrop: 'none' }),
+      captions: [{ t0: 0.5, t1: 3, text: 'Hello' }],
+    });
+    assert.deepEqual(stageSize(bare), { width: 400, height: 300 });
+  });
+
+  it('hides an unmoved cursor, fades in on motion, dips on click, and fades out when idle or typing', () => {
+    const s = stage({
+      duration: 6,
+      studio: studioConfig({ keydownTimes: [2.2] }),
+      pointer: [
+        { t: 0, x: 200, y: 150, cursor: 'default' },
+        { t: 1.0, x: 210, y: 150, cursor: 'pointer' },
+        { t: 1.2, x: 220, y: 150, cursor: 'pointer' },
+      ],
+      clicks: [{ t: 1.25, x: 220, y: 150 }],
+    });
+    // Parked at t=0 without motion yet: hidden.
+    assert.equal(stateAt(s, 0.5).cursor, null);
+    // Fading in as motion begins.
+    const fadeIn = stateAt(s, 1.02).cursor;
+    assert.ok(fadeIn !== null && (fadeIn.opacity ?? 1) < 1);
+    // Full opacity and press-dip at click.
+    const pressed = stateAt(s, 1.27).cursor;
+    assert.equal(pressed?.opacity, undefined);
+    assert.equal(pressed?.scale, 0.86);
+    assert.equal(stateAt(s, 1.33).cursor?.scale, 0.93);
+    assert.equal(stateAt(s, 1.4).cursor?.scale, undefined);
+    // Keydown at 2.2 accelerates hide to 2.55 + 0.25 = 2.8.
+    assert.ok((stateAt(s, 2.65).cursor?.opacity ?? 1) < 1);
+    assert.equal(stateAt(s, 2.9).cursor, null);
+  });
+
+  it('keeps held key badges lit until release and fades studio badges out before hold_end', () => {
+    const s = stage({
+      duration: 5,
+      studio: studioConfig(),
+      keys: [
+        { t: 1.0, until: 2.5, label: 'Shift' },
+        { t: 4.3, label: 'T' },
+      ],
+    });
+    assert.deepEqual(stateAt(s, 1.5).badges, [{ label: 'Shift', opacity: 1, held: true }]);
+    assert.equal(stateAt(s, 2.6).badges[0]?.held, undefined);
+    assert.ok((stateAt(s, 2.6).badges[0]?.opacity ?? 0) > 0);
+    assert.equal(stateAt(s, 2.9).badges.length, 0);
+    // Badge pressed near the end finishes fading out cleanly by `duration` so hold_end never freezes it.
+    assert.ok(stateAt(s, 4.6).badges.length === 1);
+    assert.deepEqual(stateAt(s, 5).badges, []);
+  });
+
+  it('supports selective overlay toggles independently of video.overlays', () => {
+    const s = stage({
+      overlays: false,
+      studio: studioConfig({ badges: true, captions: false, chapters: false }),
+      keys: [{ t: 1, label: 'T' }],
+      captions: [{ t0: 1, t1: 3, text: 'hidden' }],
+      chapters: [{ t: 0.5, title: 'hidden' }],
+    });
+    const state = stateAt(s, 1.3);
+    assert.equal(state.badges.length, 1);
+    assert.equal(state.caption, null);
+    assert.equal(state.chapter, '');
+  });
+
+  it('fades callouts in and out, keeps frame-0 and outro cards solid, and omits inactive callouts', () => {
+    const s = stage({
+      duration: 6,
+      studio: studioConfig(),
+      callouts: [
+        {
+          t0: 0,
+          t1: 1.5,
+          eyebrow: 'INTRO',
+          title: 'Clean Title',
+          position: 'center',
+          surface: 'backdrop',
+          size: 'large',
+          fadeIn: 0,
+          fadeOut: 0.4,
+        },
+        {
+          t0: 2.0,
+          t1: 4.0,
+          title: 'Frosted Pane',
+          body: 'Explains the view.',
+          position: 'lower-center',
+          surface: 'glass',
+          size: 'medium',
+          fadeIn: 0.4,
+          fadeOut: 0.4,
+        },
+        {
+          t0: 5.0,
+          t1: 6.0,
+          title: 'Outro',
+          position: 'center',
+          surface: 'backdrop',
+          size: 'large',
+          fadeIn: 0.3,
+          fadeOut: 0,
+        },
+      ],
+    });
+    // Intro starts at full opacity on frame 0 and fades out smoothly.
+    assert.equal(stateAt(s, 0).callout?.opacity, 1);
+    assert.equal(stateAt(s, 0).callout?.surface, 'backdrop');
+    assert.ok((stateAt(s, 1.35).callout?.opacity ?? 1) < 1);
+    // Inactive gap omits `callout` from StageState entirely.
+    assert.equal('callout' in stateAt(s, 1.7), false);
+    // Translucent pane fades in, holds at 1, and fades out.
+    assert.ok((stateAt(s, 2.1).callout?.opacity ?? 1) < 1);
+    assert.equal(stateAt(s, 3.0).callout?.opacity, 1);
+    assert.equal(stateAt(s, 3.0).callout?.body, 'Explains the view.');
+    assert.ok((stateAt(s, 3.85).callout?.opacity ?? 1) < 1);
+    // Outro with fadeOut: 0 stays solid at `duration` so `hold_end` keeps it on screen.
+    assert.equal(stateAt(s, 6.0).callout?.title, 'Outro');
+    assert.equal(stateAt(s, 6.0).callout?.opacity, 1);
+    // `stage.callouts: false` suppresses callouts without changing the take.
+    const suppressed = { ...s, studio: studioConfig({ callouts: false }) };
+    assert.equal('callout' in stateAt(suppressed, 3.0), false);
+    // Callout changes register as eventTimes.
+    const times = eventTimes(s, 20);
+    assert.ok(times.some((t) => t >= 2 && t <= 4));
+  });
+
+  it('ignores hidden footage and overlay updates behind an opaque full-stage backdrop callout', () => {
+    const s = stage({
+      duration: 2,
+      frames: [
+        { t: 0.05, file: 'frames/0.png', content: 0 },
+        { t: 0.4, file: 'frames/1.png', content: 1 },
+      ],
+      studio: studioConfig(),
+      callouts: [
+        {
+          t0: 0,
+          t1: 1.5,
+          title: 'Intro',
+          position: 'center',
+          surface: 'backdrop',
+          size: 'large',
+          fadeIn: 0,
+          fadeOut: 0.4,
+        },
+      ],
+    });
+    // Between t=0 and t=1.1 the backdrop callout is fully opaque (opacity === 1), so footage
+    // frames arriving at t=0.05 and t=0.4 cannot change any pixel and produce no eventTimes.
+    assert.equal(stateKey(stateAt(s, 0)), stateKey(stateAt(s, 0.5)));
+    const times = eventTimes(s, 20);
+    assert.ok(
+      times.every((t) => t > 1.0),
+      `expected no events during opaque backdrop, got ${JSON.stringify(times)}`,
+    );
+  });
+});

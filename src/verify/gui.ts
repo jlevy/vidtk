@@ -21,11 +21,37 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir, hostname, userInfo } from 'node:os';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { z } from 'zod';
-import { captionMinSeconds, type ComposeOptions, composeStage } from '../core/composition.js';
+import {
+  captionMinSeconds,
+  type ComposeOptions,
+  composeStage,
+  INPUT_CLOCK_SLACK_S,
+} from '../core/composition.js';
 import { spawnSync } from '../core/commands.js';
 import { CliError } from '../core/errors.js';
 import { changedFramesByHash, expectedChangeFrames, firstFrameAtOrAfter } from '../core/frames.js';
-import { cursorAt, eventTimes, type Rect, type StageData, zoomAt } from '../core/overlays.js';
+import {
+  BADGE_POSITIONS,
+  BADGE_SIZES,
+  CALLOUT_POSITIONS,
+  CALLOUT_SIZES,
+  CALLOUT_SURFACES,
+  captionsEnabled,
+  cursorAt,
+  DEFAULT_BADGE_POSITION,
+  DEFAULT_BADGE_SIZE,
+  DEFAULT_CALLOUT_FADE,
+  DEFAULT_CALLOUT_POSITION,
+  DEFAULT_CALLOUT_RADIUS,
+  DEFAULT_CALLOUT_SIZE,
+  DEFAULT_CALLOUT_SURFACE,
+  eventTimes,
+  type Rect,
+  STAGE_BACKDROPS,
+  STAGE_STYLES,
+  type StageData,
+  zoomAt,
+} from '../core/overlays.js';
 import { PROFILES } from '../core/profiles.js';
 import type { Allowance, VideoSettings } from '../core/settings.js';
 import { findProgram } from '../core/tools.js';
@@ -280,6 +306,14 @@ export function checkBusyStates(records: readonly TrackRecord[], busySeconds: nu
 }
 
 export function checkFrames(data: StageData, master: string, fps: number, frames: number): Check {
+  if (data.frames.length === 0) {
+    return {
+      name: 'frames',
+      ok: false,
+      summary: 'the take has 0 captured frames',
+      details: ['no footage frames were recorded in track.jsonl'],
+    };
+  }
   const expected = expectedChangeFrames(eventTimes(data, fps), fps);
   const result = spawnSync(
     findProgram('ffmpeg'),
@@ -363,7 +397,10 @@ export function checkCursor(
   }
   const details: string[] = [];
   for (const press of presses) {
-    const target = data.targets.findLast((candidate) => candidate.t <= press.t);
+    const target =
+      press.step !== undefined
+        ? data.targets.findLast((candidate) => candidate.step === press.step)
+        : data.targets.findLast((candidate) => candidate.t <= press.t + INPUT_CLOCK_SLACK_S);
     if (target === undefined) {
       details.push(`a press at ${press.t} s has no target before it`);
       continue;
@@ -409,8 +446,8 @@ export function checkCaptions(
   composite: readonly CompositeEntry[],
   minSeconds: number,
 ): Check {
-  if (!data.overlays) {
-    // No text overlays: no caption may be drawn at all.
+  if (!captionsEnabled(data)) {
+    // Captions off: no caption may be drawn at all.
     const drawn = composite.filter((entry) => entry.caption !== null).length;
     return {
       name: 'captions',
@@ -571,6 +608,11 @@ export function checkHygiene(
         data.title,
         ...data.captions.map((c) => c.text),
         ...data.chapters.map((c) => c.title),
+        ...(data.callouts ?? []).flatMap((c) =>
+          [c.eyebrow, c.wordmark, c.title, c.body].filter(
+            (part): part is string => part !== undefined,
+          ),
+        ),
       ].join('\n'),
     },
   ];
@@ -594,6 +636,28 @@ export function checkHygiene(
   };
 }
 
+const StageComposeReceipt = z.strictObject({
+  style: z.enum(STAGE_STYLES),
+  backdrop: z.enum(STAGE_BACKDROPS),
+  padding: z.number(),
+  captions: z.boolean().nullable(),
+  badges: z.boolean().nullable(),
+  badgesPosition: z.enum(BADGE_POSITIONS).default(DEFAULT_BADGE_POSITION),
+  badgesSize: z.enum(BADGE_SIZES).default(DEFAULT_BADGE_SIZE),
+  badgesRadius: z.number().nullable().default(null),
+  callouts: z.boolean().nullable().default(null),
+  calloutPosition: z.enum(CALLOUT_POSITIONS).default(DEFAULT_CALLOUT_POSITION),
+  calloutSurface: z.enum(CALLOUT_SURFACES).default(DEFAULT_CALLOUT_SURFACE),
+  calloutSize: z.enum(CALLOUT_SIZES).default(DEFAULT_CALLOUT_SIZE),
+  calloutRadius: z.number().default(DEFAULT_CALLOUT_RADIUS),
+  calloutFade: z.number().default(DEFAULT_CALLOUT_FADE),
+  accent: z.string().nullable().default(null),
+  titleBarMarkHeight: z.number().optional(),
+  chapters: z.boolean().nullable(),
+  title: z.boolean().nullable(),
+  cursorIdleSeconds: z.number().nullable(),
+});
+
 /** The receipt fields `verify` reads beside a GUI video. */
 const RenderReceipt = z.looseObject({
   kind: z.literal('vidtk.gui-render'),
@@ -609,6 +673,7 @@ const RenderReceipt = z.looseObject({
     captionSeconds: z.number(),
     captionFade: z.number(),
     zoomRamp: z.number(),
+    stage: StageComposeReceipt.optional(),
   }),
 });
 type RenderReceipt = z.infer<typeof RenderReceipt>;
@@ -740,7 +805,13 @@ export function verifyGuiTake(takeDir: string, options: GuiVerifyOptions): GuiVe
     throw new CliError(`${trackFile}: no take record`);
   }
   const rendered = readGuiRenderReceipt(options.master);
-  const compose: ComposeOptions = rendered.compose;
+  const compose: ComposeOptions = {
+    overlays: rendered.compose.overlays,
+    captionSeconds: rendered.compose.captionSeconds,
+    captionFade: rendered.compose.captionFade,
+    zoomRamp: rendered.compose.zoomRamp,
+    ...(rendered.compose.stage === undefined ? {} : { stage: rendered.compose.stage }),
+  };
   const data = composeStage(takeDir, compose);
   const composite = readComposite(options.master);
   const { settings } = options;

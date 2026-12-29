@@ -133,6 +133,115 @@ describe('composeStage annotations', () => {
     assert.deepEqual(stage.keys, [{ t: 1.2, label: 'T' }]);
   });
 
+  it('records held key release time on `keys` and keydown times on `studio`', () => {
+    const stage = compose(
+      [
+        {
+          t: 1,
+          kind: 'step',
+          phase: 'begin',
+          step: 0,
+          verb: 'key',
+          argument: 'Shift',
+          held_seconds: 1.5,
+        },
+        { t: 1.05, kind: 'input', type: 'keydown', key: 'Shift' },
+        { t: 2.6, kind: 'input', type: 'keyup', key: 'Shift' },
+        { t: 2.7, kind: 'step', phase: 'end', step: 0 },
+        END,
+      ],
+      {},
+      {
+        options: {
+          stage: {
+            style: 'studio',
+            backdrop: 'mist',
+            padding: 36,
+            captions: null,
+            badges: null,
+            chapters: null,
+            title: null,
+            cursorIdleSeconds: null,
+          },
+        },
+      },
+    );
+    assert.deepEqual(stage.keys, [{ t: 1.05, until: 2.6, label: 'Shift' }]);
+    assert.deepEqual(stage.studio?.keydownTimes, [1.05]);
+  });
+
+  it('composes step-scoped, timed, persistent, replaced, and dismissed callouts', () => {
+    const stage = compose(
+      [
+        { t: 0.5, kind: 'callout', step: 0, title: 'Step scoped' },
+        { t: 2.0, kind: 'step', phase: 'end', step: 0 },
+        {
+          t: 2.5,
+          kind: 'callout',
+          step: 1,
+          title: 'Timed',
+          seconds: 1.5,
+          surface: 'scrim',
+          size: 'xlarge',
+          radius: 8,
+        },
+        { t: 5.0, kind: 'step', phase: 'end', step: 1 },
+        { t: 5.0, kind: 'callout', step: 2, title: 'Persistent', persist: true, fade_out: 0.4 },
+        { t: 7.0, kind: 'callout', step: 3, out: true },
+        { t: 8.0, kind: 'callout', step: 4, title: 'First', persist: true },
+        {
+          t: 9.0,
+          kind: 'callout',
+          step: 5,
+          title: 'Replacement',
+          surface: 'backdrop',
+          fade_out: 0,
+        },
+        END,
+      ],
+      {},
+      {
+        options: {
+          stage: {
+            style: 'studio',
+            backdrop: 'mist',
+            padding: 36,
+            captions: null,
+            badges: null,
+            badgesPosition: 'bottom-center',
+            badgesSize: 'large',
+            badgesRadius: 6,
+            callouts: null,
+            calloutPosition: 'lower-center',
+            calloutSurface: 'glass',
+            calloutSize: 'large',
+            calloutRadius: 0,
+            calloutFade: 0.35,
+            chapters: null,
+            title: null,
+            cursorIdleSeconds: null,
+          },
+        },
+      },
+    );
+    assert.equal(stage.studio?.badgesPosition, 'bottom-center');
+    assert.equal(stage.studio.badgesSize, 'large');
+    assert.equal(stage.studio.badgesRadius, 6);
+    assert.equal(stage.callouts?.length, 5);
+    assert.deepEqual(
+      stage.callouts.map((c) => [c.title, c.t0, c.t1, c.surface, c.size, c.radius ?? 0, c.fadeOut]),
+      [
+        ['Step scoped', 0.5, 2.0, 'glass', 'large', 0, 0.35],
+        ['Timed', 2.5, 4.0, 'scrim', 'xlarge', 8, 0.35],
+        ['Persistent', 5.0, 7.4, 'glass', 'large', 0, 0.4],
+        ['First', 8.0, 9.0, 'glass', 'large', 0, 0.35],
+        ['Replacement', 9.0, 10.0, 'backdrop', 'large', 0, 0],
+      ],
+    );
+    // A track without callouts omits `callouts` so classic StageData stays unchanged.
+    assert.equal('callouts' in compose([END], {}), false);
+  });
+
   it('clicks are the mousedowns; the pointer path excludes wheel events', () => {
     const stage = compose(
       [
@@ -214,6 +323,90 @@ describe('composeStage annotations', () => {
     assert.equal(styled.look.caption.fade, 0.5);
     assert.equal(styled.look.zoom.ramp, 1);
     assert.deepEqual(styled.look.margin, plain.look.margin, 'the rest of the look is the constant');
+  });
+
+  it('matches key badges across WebKit 1ms timeStamp quantization via step ownership or clock slack', () => {
+    const stage = compose(
+      [
+        // Legacy track without `input.step`: keydown lands 0.3 ms before `step.t`.
+        { t: 1.0005, kind: 'input', type: 'keydown', key: 't' },
+        { t: 1.0008, kind: 'step', step: 0, phase: 'begin', verb: 'key', argument: 'T' },
+        { t: 1.0025, kind: 'input', type: 'keyup', key: 't' },
+        { t: 1.5, kind: 'step', step: 0, phase: 'end' },
+        // Track with explicit `input.step`: held Shift lands 0.3 ms before `step.t`.
+        { t: 2.0005, kind: 'input', step: 1, type: 'keydown', key: 'Shift' },
+        {
+          t: 2.0008,
+          kind: 'step',
+          step: 1,
+          phase: 'begin',
+          verb: 'key',
+          argument: 'Shift',
+          held_seconds: 1.5,
+        },
+        { t: 3.5005, kind: 'input', step: 1, type: 'keyup', key: 'Shift' },
+        { t: 4.0, kind: 'step', step: 1, phase: 'end' },
+        END,
+      ],
+      {},
+    );
+    assert.deepEqual(stage.keys, [
+      { t: 1.0005, label: 'T' },
+      { t: 2.0005, until: 3.5005, label: 'Shift' },
+    ]);
+  });
+
+  it('forwards callout images, title-bar marks, height overrides, and stage accent into StageData', () => {
+    const stage = compose(
+      [
+        { t: 0.1, kind: 'title_bar', top: 32, file: 'bar-1.png' },
+        {
+          t: 0,
+          kind: 'callout',
+          step: 0,
+          wordmark: 'SampleApp',
+          title: 'Hello',
+          image: 'asset-abcdef012345.png',
+          image_height: 92,
+        },
+        END,
+      ],
+      { 'bar-1.png': BYTES.bar },
+      {
+        take: { ...TAKE, title_bar_mark: { file: 'asset-1234567890ab.svg', height: 13 } },
+        options: {
+          stage: {
+            style: 'studio',
+            backdrop: 'mist',
+            padding: 36,
+            captions: false,
+            badges: true,
+            accent: '#6366F1',
+            titleBarMarkHeight: 18,
+            chapters: false,
+            title: false,
+            cursorIdleSeconds: null,
+          },
+        },
+      },
+    );
+    assert.deepEqual(stage.windowFrame?.mark, {
+      file: join('frames', 'asset-1234567890ab.svg'),
+      height: 18,
+    });
+    assert.equal(stage.studio?.accent, '#6366F1');
+    const first = stage.callouts?.[0];
+    assert.ok(first !== undefined);
+    assert.equal(first.wordmark, 'SampleApp');
+    assert.equal(first.image, join('frames', 'asset-abcdef012345.png'));
+    assert.equal(first.imageHeight, 92);
+    // Without a stage override, the take's recorded title-bar mark height is preserved.
+    const defaultHeight = compose(
+      [{ t: 0.1, kind: 'title_bar', top: 32, file: 'bar-1.png' }, END],
+      { 'bar-1.png': BYTES.bar },
+      { take: { ...TAKE, title_bar_mark: { file: 'asset-1234567890ab.svg', height: 13 } } },
+    );
+    assert.equal(defaultHeight.windowFrame?.mark?.height, 13);
   });
 });
 

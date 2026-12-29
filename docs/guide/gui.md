@@ -12,6 +12,7 @@ Use `hover`, `click`, `type`, `key`, or `scroll` to act on the page.
 Captions, chapters, holds, and zooms control how the recording plays back.
 
 ```yaml
+format: vidtk/v1.0
 title: "notes: a tour"
 url: http://127.0.0.1:47321/
 video: { backend: chrome }
@@ -43,6 +44,7 @@ waits:
   page: { text: [['section:not([hidden]) > h1', '$1']] }   # the first match is read
 regions: { list: '#notes li:first-child' }  # a box whose move counts as a change (scrolling)
 busy: ['.spinner']                # never filmed: the checks fail if one shows
+ambient: ['#live-meter']          # live telemetry widgets that may animate during waits
 ```
 
 `vidtk schema` prints every field a scenario takes, and `vidtk schema --targets` every
@@ -57,6 +59,114 @@ The camera is `video.camera.name` ({{video.camera.name}} by default, the screenc
 Chrome); `stepped` films on a virtual clock instead, slower but with every frame.
 The stage then draws the cursor, click ripples, key badges, captions, chapters, and
 zooms over the footage, on the take’s own clock.
+
+Set `stage.style: studio` to frame the window on a subtle neutral backdrop
+(`stage.backdrop`: `mist`, `slate`, `dusk`, `midnight`, `paper`, or `none`) with an
+unscaled 1× native-proportioned cursor that auto-hides when idle, tactile click dips,
+and floating frosted keystroke and caption pills.
+In studio mode, keystroke badges default to compact dark keycaps in the `bottom-left`
+corner and frosted `glass` callouts default to `lower-right`, keeping the two opposite
+and leaving the center of the app clear.
+Toggle individual overlay channels with `stage.captions`, `stage.badges`,
+`stage.callouts`, `stage.chapters`, and `stage.title`. Configure keystroke pill
+placement, prominence, and corner radius with `stage.badges_position` (`bottom-left`,
+`bottom-right`, `bottom-center`, `top-right`, `top-center`, `top-left`, or `center`),
+`stage.badges_size` (`small`, `medium`, `large`, or `xlarge`), and `stage.badges_radius`
+(CSS pixels, `0` for square).
+To hold a key down (for example `Shift` to reveal shortcuts), write
+`key: { hold: Shift, seconds: 1.8 }`. For smoother scrolls, set `scroll.duration`
+(seconds) and `scroll.move_pointer: false` to wheel without moving the cursor over the
+pane.
+If the app contains continuous live telemetry widgets (such as activity sparklines,
+clocks, or tickers), list their selectors under `ambient:` in `targets.yaml` so their
+DOM mutations and CSS animations do not block `wait.still_frames` readiness checks.
+
+### Callouts and Drop-In Titles
+
+Any step can optionally fade a title card or descriptive callout pane in and out with
+`callout:`. Set defaults in `stage.callout_position`, `stage.callout_surface`,
+`stage.callout_size` (`small`, `medium`, `large`, `xlarge`), `stage.callout_radius` (`0`
+for crisp square corners by default), and `stage.callout_fade`, and override per step as
+needed:
+
+```yaml
+stage:
+  style: studio
+steps:
+  # Clean-background drop-in intro title card (anchored at frame 0 when lead_in: 0 and fade_in: 0)
+  - callout:
+      eyebrow: PRODUCT TOUR
+      title: Explore repositories at native speed
+      body: Visual treemaps, Git history, and pull requests.
+      surface: backdrop
+      position: center
+      size: large
+      fade_in: 0
+    hold: 1.8
+  # Translucent frosted pane in the default lower-right corner (opposite bottom-left keycaps)
+  - key: t
+    callout:
+      title: Visual Treemap
+      body: Size every directory at a glance. Press T anytime.
+      seconds: 2.6
+    hold: 2.8
+  # Persist across multiple steps, then dismiss cleanly with `callout: out`
+  - click: nav(Notes)
+    callout: { title: Overlaid section title, surface: scrim, position: center, size: large, persist: true }
+    hold: 1.4
+  - callout: out
+    hold: 0.5
+```
+
+Available surfaces are `glass` (dark translucent frosted pane), `light-glass` (light
+translucent frosted pane), `backdrop` (full-stage clean background matching
+`stage.backdrop`), `scrim` (full-stage blurred dim scrim overlaid on the live app), and
+`solid` (opaque floating card).
+Studio overlays stay neutral gray, white, and black by default; set `stage.accent` to a
+hex color (for example `"#6366F1"`) to tint callout eyebrows with your own brand color.
+Any callout can include a logo or icon via `image:` (and optional `image_height:`) and a
+small-caps brand name via `wordmark:` rendered in the primary ink color above `title:`.
+Framed windows (`video.camera.frame: true`) can place an app mark at the trailing right
+edge of the title bar with `stage.title_bar_mark` and `stage.title_bar_mark_height`. A
+callout stays until its step ends by default, for an explicit `seconds` duration, or
+across steps with `persist: true` until `callout: out`, another `callout`, or the end of
+the take.
+Setting `fade_out: 0` on a final persistent callout keeps an outro card visible
+through `video.hold_end`. Callouts are hidden from `--still` exports, and their text is
+checked by `hygiene`.
+
+### Browser Warmup
+
+Real web apps often pay cold-start costs on the first click: server or disk caches, lazy
+JavaScript bundles, JIT compilation, web fonts, and rendered views.
+Set `warmup:` in a GUI scenario to walk the app in the **exact same live browser or
+`WKWebView` window before the camera starts**, so nothing cold is filmed and warmup
+actions stay out of `track.jsonl`:
+
+```yaml
+# Walk the scenario's own actionable steps off-camera (skipping holds/callouts),
+# then cleanly reload `url` before frame 0:
+warmup: true
+
+# Or run an explicit pre-camera walkthrough using the same targets and waits:
+warmup:
+  - click: nav(Pulls)
+    wait: pulls.ready
+  - click: doc(Diagram)
+    wait: diagram.rendered
+
+# Or configure reload and wait timeout explicitly:
+warmup:
+  steps: scenario   # 'scenario' or an explicit step list
+  reload: true      # true (default) reloads `url` fresh; false stays on the reached UI state
+  timeout: 60       # optional wait timeout (seconds) during warmup
+```
+
+When `reload: true` (the default), vidtk tears down the warmed document cleanly before
+navigating back to `url`, waits for `opened`, resets the seeded pointer and typing RNGs,
+and starts filming from a fresh initial page while keeping the server, HTTP cache,
+compiled scripts, and fonts warm.
+Pass `--no-warmup` to `vidtk take` or `vidtk make` to skip warmup for a single run.
 
 ## The macOS Window
 
@@ -85,9 +195,15 @@ cache on first use. `vidtk doctor` checks the prerequisites.
 
 ## The Checks
 
-Run `vidtk make demo.yaml --dry-run` to check the scenario before opening the app.
-Then run `vidtk make demo.yaml`. It records the session, renders the video and checks
-the result. A failed check prints the reason and exits with status 1.
+Name scenario scripts with `.vidtk.md` (Markdown with YAML front matter, leaving the
+body free for scenario notes) or `.vidtk.yaml` and include `format: vidtk/v1.0` so each
+script is self-describing and clearly a video script; vidtk strips the full `.vidtk.*`
+suffix when naming outputs (`demo.vidtk.md` produces `demo.mp4` and `demo.take`), and
+plain `.md` or `.yaml` files without `format` also work.
+
+Run `vidtk make demo.vidtk.md --dry-run` to check the scenario before opening the app.
+Then run `vidtk make demo.vidtk.md`. It records the session, renders the video and
+checks the result. A failed check prints the reason and exits with status 1.
 
 | Check | Holds when |
 | --- | --- |
@@ -111,6 +227,12 @@ pointer when the observed moves follow the path vidtk sent.
 ## When a Check Fails
 
 - `vidtk serve out/demo.take` plays the take with a scrubber.
+  Pass `--settings demo.vidtk.md` (or `--set stage.*=...`) to preview updated stage
+  framing, keycap placement, accent color, or callout settings without re-filming.
+- To re-render, deliver every configured format, and re-verify an existing take after
+  editing stage or encoding settings in `demo.vidtk.md`, run
+  `vidtk make demo.vidtk.md --from out/demo.take --out out`. You can also pass
+  `--settings demo.vidtk.md` to `vidtk render out/demo.take` for a single profile.
 - When `loading` fails, `vidtk audit out/demo.take` lists, for each step, the busy
   states the page showed, for how long, and the requests it made again, filmed or not.
   `audit.ignore` names requests that are not reads, such as an event stream.

@@ -113,6 +113,7 @@ export const MAC_KEYS: Readonly<Record<string, readonly [code: number, types: st
   Space: [0x31, ' '],
   Backquote: [0x32, '`'],
   Escape: [0x35, '\u001b'],
+  ShiftLeft: [0x38, ''],
   // AppKit's function-key characters: NSLeftArrowFunctionKey (U+F702) and its neighbours.
   ArrowLeft: [0x7b, ''],
   ArrowRight: [0x7c, ''],

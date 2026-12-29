@@ -57,7 +57,10 @@ const TYPES: Record<string, string> = {
   '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json',
   '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.webp': 'image/webp',
 };
 
 /** The stage's own files, as built: the page, its script, and the module both share. */
@@ -112,7 +115,7 @@ export async function startGuiStageServer(
     readFile(file).then(
       (body) => {
         response.writeHead(200, {
-          'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
+          'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
           'cache-control': 'no-store',
         });
         response.end(body);
@@ -581,17 +584,39 @@ export async function renderGuiStill(
   }
 }
 
-/** The stage options a scenario's settings choose: overlays, caption, and zoom. */
+/** The stage options a scenario's settings choose: overlays, caption, zoom, and stage. */
 export function guiCompose(settings: {
   video: { overlays: boolean };
   captions: { min_seconds: number; fade: number };
   zoom: { ramp: number };
+  stage: Settings['stage'];
 }): Required<ComposeOptions> {
   return {
     overlays: settings.video.overlays,
     captionSeconds: settings.captions.min_seconds,
     captionFade: settings.captions.fade,
     zoomRamp: settings.zoom.ramp,
+    stage: {
+      style: settings.stage.style,
+      backdrop: settings.stage.backdrop,
+      padding: settings.stage.padding,
+      captions: settings.stage.captions,
+      badges: settings.stage.badges,
+      badgesPosition: settings.stage.badges_position,
+      badgesSize: settings.stage.badges_size,
+      badgesRadius: settings.stage.badges_radius,
+      callouts: settings.stage.callouts,
+      calloutPosition: settings.stage.callout_position,
+      calloutSurface: settings.stage.callout_surface,
+      calloutSize: settings.stage.callout_size,
+      calloutRadius: settings.stage.callout_radius,
+      calloutFade: settings.stage.callout_fade,
+      accent: settings.stage.accent,
+      titleBarMarkHeight: settings.stage.title_bar_mark_height,
+      chapters: settings.stage.chapters,
+      title: settings.stage.title,
+      cursorIdleSeconds: settings.stage.cursor_idle_seconds,
+    },
   };
 }
 
@@ -600,6 +625,7 @@ export function guiRenderSettingFor(profile: ProfileName, key: string): boolean 
   return (
     /^video\.(fps|hold_end|overlays)$/.test(key) ||
     /^(captions|zoom)\.(min_seconds|fade|ramp)$/.test(key) ||
+    /^stage\.\w+$/.test(key) ||
     key.startsWith(`video.${profile}.`)
   );
 }
@@ -675,7 +701,7 @@ export function writeGuiRenderReceipt(
 
 /** What a GUI render reads: the settings that shape it, where each came from, and Chrome. */
 export interface GuiRenderRequest {
-  settings: Pick<Settings, 'video' | 'captions' | 'zoom'>;
+  settings: Pick<Settings, 'video' | 'captions' | 'zoom' | 'stage'>;
   sources: readonly ResolvedSetting[];
   executable?: string;
   onProgress?: (done: number, total: number) => void;
